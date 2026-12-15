@@ -91,7 +91,8 @@ pub struct Settings {
     pub target_kb: Option<u32>,
     pub lottie_image: LottieImage,
     /// Extra export sizes as multipliers of the main size (e.g. `[0.667, 0.333]` for @2x and @1x
-    /// from a @3x source). Every format is produced at each size; files get a `-{w}x{h}` suffix.
+    /// from a @3x source). Every format is produced at each size; files get `@{n}x` (with `base_density`)
+    /// or a `-{w}x{h}` suffix.
     /// Empty = main size only. At most 8, each 0.01..=4.
     pub sizes: Vec<f32>,
     /// Screen density of the main size (1 = @1x, 3 = @3x …). When set together with `sizes`, files are

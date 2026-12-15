@@ -7,8 +7,11 @@
                             │ multipart POST /api/jobs, poll GET /api/jobs/{id}
  ┌──────────────────────────▼──────────────────────────────────┐
  │ crates/server (axum 0.8)                                    │
- │  auth (optional token) → semaphore(max_jobs) → spawn_blocking│
- │  + catch_unwind → in-memory store (TTL reaper, 500 max)     │
+ │  security headers (CSP) · same-origin check for writes      │
+ │  auth: open | token | accounts (cookie session, owner check)│
+ │  semaphore(max_jobs) → spawn_blocking + catch_unwind        │
+ │  → in-memory job store (deleted ttl after finish, 500 max)  │
+ │  data dir: users.json · projects/<owner>/<id>/ (saved work) │
  │  rust-embed static UI · zip bundles · CLI `janimate render`│
  └──────────────────────────┬──────────────────────────────────┘
                             │ render(files, settings, progress) -> Report
@@ -49,7 +52,7 @@
 | GET/POST | `/api/projects` | list / save a project (multipart `project` JSON + `frames`) |
 | GET/POST/DELETE | `/api/projects/{id}` | open / overwrite / delete a saved project |
 | GET | `/api/projects/{id}/frames/{n}` | one saved frame |
-| GET | `/api/info` | version, limits, `auth_required`, `accounts`, `projects` (public) |
+| GET | `/api/info` | version, limits, `ttl_min`, `auth_required`, `accounts`, `signup`, `projects` (public) |
 | GET | `/healthz` | `ok` (public) |
 
 Auth: when `JANIMATE_TOKEN` is set, every `/api/*` route except `/api/info` needs
@@ -60,12 +63,30 @@ Accounts (`crates/server/src/accounts.rs`, on when `JANIMATE_DATA_DIR` is set): 
 sessions in memory behind an HttpOnly SameSite=Strict cookie `fc_session` (7 days). The `auth` middleware
 puts an `Identity` (Open / Token / User) on each request; jobs remember their owner and a member only sees
 their own (others get 404); admins and the shared token see all. Public: `/api/info`, `/api/me`, `/api/login`,
-`/api/logout`. Admin only: `/api/users*`. Guards: no one can disable, demote or delete themselves, and the
+`/api/logout`, `/api/register`, `/api/jobs/{id}/discard`. Admin only: `/api/users*`.
+Sign-up (`POST /api/register`, off with `JANIMATE_SIGNUP=0`) adds a member with `pending: true`; a pending user
+cannot sign in (403 "waiting for an admin") until an admin sends `PATCH /api/users/{id} {"pending": false}`;
+rejecting is `DELETE`. At most 50 sign-ups wait at once. Guards: no one can disable, demote or delete themselves, and the
 last active admin cannot be removed. Five wrong passwords lock a username for 5 minutes.
 The UI part is `web/accounts.js` (sign-in view, account menu, Users dashboard).
+
+## Saved projects and temporary files
+- `crates/server/src/projects.rs`: with a data folder, a project is `projects/<owner>/<id>/project.json`
+  (name + settings) plus `frames/00000.png…`. Owner is the user id, or `shared` with token/open access. Ids are
+  32 hex chars checked before any path is built; saves are written to a temp folder and swapped in; quota per
+  owner `JANIMATE_PROJECT_QUOTA_MB`. Without a data folder `web/projects.js` stores projects in IndexedDB.
+- Generated files never go to disk. The reaper deletes a job `JANIMATE_TTL_MIN` after it finishes (any job after
+  24 h); status JSON carries `expires_in`. When the page is hidden/closed, `app.js` sends unsaved job ids to
+  `/api/jobs/{id}/discard` with `sendBeacon`, and keeps them in localStorage to retry on the next visit.
+
+## Security
+Strict CSP (no inline script; `web/theme.js` runs before paint), COOP, Permissions-Policy, nosniff, DENY
+framing. Cross-site POST/PATCH/DELETE are refused. Sign-in/user routes take ≤ 64 KB and at most 2 password
+hashes run at once. Generated files are `Cache-Control: private, no-store`. See `.claude/rules/security.md`.
 
 ## Settings (JSON, all optional)
 `name, fps, loop_count, quality (1–100, 100 = lossless), effort (1–3), formats [apng|webp|lottie|dotlottie],
 width, height, scale_pct, fit (contain|cover|stretch), background ("#rrggbb" = flatten), max_colors,
-dither (ordered|none), delta, dedupe, reverse, pingpong, target_kb, lottie_image (auto|png|jpeg|webp), sizes [extra multipliers of the main size, e.g. 0.5]`.
-With `sizes`, every format is rendered at each size and file names get `-{w}x{h}`; outputs carry `width`/`height`.
+dither (ordered|none), delta, dedupe, reverse, pingpong, target_kb, lottie_image (auto|png|jpeg|webp), sizes [extra multipliers of the main size, e.g. 0.5], base_density (density of the main size, e.g. 3)`.
+With `sizes`, every format is rendered at each size; file names get `@{n}x` when `base_density` is set,
+otherwise `-{w}x{h}`. Outputs carry `width`/`height`.

@@ -34,6 +34,17 @@ In Docker/Dokploy also mount a volume at `/data` (Dokploy: **Advanced → Volume
 `/data`), or the accounts are lost when the container is replaced. The admin password is only used to create
 the first admin; change it afterwards from the account menu. You can keep `JANIMATE_TOKEN` for scripts.
 
+- **Other people can ask for an account** with "Create an account" on the sign-in page. They can't sign in
+  until an admin presses **Approve** on the Users page (the Users link shows how many are waiting). Add
+  `JANIMATE_SIGNUP=0` if only admins should add people.
+- **Saved projects** go into the same `/data` folder, separately for each person (500 MB each, change with
+  `JANIMATE_PROJECT_QUOTA_MB`). Without a data folder, projects are saved in each browser instead.
+- **Generated files are never kept:** they are deleted 1 hour after they're made (`JANIMATE_TTL_MIN`), and
+  at once when someone closes or reloads the page without saving. Download what you need.
+
+> Upgrading from **FrameCraft**? Your old `FRAMECRAFT_…` settings keep working. See
+> [Renamed from FrameCraft](docs/DEPLOY.md#renamed-from-framecraft) for the volume and systemd notes.
+
 > The repository is **private**. Downloading releases, cloning and pulling the Docker image all need a
 > GitHub account with access to `tolakang/json-apng-generator`.
 
@@ -228,6 +239,16 @@ docker --version
    ```
    (`127.0.0.1:8080` keeps it private to the server; Caddy will publish it with HTTPS.)
 
+   With sign-in accounts instead (see [above](#sign-in-accounts-instead-several-people-each-with-their-own-password)),
+   add a volume and three settings:
+   ```bash
+   docker run -d --name janimate --restart unless-stopped \
+     -p 127.0.0.1:8080:8080 -v janimate-data:/data \
+     -e JANIMATE_DATA_DIR=/data -e JANIMATE_ADMIN_USER=admin \
+     -e JANIMATE_ADMIN_PASSWORD=<A_PASSWORD_YOU_MAKE_UP> \
+     ghcr.io/tolakang/json-apng-generator:latest
+   ```
+
 ### 4.5 Add HTTPS with Caddy
 ```bash
 sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
@@ -298,6 +319,8 @@ Dokploy is a self-hosted panel that builds and runs the app for you, with HTTPS.
    ```
    Replace `<YOUR_ACCESS_TOKEN>` with a password you make up (see
    [The access token](#the-access-token-your-sites-password)), e.g. the output of `openssl rand -hex 24`.
+   For sign-in accounts, also add `JANIMATE_DATA_DIR=/data`, `JANIMATE_ADMIN_USER=admin` and
+   `JANIMATE_ADMIN_PASSWORD=<A_PASSWORD_YOU_MAKE_UP>`, and in **Advanced → Volumes** mount a volume at `/data`.
 2. **Domains** tab → **Add Domain**: host `janimate.example.com`, path `/`, **container port `8080`**,
    HTTPS **on**, certificate **Let's Encrypt** → **Create**.
 3. **General** tab → **Deploy**. Watch **Logs** until you see
@@ -333,7 +356,8 @@ real phone yet. The `-unsigned.apk` and the `.aab` are for signing with your own
 | VPS systemd | `git pull && cargo build --release -p janimate-server && sudo install -m755 target/release/janimate /usr/local/bin/ && sudo systemctl restart janimate` |
 | Dokploy | Way 1: **Deploy** again (pulls `latest`). Way 2: automatic on push, or **Deploy** |
 
-Jobs live in memory, so an update/restart clears results that were not downloaded yet.
+Generated files live in memory, so an update/restart clears files that were not downloaded yet, and signs
+everyone out. Accounts and saved projects in the data folder are kept.
 
 ---
 
@@ -351,6 +375,11 @@ Jobs live in memory, so an update/restart clears results that were not downloade
 | Build killed on a small VPS | Out of memory: add swap (4.6) or use the prebuilt image |
 | macOS: "can't be opened" / "damaged" | See 1-A step 4 |
 | Linux AppImage won't start | Install `libfuse2` / `libfuse2t64` |
+| "Your account is waiting for an admin to approve it" | An admin opens **Users** and presses **Approve** |
+| "Not enough space: saved projects may use … MB" | Delete old projects under **Saved projects**, or raise `JANIMATE_PROJECT_QUOTA_MB` |
+| Generated files are gone | They are deleted 1 hour after they're made and when the page is closed without saving. Generate again, or save the project to keep frames and settings |
+| Everyone was signed out | The server restarted (sessions are kept in memory). Sign in again |
+| Forgot the only admin password | On the server: `JANIMATE_DATA_DIR=/data janimate user passwd admin` (Docker: `docker exec -it janimate janimate user passwd admin`) |
 | Server running but page blank | Hard-refresh (Ctrl/Cmd+Shift+R); the offline cache may hold an old page |
 
 Logs: `docker logs -f janimate` · `journalctl -u janimate -f` · Dokploy **Logs** tab.

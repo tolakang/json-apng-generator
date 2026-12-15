@@ -24,11 +24,20 @@ crates/core/      pure engine (no web code): decode → fit → timeline → enc
   src/lottie.rs     Lottie JSON + dotLottie zip, dedupe, base+patch layers
   src/lib.rs        render(files, settings, progress) -> Report; target-size search; hard size rule
   tests/engine.rs   engine tests (must pass)
-crates/server/    axum 0.8 API + rust-embed UI (lib) and `janimate` bin (serve | render)
+crates/server/    axum 0.8 API + rust-embed UI (lib) and `janimate` bin (serve | render | user | health)
+  src/lib.rs        routes, auth middleware, job store + reaper, security headers
+  src/accounts.rs   users.json, Argon2id, sessions, roles, sign-up approval
+  src/projects.rs   saved projects on disk (per owner, quota)
+  tests/api.rs      API tests (jobs, accounts, sign-up, projects, expiry)
 web/              dependency-free ES-module UI + PWA (no build step); vendor/dotlottie-web (MIT)
+  app.js            cards, frames, preview, results, expiry, cleanup on leave
+  accounts.js       sign-in / sign-up, account menu, Users dashboard
+  projects.js       saved projects (server API or IndexedDB)
+  theme.js          theme before first paint + one-time FrameCraft→janimate localStorage move
 src-tauri/        Tauri 2 desktop/mobile shell (NOT part of the cargo workspace)
 scripts/          make_samples.py, bench.py, build_knowledge.py
-tests/e2e/        Playwright UI test (desktop 1360 px + mobile 390 px)
+tests/e2e/        Playwright: ui_test (1360 + 390 px), ui_extended_test, accounts_test
+tests/smoke/      CLI smoke_test.py, api_smoke.py
 deploy/           systemd unit, Caddy + nginx examples, Dokploy notes
 docs/             ARCHITECTURE, DEPLOY, ROADMAP, knowledge/, screenshots/
 prompts/          reusable prompts (resume, add a format, tune quality)
@@ -42,6 +51,8 @@ cargo run --release -p janimate-server -- render samples/ball --preset balanced 
 python3 scripts/make_samples.py                               # demo sequences → samples/
 python3 scripts/bench.py                                      # → docs/knowledge/benchmarks.md.tables
 python3 tests/e2e/ui_test.py                                  # needs `pip install playwright` + Chrome
+python3 tests/e2e/ui_extended_test.py && python3 tests/e2e/accounts_test.py
+python3 tests/smoke/smoke_test.py && python3 tests/smoke/api_smoke.py
 python3 scripts/build_knowledge.py                            # regenerate docs/PROJECT-KNOWLEDGE.md
 docker build -t janimate . && docker run -p 8080:8080 janimate
 ```
@@ -53,13 +64,15 @@ docker build -t janimate . && docker run -p 8080:8080 janimate
 - New settings: add to `Settings` with a serde default, clamp in `normalized()`, expose in UI + CLI, document.
 - Permissive licences only (MIT/Apache/BSD/Zlib). `imagequant` (GPL) is banned; use `color_quant`.
 - Write measured numbers, not guesses. If you did not run it, say "untested".
+- New env settings: read them with `env_var("NAME")` (JANIMATE_ with FRAMECRAFT_ fallback) and document them.
 - See `.claude/rules/` for style, quality, security and deployment rules.
 
 ### Definition of done
 1. `cargo fmt`, `cargo clippy --all-targets -D warnings`, `cargo test` all pass.
 2. Behaviour change in the engine → a test in `crates/core/tests/engine.rs`.
 3. Size/speed change → re-run `scripts/bench.py`, update `docs/knowledge/benchmarks.md` with real numbers.
-4. UI change → `tests/e2e/ui_test.py` passes with 0 console errors; refresh screenshots.
+4. UI change → all three `tests/e2e/*.py` pass with 0 console errors; refresh screenshots.
+   Keep the UI inside `docs/DESIGN.md`. The page's CSP forbids inline scripts and eval.
 5. Docs updated (README "tested / untested", ARCHITECTURE, knowledge files) and
    `python3 scripts/build_knowledge.py` re-run.
 
@@ -228,8 +241,11 @@ Update `docs/knowledge/benchmarks.md` (re-run `scripts/bench.py`) and note trade
                             │ multipart POST /api/jobs, poll GET /api/jobs/{id}
  ┌──────────────────────────▼──────────────────────────────────┐
  │ crates/server (axum 0.8)                                    │
- │  auth (optional token) → semaphore(max_jobs) → spawn_blocking│
- │  + catch_unwind → in-memory store (TTL reaper, 500 max)     │
+ │  security headers (CSP) · same-origin check for writes      │
+ │  auth: open | token | accounts (cookie session, owner check)│
+ │  semaphore(max_jobs) → spawn_blocking + catch_unwind        │
+ │  → in-memory job store (deleted ttl after finish, 500 max)  │
+ │  data dir: users.json · projects/<owner>/<id>/ (saved work) │
  │  rust-embed static UI · zip bundles · CLI `janimate render`│
  └──────────────────────────┬──────────────────────────────────┘
                             │ render(files, settings, progress) -> Report
@@ -270,7 +286,7 @@ Update `docs/knowledge/benchmarks.md` (re-run `scripts/bench.py`) and note trade
 | GET/POST | `/api/projects` | list / save a project (multipart `project` JSON + `frames`) |
 | GET/POST/DELETE | `/api/projects/{id}` | open / overwrite / delete a saved project |
 | GET | `/api/projects/{id}/frames/{n}` | one saved frame |
-| GET | `/api/info` | version, limits, `auth_required`, `accounts`, `projects` (public) |
+| GET | `/api/info` | version, limits, `ttl_min`, `auth_required`, `accounts`, `signup`, `projects` (public) |
 | GET | `/healthz` | `ok` (public) |
 
 Auth: when `JANIMATE_TOKEN` is set, every `/api/*` route except `/api/info` needs
@@ -281,15 +297,33 @@ Accounts (`crates/server/src/accounts.rs`, on when `JANIMATE_DATA_DIR` is set): 
 sessions in memory behind an HttpOnly SameSite=Strict cookie `fc_session` (7 days). The `auth` middleware
 puts an `Identity` (Open / Token / User) on each request; jobs remember their owner and a member only sees
 their own (others get 404); admins and the shared token see all. Public: `/api/info`, `/api/me`, `/api/login`,
-`/api/logout`. Admin only: `/api/users*`. Guards: no one can disable, demote or delete themselves, and the
+`/api/logout`, `/api/register`, `/api/jobs/{id}/discard`. Admin only: `/api/users*`.
+Sign-up (`POST /api/register`, off with `JANIMATE_SIGNUP=0`) adds a member with `pending: true`; a pending user
+cannot sign in (403 "waiting for an admin") until an admin sends `PATCH /api/users/{id} {"pending": false}`;
+rejecting is `DELETE`. At most 50 sign-ups wait at once. Guards: no one can disable, demote or delete themselves, and the
 last active admin cannot be removed. Five wrong passwords lock a username for 5 minutes.
 The UI part is `web/accounts.js` (sign-in view, account menu, Users dashboard).
+
+### Saved projects and temporary files
+- `crates/server/src/projects.rs`: with a data folder, a project is `projects/<owner>/<id>/project.json`
+  (name + settings) plus `frames/00000.png…`. Owner is the user id, or `shared` with token/open access. Ids are
+  32 hex chars checked before any path is built; saves are written to a temp folder and swapped in; quota per
+  owner `JANIMATE_PROJECT_QUOTA_MB`. Without a data folder `web/projects.js` stores projects in IndexedDB.
+- Generated files never go to disk. The reaper deletes a job `JANIMATE_TTL_MIN` after it finishes (any job after
+  24 h); status JSON carries `expires_in`. When the page is hidden/closed, `app.js` sends unsaved job ids to
+  `/api/jobs/{id}/discard` with `sendBeacon`, and keeps them in localStorage to retry on the next visit.
+
+### Security
+Strict CSP (no inline script; `web/theme.js` runs before paint), COOP, Permissions-Policy, nosniff, DENY
+framing. Cross-site POST/PATCH/DELETE are refused. Sign-in/user routes take ≤ 64 KB and at most 2 password
+hashes run at once. Generated files are `Cache-Control: private, no-store`. See `.claude/rules/security.md`.
 
 ### Settings (JSON, all optional)
 `name, fps, loop_count, quality (1–100, 100 = lossless), effort (1–3), formats [apng|webp|lottie|dotlottie],
 width, height, scale_pct, fit (contain|cover|stretch), background ("#rrggbb" = flatten), max_colors,
-dither (ordered|none), delta, dedupe, reverse, pingpong, target_kb, lottie_image (auto|png|jpeg|webp), sizes [extra multipliers of the main size, e.g. 0.5]`.
-With `sizes`, every format is rendered at each size and file names get `-{w}x{h}`; outputs carry `width`/`height`.
+dither (ordered|none), delta, dedupe, reverse, pingpong, target_kb, lottie_image (auto|png|jpeg|webp), sizes [extra multipliers of the main size, e.g. 0.5], base_density (density of the main size, e.g. 3)`.
+With `sizes`, every format is rendered at each size; file names get `@{n}x` when `base_density` is set,
+otherwise `-{w}x{h}`. Outputs carry `width`/`height`.
 
 ---
 
@@ -470,6 +504,7 @@ Sources: [WebP container / WebPAnimEncoder API](https://developers.google.com/sp
 | ZIP | `zip` 2 (deflate only) | MIT | dotLottie and download bundles |
 | HTTP | `axum` 0.8 (+multipart), `tokio` | MIT | path params use `{id}` syntax in 0.8 |
 | Embed UI | `rust-embed` 8 | MIT | files read from disk in debug builds, embedded in release |
+| Passwords | `argon2` 0.6 | MIT/Apache-2.0 | Argon2id with default params; `hash_password(bytes)` |
 | CLI | `clap` 4, `natord` | MIT/Apache | natural filename sort |
 | Desktop/mobile | `tauri` 2 | MIT/Apache | `src-tauri/`, outside the workspace |
 | UI player | `@lottiefiles/dotlottie-web` 0.83.2 (vendored) | MIT | wasm served locally (`setWasmUrl`) |
@@ -597,6 +632,17 @@ JANIMATE_ADMIN_PASSWORD=<A_PASSWORD_YOU_MAKE_UP>
 In Docker/Dokploy also mount a volume at `/data` (Dokploy: **Advanced → Volumes → Add volume**, mount path
 `/data`), or the accounts are lost when the container is replaced. The admin password is only used to create
 the first admin; change it afterwards from the account menu. You can keep `JANIMATE_TOKEN` for scripts.
+
+- **Other people can ask for an account** with "Create an account" on the sign-in page. They can't sign in
+  until an admin presses **Approve** on the Users page (the Users link shows how many are waiting). Add
+  `JANIMATE_SIGNUP=0` if only admins should add people.
+- **Saved projects** go into the same `/data` folder, separately for each person (500 MB each, change with
+  `JANIMATE_PROJECT_QUOTA_MB`). Without a data folder, projects are saved in each browser instead.
+- **Generated files are never kept:** they are deleted 1 hour after they're made (`JANIMATE_TTL_MIN`), and
+  at once when someone closes or reloads the page without saving. Download what you need.
+
+> Upgrading from **FrameCraft**? Your old `FRAMECRAFT_…` settings keep working. See
+> [Renamed from FrameCraft](docs/DEPLOY.md#renamed-from-framecraft) for the volume and systemd notes.
 
 > The repository is **private**. Downloading releases, cloning and pulling the Docker image all need a
 > GitHub account with access to `tolakang/json-apng-generator`.
@@ -792,6 +838,16 @@ docker --version
    ```
    (`127.0.0.1:8080` keeps it private to the server; Caddy will publish it with HTTPS.)
 
+   With sign-in accounts instead (see [above](#sign-in-accounts-instead-several-people-each-with-their-own-password)),
+   add a volume and three settings:
+   ```bash
+   docker run -d --name janimate --restart unless-stopped \
+     -p 127.0.0.1:8080:8080 -v janimate-data:/data \
+     -e JANIMATE_DATA_DIR=/data -e JANIMATE_ADMIN_USER=admin \
+     -e JANIMATE_ADMIN_PASSWORD=<A_PASSWORD_YOU_MAKE_UP> \
+     ghcr.io/tolakang/json-apng-generator:latest
+   ```
+
 #### 4.5 Add HTTPS with Caddy
 ```bash
 sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
@@ -862,6 +918,8 @@ Dokploy is a self-hosted panel that builds and runs the app for you, with HTTPS.
    ```
    Replace `<YOUR_ACCESS_TOKEN>` with a password you make up (see
    [The access token](#the-access-token-your-sites-password)), e.g. the output of `openssl rand -hex 24`.
+   For sign-in accounts, also add `JANIMATE_DATA_DIR=/data`, `JANIMATE_ADMIN_USER=admin` and
+   `JANIMATE_ADMIN_PASSWORD=<A_PASSWORD_YOU_MAKE_UP>`, and in **Advanced → Volumes** mount a volume at `/data`.
 2. **Domains** tab → **Add Domain**: host `janimate.example.com`, path `/`, **container port `8080`**,
    HTTPS **on**, certificate **Let's Encrypt** → **Create**.
 3. **General** tab → **Deploy**. Watch **Logs** until you see
@@ -897,7 +955,8 @@ real phone yet. The `-unsigned.apk` and the `.aab` are for signing with your own
 | VPS systemd | `git pull && cargo build --release -p janimate-server && sudo install -m755 target/release/janimate /usr/local/bin/ && sudo systemctl restart janimate` |
 | Dokploy | Way 1: **Deploy** again (pulls `latest`). Way 2: automatic on push, or **Deploy** |
 
-Jobs live in memory, so an update/restart clears results that were not downloaded yet.
+Generated files live in memory, so an update/restart clears files that were not downloaded yet, and signs
+everyone out. Accounts and saved projects in the data folder are kept.
 
 ---
 
@@ -915,6 +974,11 @@ Jobs live in memory, so an update/restart clears results that were not downloade
 | Build killed on a small VPS | Out of memory: add swap (4.6) or use the prebuilt image |
 | macOS: "can't be opened" / "damaged" | See 1-A step 4 |
 | Linux AppImage won't start | Install `libfuse2` / `libfuse2t64` |
+| "Your account is waiting for an admin to approve it" | An admin opens **Users** and presses **Approve** |
+| "Not enough space: saved projects may use … MB" | Delete old projects under **Saved projects**, or raise `JANIMATE_PROJECT_QUOTA_MB` |
+| Generated files are gone | They are deleted 1 hour after they're made and when the page is closed without saving. Generate again, or save the project to keep frames and settings |
+| Everyone was signed out | The server restarted (sessions are kept in memory). Sign in again |
+| Forgot the only admin password | On the server: `JANIMATE_DATA_DIR=/data janimate user passwd admin` (Docker: `docker exec -it janimate janimate user passwd admin`) |
 | Server running but page blank | Hard-refresh (Ctrl/Cmd+Shift+R); the offline cache may hold an old page |
 
 Logs: `docker logs -f janimate` · `journalctl -u janimate -f` · Dokploy **Logs** tab.
@@ -1074,7 +1138,8 @@ Sources: [Tauri 2 distribution](https://v2.tauri.app/distribute/),
 - Close the lossless gap to apngasm on noisy opaque clips: libdeflate/zlib-rs backend, per-frame Zopfli
   budget that favours the biggest wins, try `-z2`-style 7-Zip deflate.
 - Grayscale / grayscale+alpha APNG colour types when content allows.
-- Persist jobs to disk optionally (`JANIMATE_DATA_DIR`) so restarts keep results.
+- Keep sign-in sessions across restarts (today a restart signs everyone out).
+- Email an admin when someone signs up; password reset by email.
 - Server-sent events instead of polling for progress.
 - Cancel a running job (cooperative cancellation flag checked between frames).
 
@@ -1087,6 +1152,8 @@ Sources: [Tauri 2 distribution](https://v2.tauri.app/distribute/),
 
 ### Done (0.1.0)
 Engine, API, CLI, web UI/PWA, Docker, CI, desktop and mobile release workflows (all passing on GitHub Actions), benchmarks, smoke tests, e2e tests.
+Also: user accounts with admin-approved sign-up, saved projects, generated files deleted after 1 hour or on
+leave, security hardening (CSP, same-origin writes, login limits), rename from FrameCraft to janimate.
 
 ---
 

@@ -6,6 +6,11 @@ CLI; a Tauri 2 shell packages the same thing as a desktop and Android app (iOS n
 
 ![Desktop UI](docs/screenshots/desktop-1360-2-generated-dotlottie.png)
 
+More screens: [phone](docs/screenshots/mobile-390-2-generated-dotlottie.png) ·
+[sign-in](docs/screenshots/sign-in.png) · [sign-up](docs/screenshots/phone-sign-up.png) ·
+[Users page](docs/screenshots/users-pending.png) · [saved projects](docs/screenshots/projects.png) ·
+[frame list view](docs/screenshots/frames-list.png).
+
 janimate was called FrameCraft until December 2026. Old `FRAMECRAFT_*` settings still work (see
 [Renamed from FrameCraft](docs/DEPLOY.md#renamed-from-framecraft)).
 
@@ -29,8 +34,9 @@ docker compose up -d                                       # or the Docker image
 - **Inputs:** PNG, JPG, GIF, WebP, APNG, BMP, TIFF, ICO, TGA, QOI, PNM and SVG. SVG is rendered
   directly at the output size by resvg; only `data:` hrefs are allowed (no files, no network). Animated
   GIF, WebP and APNG inputs are expanded into frames, keeping each frame's delay at the chosen fps.
-- **Several sizes in one go:** `sizes` (UI: "Also export at", CLI: `--sizes 0.6667,0.3333`) adds every format
-  at extra multiples of the main size, e.g. @3x → @2x + @1x; files get a `-{w}x{h}` suffix.
+- **Several sizes in one go:** pick which density your frames are (@1x–@4x) and tick the export sizes; every
+  format is made at each size and named `name@2x.png`, `name@1x.webp`… (API: `sizes` multipliers +
+  `base_density`; CLI: `--sizes 0.6667,0.3333`). Without a density, files get a `-{w}x{h}` suffix.
 - **Resize/fit:** Lanczos3 with premultiplied alpha; contain / cover / stretch; flatten onto a colour;
   reverse; ping-pong; merge duplicate frames.
 - **APNG:** hand-written muxer: changed-rectangle frames, per-frame OVER vs SOURCE, per-frame dispose op
@@ -45,6 +51,12 @@ docker compose up -d                                       # or the Docker image
 - **Web UI:** many project cards (batch/queue), folder drag-and-drop, thumbnail strip with reorder/replace/
   delete, preview player, output previews (incl. a vendored dotLottie player), presets, dark/light theme,
   PWA, "Generate all" with a worker pool, "Download all" as one zip, settings remembered.
+- **Saved projects:** a card's Save button keeps its frames and settings (never the generated files). On a
+  server with a data folder they are saved per person on the server; otherwise in the browser.
+- **Generated files are temporary:** deleted 1 hour after they finish (`JANIMATE_TTL_MIN`), and at once when
+  the page is closed or reloaded without saving. Each card shows when its files will go.
+- **Accounts (optional):** sign-in page, account menu, an admin **Users** page (add, disable, roles, reset
+  password, delete), and self sign-up that an admin must approve. Each person only sees their own work.
 
 ## Results (real numbers, see [docs/knowledge/benchmarks.md](docs/knowledge/benchmarks.md))
 | Clip | Source PNGs | APNG | WebP | dotLottie |
@@ -63,10 +75,21 @@ reason in the benchmarks file.
 `DELETE /api/jobs/{id}` · `DELETE /api/jobs/{id}/files/{name}` · `POST /api/jobs/{id}/discard` · `GET /api/info` · `GET /healthz`.
 Saved projects: `GET|POST /api/projects` · `GET|POST|DELETE /api/projects/{id}` · `GET /api/projects/{id}/frames/{n}`. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Env: `JANIMATE_ADDR` (0.0.0.0:8080), `JANIMATE_MAX_UPLOAD_MB` (200), `JANIMATE_MAX_JOBS` (2),
-`JANIMATE_TTL_MIN` (60), `JANIMATE_TOKEN` (a password you make up; unset = open; set = Bearer header or `?token=`; see
-[INSTALL.md](INSTALL.md#the-access-token-your-sites-password)), `JANIMATE_DATA_DIR` + `JANIMATE_ADMIN_PASSWORD`
-(user accounts: sign-in page, Users dashboard, private jobs; see [docs/DEPLOY.md](docs/DEPLOY.md#user-accounts)).
+Env (every one also accepts the old `FRAMECRAFT_` prefix):
+| Variable | Default | |
+|---|---|---|
+| `JANIMATE_ADDR` | `0.0.0.0:8080` | listen address |
+| `JANIMATE_MAX_UPLOAD_MB` | `200` | biggest upload per job |
+| `JANIMATE_MAX_JOBS` | `2` | jobs encoding at once |
+| `JANIMATE_TTL_MIN` | `60` | generated files are deleted this many minutes after they finish |
+| `JANIMATE_TOKEN` | unset | a shared password you make up (Bearer header or `?token=`); see [INSTALL.md](INSTALL.md#the-access-token-your-sites-password) |
+| `JANIMATE_DATA_DIR` | unset | turns on accounts and server-side saved projects |
+| `JANIMATE_ADMIN_USER` / `_ADMIN_PASSWORD` | `admin` / unset | creates the first admin |
+| `JANIMATE_SIGNUP` | on | `0` hides "Create an account" |
+| `JANIMATE_PROJECT_QUOTA_MB` | `500` | saved-project space per person |
+| `JANIMATE_SECURE_COOKIE` | unset | `1` always marks the sign-in cookie `Secure` |
+
+Details: [docs/DEPLOY.md](docs/DEPLOY.md#user-accounts).
 
 Accounts API: `GET /api/me` · `POST /api/login` · `POST /api/logout` · `POST /api/me/password` ·
 `POST /api/register` (sign-up, waits for approval; off with `JANIMATE_SIGNUP=0`) ·

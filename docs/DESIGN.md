@@ -31,10 +31,21 @@ Components:
   - `.topbar`, `.hero`, and `.card` with `.card-head` and `.card-body`.
   - Settings sections are a `fieldset` with a hairline and a small uppercase legend.
   - `.advanced` is the collapsible section.
-- **Feedback:** `.pill[data-state]`, `.progress`, `.warn`, `.error`, `.gen-hint`, `.size-caption`.
+  - `.radio-seg` is a segmented control built from radio buttons (keeps form values); used instead of
+    dropdowns everywhere.
+  - `.opt-box` groups option rows; each row has an `.opt-icon`.
+  - `.view-seg` (grid/list) and `.size-seg` (S/M/L) switch the frame view.
+- **Accounts:** `.auth-card` (sign-in, sign-up, request sent) with `.link-btn` switches, `.menu` account menu,
+  `.tiles`/`.tile` stats, `.users-table` (cards on phones), `.nav-badge` for waiting sign-ups,
+  `tr.is-pending` rows.
+- **Feedback:** `.pill[data-state]`, `.progress`, `.warn`, `.error`, `.form-error`, `.gen-hint`,
+  `.size-caption`, `.expiry` (when generated files are deleted).
 
 Rules:
 - Use only the accent colour for focus and active emphasis.
 - Use no gradients or decorative blocks.
 - Every control has a visible focus ring, which is `!important` so component shadows can't hide it.
 - Interactive targets are at least 40 px on touch screens.
+- Prefer labelled buttons over bare icons, and button groups over dropdowns.
+- Phone order inside a card: frames → preview → settings → Generate → generated files.
+- The name is written `janimate`, all lowercase.

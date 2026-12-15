@@ -15,6 +15,7 @@
 | ZIP | `zip` 2 (deflate only) | MIT | dotLottie and download bundles |
 | HTTP | `axum` 0.8 (+multipart), `tokio` | MIT | path params use `{id}` syntax in 0.8 |
 | Embed UI | `rust-embed` 8 | MIT | files read from disk in debug builds, embedded in release |
+| Passwords | `argon2` 0.6 | MIT/Apache-2.0 | Argon2id with default params; `hash_password(bytes)` |
 | CLI | `clap` 4, `natord` | MIT/Apache | natural filename sort |
 | Desktop/mobile | `tauri` 2 | MIT/Apache | `src-tauri/`, outside the workspace |
 | UI player | `@lottiefiles/dotlottie-web` 0.83.2 (vendored) | MIT | wasm served locally (`setWasmUrl`) |

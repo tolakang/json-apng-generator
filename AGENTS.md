@@ -16,11 +16,20 @@ crates/core/      pure engine (no web code): decode → fit → timeline → enc
   src/lottie.rs     Lottie JSON + dotLottie zip, dedupe, base+patch layers
   src/lib.rs        render(files, settings, progress) -> Report; target-size search; hard size rule
   tests/engine.rs   engine tests (must pass)
-crates/server/    axum 0.8 API + rust-embed UI (lib) and `janimate` bin (serve | render)
+crates/server/    axum 0.8 API + rust-embed UI (lib) and `janimate` bin (serve | render | user | health)
+  src/lib.rs        routes, auth middleware, job store + reaper, security headers
+  src/accounts.rs   users.json, Argon2id, sessions, roles, sign-up approval
+  src/projects.rs   saved projects on disk (per owner, quota)
+  tests/api.rs      API tests (jobs, accounts, sign-up, projects, expiry)
 web/              dependency-free ES-module UI + PWA (no build step); vendor/dotlottie-web (MIT)
+  app.js            cards, frames, preview, results, expiry, cleanup on leave
+  accounts.js       sign-in / sign-up, account menu, Users dashboard
+  projects.js       saved projects (server API or IndexedDB)
+  theme.js          theme before first paint + one-time FrameCraft→janimate localStorage move
 src-tauri/        Tauri 2 desktop/mobile shell (NOT part of the cargo workspace)
 scripts/          make_samples.py, bench.py, build_knowledge.py
-tests/e2e/        Playwright UI test (desktop 1360 px + mobile 390 px)
+tests/e2e/        Playwright: ui_test (1360 + 390 px), ui_extended_test, accounts_test
+tests/smoke/      CLI smoke_test.py, api_smoke.py
 deploy/           systemd unit, Caddy + nginx examples, Dokploy notes
 docs/             ARCHITECTURE, DEPLOY, ROADMAP, knowledge/, screenshots/
 prompts/          reusable prompts (resume, add a format, tune quality)
@@ -34,6 +43,8 @@ cargo run --release -p janimate-server -- render samples/ball --preset balanced 
 python3 scripts/make_samples.py                               # demo sequences → samples/
 python3 scripts/bench.py                                      # → docs/knowledge/benchmarks.md.tables
 python3 tests/e2e/ui_test.py                                  # needs `pip install playwright` + Chrome
+python3 tests/e2e/ui_extended_test.py && python3 tests/e2e/accounts_test.py
+python3 tests/smoke/smoke_test.py && python3 tests/smoke/api_smoke.py
 python3 scripts/build_knowledge.py                            # regenerate docs/PROJECT-KNOWLEDGE.md
 docker build -t janimate . && docker run -p 8080:8080 janimate
 ```
@@ -45,12 +56,14 @@ docker build -t janimate . && docker run -p 8080:8080 janimate
 - New settings: add to `Settings` with a serde default, clamp in `normalized()`, expose in UI + CLI, document.
 - Permissive licences only (MIT/Apache/BSD/Zlib). `imagequant` (GPL) is banned; use `color_quant`.
 - Write measured numbers, not guesses. If you did not run it, say "untested".
+- New env settings: read them with `env_var("NAME")` (JANIMATE_ with FRAMECRAFT_ fallback) and document them.
 - See `.claude/rules/` for style, quality, security and deployment rules.
 
 ## Definition of done
 1. `cargo fmt`, `cargo clippy --all-targets -D warnings`, `cargo test` all pass.
 2. Behaviour change in the engine → a test in `crates/core/tests/engine.rs`.
 3. Size/speed change → re-run `scripts/bench.py`, update `docs/knowledge/benchmarks.md` with real numbers.
-4. UI change → `tests/e2e/ui_test.py` passes with 0 console errors; refresh screenshots.
+4. UI change → all three `tests/e2e/*.py` pass with 0 console errors; refresh screenshots.
+   Keep the UI inside `docs/DESIGN.md`. The page's CSP forbids inline scripts and eval.
 5. Docs updated (README "tested / untested", ARCHITECTURE, knowledge files) and
    `python3 scripts/build_knowledge.py` re-run.
