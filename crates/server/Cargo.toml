@@ -3,6 +3,8 @@ name = "framecraft-server"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 description = "FrameCraft web server, API and CLI"
 
 [lib]

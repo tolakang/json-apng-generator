@@ -3,6 +3,8 @@ name = "framecraft-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 description = "FrameCraft engine: image sequence to APNG, Lottie, dotLottie and animated WebP"
 
 [dependencies]

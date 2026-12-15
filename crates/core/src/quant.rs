@@ -68,8 +68,8 @@ pub fn build_palette(frames: &[RgbaImage], colors: usize, effort: u8) -> Palette
     let map = nq.color_map_rgba();
     let mut seen = HashSet::new();
     seen.insert([0u8, 0, 0, 0]);
-    for c in map.chunks_exact(4) {
-        let c = [c[0], c[1], c[2], c[3]];
+    for c in map.as_chunks::<4>().0 {
+        let c = *c;
         if c[3] > 0 && seen.insert(c) {
             pal.push(c);
         }
