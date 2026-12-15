@@ -596,6 +596,7 @@ class Card {
     const el = this.el; const p = this.player;
     const token = (this.tabToken = Symbol('tab'));
     $$('.tab', el).forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
+    $$('.result', el).forEach((row) => row.classList.toggle('current', row.dataset.name === name));
     const canvas = $('.canvas', el); const img = $('.out-img', el); const lc = $('.lottie-canvas', el); const msg = $('.stage-msg', el);
     const play = $('.play', el); const scrub = $('.scrub', el);
     this.togglePlay(false);
@@ -721,28 +722,44 @@ class Card {
     $('.results-head', this.el).hidden = !r?.outputs?.length;
     if (r) {
       const multi = this.multiSize();
-      let group = '';
+      const ICON = {
+        eye: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4.5v15l13-7.5z"/></svg>',
+        down: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+        del: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+      };
+      let group = null;
+      const close = () => { if (group !== null) parts.push('</div>'); };
       for (const o of r.outputs) {
-        const g = `${o.width}×${o.height}`;
-        if (multi && g !== group) { group = g; parts.push(`<p class="group-head">${g} px</p>`); }
+        const g = multi ? `${o.width}×${o.height}` : '';
+        if (g !== group) {
+          close(); group = g;
+          parts.push(`<div class="file-list">${multi ? `<p class="group-head">${g} px</p>` : ''}`);
+        }
         const saved = src ? Math.round((1 - o.size / src) * 100) : 0;
-        parts.push(`<div class="result">
-          <span class="fname" title="${esc(o.name)}">${esc(o.name)}</span>
-          <span class="sz"><span class="badge">${esc(FMT_LABEL[o.format] || o.format)}</span> ${fmtBytes(o.size)} · <span class="saved ${saved < 0 ? 'neg' : ''}">${saved >= 0 ? `${saved}% smaller` : `${-saved}% larger`}</span> · q${o.quality} · ${fmtMs(o.encode_ms)}</span>
-          ${o.note ? `<span class="note">${esc(o.note)}</span>` : ''}
+        const fmt = FMT_LABEL[o.format] || o.format;
+        parts.push(`<div class="result" data-name="${esc(o.name)}">
+          <span class="badge">${esc(fmt)}</span>
+          <span class="fmain">
+            <span class="fname" title="${esc(o.name)}"><span class="base">${esc(o.name.replace(/(?:@[\d.]+x|-\d+x\d+)?\.[^.]+$/, ''))}</span><span class="ext">${esc((o.name.match(/(?:@[\d.]+x|-\d+x\d+)?\.[^.]+$/) || [''])[0])}</span></span>
+            <span class="sz">${fmtBytes(o.size)} · <span class="saved ${saved < 0 ? 'neg' : ''}" title="${saved >= 0 ? `${saved}% smaller than your frames` : `${-saved}% larger than your frames`}">${saved >= 0 ? `−${saved}%` : `+${-saved}%`}</span><span class="extra"> · q${o.quality} · ${fmtMs(o.encode_ms)}</span></span>
+            ${o.note ? `<span class="note">${esc(o.note)}</span>` : ''}
+          </span>
           <span class="btns">
-            <button type="button" class="btn small" data-preview="${esc(o.name)}">Preview</button>
-            <a class="btn small" href="${esc(withToken(o.url))}" download="${esc(o.name)}">Download</a>
-            <button type="button" class="btn small icon-sm danger" data-delete="${esc(o.name)}" aria-label="Delete ${esc(o.name)}" title="Delete this file">✕</button>
+            <button type="button" class="btn ghost icon-sm" data-preview="${esc(o.name)}" aria-label="Preview ${esc(o.name)}" title="Preview">${ICON.eye}</button>
+            <a class="btn ghost icon-sm" href="${esc(withToken(o.url))}" download="${esc(o.name)}" title="Download">${ICON.down}<span class="sr-only">Download ${esc(o.name)}</span></a>
+            <button type="button" class="btn ghost icon-sm danger" data-delete="${esc(o.name)}" aria-label="Delete ${esc(o.name)}" title="Delete this file">${ICON.del}</button>
           </span>
         </div>`);
       }
+      close();
       for (const w of r.warnings) parts.push(`<p class="warn">⚠ ${esc(w)}</p>`);
       if (r.outputs.length) {
         parts.push(`<p class="sz summary">${r.stats.frames_in} frames → ${r.stats.frames_unique} unique · ${r.stats.width}×${r.stats.height} · ${fmtMs(r.stats.total_ms)} total</p>`);
       }
     }
     box.innerHTML = parts.join('');
+    const cur = $('.tab[aria-selected="true"]', this.el)?.dataset.tab;
+    $$('.result', box).forEach((row) => row.classList.toggle('current', row.dataset.name === cur));
     box.onclick = (e) => {
       const p = e.target.closest('[data-preview]'); if (p) { this.showTab(p.dataset.preview); $('.player', this.el).scrollIntoView({ block: 'nearest', behavior: reducedMotion ? 'auto' : 'smooth' }); return; }
       const d = e.target.closest('[data-delete]'); if (d) this.deleteOutput(d.dataset.delete);
