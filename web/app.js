@@ -165,12 +165,30 @@ class Card {
     $('.sort', el).onclick = () => { this.frames.sort((a, b) => collator.compare(a.file.name, b.file.name)); this.framesChanged(); };
     $('.rev', el).onclick = () => { this.frames.reverse(); this.framesChanged(); };
     $('.clear', el).onclick = () => { this.frames.forEach((f) => URL.revokeObjectURL(f.url)); this.frames = []; this.framesChanged(); };
-    $$('.seg-btn', el).forEach((b) => { b.onclick = () => { this.settings.thumb = b.dataset.thumb; saveSettings(this.settings); this.applyThumb(); }; });
+    $$('[data-loop]', el).forEach((b) => {
+      b.onclick = () => {
+        const f = $('.settings', el);
+        this.settings.loop_count = b.dataset.loop === 'forever' ? 0 : Math.max(1, Number(f.loop_count.value) || 1);
+        this.applyLoop(); this.readForm(f.loop_count);
+        if (b.dataset.loop === 'count') f.loop_count.focus();
+      };
+    });
+    $$('.seg-btn[data-thumb]', el).forEach((b) => { b.onclick = () => { this.settings.thumb = b.dataset.thumb; saveSettings(this.settings); this.applyThumb(); }; });
     $('.link', el).onclick = () => {
       this.settings.lock_aspect = !this.settings.lock_aspect; saveSettings(this.settings);
       this.applyLock(); if (this.settings.lock_aspect) this.syncAspect('width');
     };
-    $$('.chip', el).forEach((c) => { c.onclick = () => { const f = $('.settings', el); f.sizes.value = c.dataset.sizes; this.readForm(f.sizes); }; });
+    // Size chips toggle a multiplier in the comma list kept in the "Other sizes" text field.
+    $$('.chip[data-size]', el).forEach((c) => {
+      c.onclick = () => {
+        const f = $('.settings', el); const v = Number(c.dataset.size);
+        const list = parseSizes(f.sizes.value);
+        const has = list.some((x) => Math.abs(x - v) < 0.002);
+        const next = has ? list.filter((x) => Math.abs(x - v) >= 0.002) : [...list, v];
+        f.sizes.value = next.sort((x, y) => y - x).map((x) => +x.toFixed(4)).join(', ');
+        this.readForm(f.sizes);
+      };
+    });
     $('.clear-results', el).onclick = () => this.clearResults();
 
     // strip: per-frame ops + desktop drag reorder (event delegation)
@@ -220,9 +238,10 @@ class Card {
     const s = this.settings; const f = $('.settings', this.el);
     f.preset.value = s.preset in PRESETS ? s.preset : 'custom';
     $$('input[name=fmt]', f).forEach((c) => { c.checked = s.formats.includes(c.value); });
-    for (const k of ['quality', 'fps', 'loop_count', 'effort', 'width', 'height', 'fit', 'target_kb', 'max_colors', 'dither', 'lottie_image', 'background', 'sizes']) {
+    for (const k of ['quality', 'fps', 'effort', 'width', 'height', 'fit', 'target_kb', 'max_colors', 'dither', 'lottie_image', 'background', 'sizes']) {
       if (f[k]) f[k].value = s[k] ?? '';
     }
+    this.applyLoop();
     f.scale_unit.value = s.scale_unit === 'x' ? 'x' : 'pct';
     f.scale.value = s.scale_pct == null ? '' : s.scale_unit === 'x' ? +(s.scale_pct / 100).toFixed(4) : s.scale_pct;
     f.scale.placeholder = s.scale_unit === 'x' ? '1' : '100';
@@ -243,7 +262,7 @@ class Card {
       f.preset.value = 'custom';
     }
     s.formats = $$('input[name=fmt]:checked', f).map((c) => c.value);
-    s.quality = num(f.quality.value); s.fps = num(f.fps.value) || 24; s.loop_count = num(f.loop_count.value) || 0;
+    s.quality = num(f.quality.value); s.fps = num(f.fps.value) || 24; if (!f.loop_count.hidden) s.loop_count = Math.max(1, num(f.loop_count.value) || 1);
     if (target?.name === 'scale_unit') {
       // keep the same scale, just show it in the other unit
       s.scale_unit = f.scale_unit.value; this.writeForm();
@@ -295,16 +314,24 @@ class Card {
     return [c(w), c(h)];
   }
 
+  applySizeChips() {
+    const list = parseSizes(this.settings.sizes);
+    $$('.chip[data-size]', this.el).forEach((c) => c.setAttribute('aria-pressed', String(list.some((x) => Math.abs(x - Number(c.dataset.size)) < 0.002))));
+    const custom = list.filter((x) => !$$('.chip[data-size]', this.el).some((c) => Math.abs(x - Number(c.dataset.size)) < 0.002));
+    if (custom.length) $('.custom-sizes', this.el).open = true;
+  }
+
   sizeCaption() {
+    this.applySizeChips();
     const el = $('.size-caption', this.el); const out = this.outSize();
     const extra = parseSizes(this.settings.sizes).filter((k) => Math.abs(k - 1) > 1e-4);
     const f = $('.settings', this.el);
     const bad = this.settings.sizes && !parseSizes(this.settings.sizes).length;
     f.sizes.setAttribute('aria-invalid', String(!!bad));
-    if (!out) { el.textContent = extra.length ? `Exports ${extra.length + 1} sizes. Add frames to see the pixel sizes.` : ''; return; }
+    if (!out) { el.textContent = extra.length ? `Saves ${extra.length + 1} sizes. Add frames to see the pixel sizes.` : ''; return; }
     const list = [out, ...extra.map((k) => [Math.round(out[0] * k), Math.round(out[1] * k)])];
     el.textContent = bad ? 'Use numbers like 0.5, 0.25 or 50%.'
-      : `Output: ${list.map(([w, h]) => `${w}×${h}`).join(', ')} px${this.srcSize() ? ` (source ${this.srcSize().join('×')})` : ''}`;
+      : `${list.length > 1 ? 'Sizes' : 'Size'}: ${list.map(([w, h]) => `${w}×${h}`).join(' · ')} px${this.srcSize() ? `  (frames are ${this.srcSize().join('×')})` : ''}`;
   }
 
   /** With the link on, typing one side fills the other from the source (or current) aspect ratio. */
@@ -325,10 +352,18 @@ class Card {
     b.title = on ? 'Aspect ratio locked: click to set width and height separately' : 'Aspect ratio unlocked: click to lock';
   }
 
+  /** Repeat: "Forever" (loop_count 0) or a number of plays, so the UI never shows a bare 0 meaning forever. */
+  applyLoop() {
+    const f = $('.settings', this.el); const forever = !this.settings.loop_count;
+    $$('[data-loop]', this.el).forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.loop === 'forever') === forever)));
+    f.loop_count.hidden = forever;
+    if (!forever) f.loop_count.value = this.settings.loop_count;
+  }
+
   applyThumb() {
     const t = this.settings.thumb || 'm';
     $('.strip', this.el).dataset.size = t;
-    $$('.seg-btn', this.el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.thumb === t)));
+    $$('.seg-btn[data-thumb]', this.el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.thumb === t)));
   }
 
   addFiles(files, sort = true) {
@@ -427,7 +462,7 @@ class Card {
     const btn = $('.play', this.el);
     btn.textContent = p.playing ? '❚❚' : '▶';
     btn.setAttribute('aria-label', p.playing ? 'Pause' : 'Play');
-    if (!p.playing) return;
+    if (!p.playing) { $('.live-fps', this.el).textContent = `${this.settings.fps || 24} fps`; return; }
     p.last = performance.now(); p.acc = 0; p.fpsCount = 0; p.fpsT = p.last;
     const step = (now) => {
       if (!p.playing || !this.el.isConnected) return;

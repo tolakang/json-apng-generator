@@ -116,7 +116,7 @@
             <div class="controls">
               <button class="btn icon play" aria-label="Play">▶</button>
               <input type="range" class="scrub" min="0" max="0" value="0" aria-label="Frame">
-              <span class="live-fps" aria-live="off">0 fps</span>
+              <span class="live-fps" aria-live="off">24 fps</span>
             </div>
           </div>
         </div>
@@ -163,14 +163,20 @@
                 <select name="fit"><option value="contain">Contain</option><option value="cover">Cover</option><option value="stretch">Stretch</option></select>
               </div>
             </div>
-            <div class="field"><label>Also export at <small>(× of the size above)</small></label>
-              <input type="text" name="sizes" placeholder="e.g. 0.5, 0.25" autocomplete="off" spellcheck="false">
-              <span class="chips" role="group" aria-label="Size shortcuts">
-                <button type="button" class="chip" data-sizes="0.6667, 0.3333">@3x → @2x + @1x</button>
-                <button type="button" class="chip" data-sizes="0.5">@2x → @1x</button>
-                <button type="button" class="chip" data-sizes="0.5, 0.25">½ + ¼</button>
-                <button type="button" class="chip" data-sizes="">None</button>
+            <div class="field">
+              <span class="flabel">Also save smaller copies</span>
+              <span class="chips" role="group" aria-label="Extra sizes">
+                <button type="button" class="chip toggle" data-size="0.75" aria-pressed="false">75%</button>
+                <button type="button" class="chip toggle" data-size="0.6667" aria-pressed="false">2/3</button>
+                <button type="button" class="chip toggle" data-size="0.5" aria-pressed="false">Half</button>
+                <button type="button" class="chip toggle" data-size="0.3333" aria-pressed="false">1/3</button>
+                <button type="button" class="chip toggle" data-size="0.25" aria-pressed="false">Quarter</button>
               </span>
+              <small class="hint">Each copy gets every format. Made for @3x screens? Pick 2/3 and 1/3 for @2x and @1x.</small>
+              <details class="custom-sizes">
+                <summary>Other sizes</summary>
+                <input type="text" name="sizes" placeholder="e.g. 40%, 0.2" autocomplete="off" spellcheck="false" aria-label="Extra sizes, comma separated">
+              </details>
             </div>
             <small class="size-caption" aria-live="polite"></small>
           </fieldset>
@@ -178,9 +184,15 @@
             <legend>Timing and file size</legend>
             <div class="grid2">
               <div class="field"><label>FPS</label><input type="number" name="fps" min="0.1" max="240" step="any" value="24" inputmode="decimal"></div>
-              <div class="field"><label>Loops <small>(0 = forever)</small></label><input type="number" name="loop_count" min="0" max="65535" value="0" inputmode="numeric"></div>
-              <div class="field"><label>Effort</label>
-                <select name="effort"><option value="1">1 · fast</option><option value="2" selected>2 · balanced</option><option value="3">3 · max (slow)</option></select>
+              <div class="field"><span class="flabel">Repeat</span>
+                <span class="seg seg-wide" role="group" aria-label="Repeat">
+                  <button type="button" class="seg-btn" data-loop="forever" aria-pressed="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg> Forever</button>
+                  <button type="button" class="seg-btn" data-loop="count" aria-pressed="false">Set times</button>
+                </span>
+                <input type="number" name="loop_count" min="1" max="65535" value="1" inputmode="numeric" aria-label="Number of times to play" hidden>
+              </div>
+              <div class="field"><label>Compression</label>
+                <select name="effort"><option value="1">Quick</option><option value="2" selected>Standard</option><option value="3">Maximum · slower</option></select>
               </div>
               <div class="field"><label>Target size, KB</label><input type="number" name="target_kb" min="1" placeholder="none" inputmode="numeric"></div>
             </div>

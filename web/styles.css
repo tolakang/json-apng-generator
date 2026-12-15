@@ -212,12 +212,19 @@ a.btn { text-decoration: none; }
 .seg-btn:hover { color: var(--text); }
 .seg-btn[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm), 0 0 0 1px var(--border); }
 
-.strip { --th: 150px; list-style: none; margin: 0; padding: 2px 2px var(--s2); display: flex; gap: var(--s2); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; }
-.strip[data-size="s"] { --th: 96px; }
+/* All frames visible at once: a wrapping grid. Very long sequences scroll inside the grid instead of
+   pushing the preview off screen. */
+.strip {
+  --th: 150px; list-style: none; margin: 0; padding: 2px;
+  display: grid; gap: var(--s2); align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(max(112px, calc(var(--th) * var(--ar, 1))), 1fr));
+  max-height: min(70vh, 760px); overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain;
+}
+.strip[data-size="s"] { --th: 88px; }
 .strip[data-size="l"] { --th: 240px; }
 .strip:empty::before { content: "Frames you add appear here, in playback order."; color: var(--muted); font-size: var(--fs-sm); padding: var(--s1); }
 .thumb {
-  flex: 0 0 auto; width: max(132px, calc(var(--th) * var(--ar, 1))); max-width: 280px; scroll-snap-align: start;
+  min-width: 0;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: 6px; font-size: var(--fs-xs);
   display: flex; flex-direction: column; gap: 2px; transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), opacity var(--t) var(--ease);
 }
@@ -293,7 +300,8 @@ a.btn { text-decoration: none; }
 .formats label:hover { border-color: var(--border-strong); }
 .formats label:has(input:checked) { border-color: var(--text); color: var(--text); background: var(--surface-2); }
 .formats label:has(input:focus-visible) { box-shadow: var(--focus); }
-.formats input { width: 16px; height: 16px; margin: 0; }
+/* In format chips the tick is a small round badge; the selected chip itself carries the emphasis. */
+
 
 input[type="number"], input[type="text"], input[type="password"], select {
   font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
@@ -308,7 +316,22 @@ select { appearance: none; padding-right: 32px; cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b6b73' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 12px center; }
 input[type="range"] { width: 100%; accent-color: var(--text); min-height: 28px; margin: 0; }
-input[type="checkbox"] { accent-color: var(--text); width: 18px; height: 18px; margin: 0; vertical-align: -3px; }
+/* Custom checkbox: soft rounded box, filled with the primary colour and a drawn tick when checked. */
+input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; flex: none; width: 18px; height: 18px; margin: 0; vertical-align: -4px;
+  display: inline-grid; place-content: center; cursor: pointer;
+  border: 1.5px solid var(--border-strong); border-radius: 6px; background: var(--surface);
+  transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+}
+input[type="checkbox"]::before {
+  content: ""; width: 12px; height: 12px; background: var(--primary-ink); transform: scale(0); transition: transform var(--t) var(--ease);
+  -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat;
+}
+input[type="checkbox"]:hover { border-color: var(--muted); }
+input[type="checkbox"]:checked { background: var(--primary); border-color: var(--primary); }
+input[type="checkbox"]:checked::before { transform: scale(1); }
+input[type="checkbox"]:disabled { opacity: .45; cursor: not-allowed; }
+:root { --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
 input[type="color"] { width: 44px; height: 32px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); padding: 2px; cursor: pointer; }
 
 .wh { display: grid; grid-template-columns: 1fr auto 1fr; gap: var(--s2); align-items: end; }
@@ -412,3 +435,35 @@ dialog .row { margin-top: var(--s5); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* Format chips (after the base checkbox so these win): the tick is a small round badge, and the
+   chip itself shows the focus ring instead of the box inside it. */
+.formats input[type="checkbox"] { width: 16px; height: 16px; border-radius: 50%; }
+.formats input[type="checkbox"]::before { width: 10px; height: 10px; }
+.formats input[type="checkbox"]:focus-visible { box-shadow: none !important; }
+
+/* Repeat control: segmented Forever / Set times, with the count beside it only when needed. */
+.seg-wide { display: flex; }
+.seg-wide .seg-btn { flex: 1; min-height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: var(--fs-sm); }
+.field:has(.seg-wide) { display: grid; grid-template-columns: 1fr auto; gap: 6px var(--s2); align-items: center; }
+.field:has(.seg-wide) .flabel { grid-column: 1 / -1; }
+.field:has(.seg-wide) input[name="loop_count"] { width: 72px; min-height: 38px; }
+
+/* Frame tools float over the bottom of the picture on desktop, so no empty space is reserved. */
+.thumb { position: relative; }
+@media (pointer: fine) {
+  .thumb .ops {
+    position: absolute; left: 10px; right: 10px; top: calc(6px + var(--th) - 36px); margin: 0; padding: 3px;
+    border-radius: var(--r-sm); background: color-mix(in srgb, var(--surface) 92%, transparent); box-shadow: var(--shadow-md);
+    border: 1px solid var(--border);
+  }
+  .thumb .ops .btn { min-height: 26px; border: 0; background: transparent; }
+  .thumb .ops .btn:hover:not(:disabled) { background: var(--surface-2); }
+}
+
+/* Size chips are toggles: pressed = included. */
+.chip.toggle { background: var(--surface); border-color: var(--border); min-height: 32px; padding: 0 12px; font-size: var(--fs-sm); }
+.chip.toggle[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.custom-sizes summary { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); font-weight: var(--fw-semi); width: fit-content; }
+.custom-sizes summary:hover { color: var(--text); }
+.custom-sizes[open] summary { margin-bottom: 6px; }
