@@ -87,11 +87,12 @@ Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same s
 - GitHub Actions: CI (all of the above) and the multi-arch (amd64 + arm64) Docker image build to GHCR pass.
 - Benchmarks and baseline comparison (`scripts/bench.py`): numbers above are from real runs.
 - Tauri desktop shell launched on Linux under Xvfb
-  ([screenshot](docs/screenshots/tauri-linux-webkitgtk.png)); desktop installers built by
-  `release-desktop.yml` for Windows and Linux (macOS: see below).
+  ([screenshot](docs/screenshots/tauri-linux-webkitgtk.png)). On GitHub Actions, `release-desktop.yml`
+  builds the installers for macOS (Apple Silicon + Intel, unsigned without certificate secrets), Windows and
+  Linux, and `mobile.yml` builds the Android APK/AAB and compiles the iOS side.
 
 Not tested:
-- Installing and running the desktop installers on real Mac/Windows machines; code signing.
+- Installing and running the desktop installers on real Mac/Windows machines; code signing and notarisation.
 - Android/iOS apps on a device. iOS needs an Apple team id secret to build an .ipa; without it CI only
   compiles the Rust side for the simulator.
 - systemd unit, Caddy/nginx configs and the Dokploy guide on a real server.
