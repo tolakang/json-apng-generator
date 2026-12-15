@@ -74,7 +74,52 @@ pub fn build_palette(frames: &[RgbaImage], colors: usize, effort: u8) -> Palette
             pal.push(c);
         }
     }
+    snap_dominant(&mut pal, &sample);
     pal
+}
+
+/// NeuQuant drifts large flat areas (backgrounds, flattened colours) by several levels, which is
+/// very visible. Snap the nearest entry of each dominant colour (≥ 0.5 % of pixels) to the exact
+/// colour, at most one dominant colour per entry.
+fn snap_dominant(pal: &mut Palette, sample: &[u8]) {
+    let mut counts: HashMap<[u8; 4], u32> = HashMap::new();
+    for c in sample.as_chunks::<4>().0 {
+        *counts.entry(*c).or_insert(0) += 1;
+    }
+    let min = (sample.len() / 4 / 200).max(1) as u32;
+    let mut dom: Vec<([u8; 4], u32)> = counts.into_iter().filter(|(_, n)| *n >= min).collect();
+    dom.sort_unstable_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let mut taken = HashSet::new();
+    for (c, _) in dom {
+        if let Some(i) = pal.iter().position(|p| *p == c) {
+            taken.insert(i);
+            continue;
+        }
+        let key = [c[0] as i32, c[1] as i32, c[2] as i32, c[3] as i32];
+        let mut best = (u32::MAX, 0usize);
+        for (i, p) in pal.iter().enumerate().skip(1) {
+            if taken.contains(&i) {
+                continue;
+            }
+            let d = dist(p, key);
+            if d < best.0 {
+                best = (d, i);
+            }
+        }
+        if best.1 == 0 {
+            break;
+        }
+        pal[best.1] = c;
+        taken.insert(best.1);
+    }
+}
+
+fn dist(p: &[u8; 4], c: [i32; 4]) -> u32 {
+    let d = |k: usize| {
+        let v = p[k] as i32 - c[k];
+        (v * v) as u32
+    };
+    d(0) * 2 + d(1) * 4 + d(2) + d(3) * 3
 }
 
 /// Nearest palette entry (index ≥ 1) by weighted squared distance in RGBA.
@@ -100,6 +145,7 @@ fn nearest(pal: &Palette, c: [i32; 4]) -> u8 {
 pub fn remap(frames: &[RgbaImage], pal: &Palette, dither: Dither) -> Vec<RgbaImage> {
     let n = pal.len().max(2) as f32;
     let spread = if dither == Dither::Ordered { (96.0 / n.cbrt()).clamp(4.0, 32.0) } else { 0.0 };
+    let exact: HashSet<[u8; 4]> = pal.iter().skip(1).copied().collect();
     frames
         .par_iter()
         .map(|f| {
@@ -116,7 +162,8 @@ pub fn remap(frames: &[RgbaImage], pal: &Palette, dither: Dither) -> Vec<RgbaIma
                 } else {
                     0.0
                 };
-                let o = o.round() as i32;
+                // colours the palette holds exactly are never dithered: flat areas stay flat
+                let o = if exact.contains(&p.0) { 0 } else { o.round() as i32 };
                 let key = [
                     (r as i32 + o).clamp(0, 255),
                     (g as i32 + o).clamp(0, 255),

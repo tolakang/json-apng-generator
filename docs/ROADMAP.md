@@ -3,7 +3,6 @@
 ## Next
 - Close the lossless gap to apngasm on noisy opaque clips: libdeflate/zlib-rs backend, per-frame Zopfli
   budget that favours the biggest wins, try `-z2`-style 7-Zip deflate.
-- Animated GIF/WebP *inputs* expanded to frames (today only the first frame is read).
 - Grayscale / grayscale+alpha APNG colour types when content allows.
 - Persist jobs to disk optionally (`FRAMECRAFT_DATA_DIR`) so restarts keep results.
 - Server-sent events instead of polling for progress.

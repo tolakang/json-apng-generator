@@ -27,21 +27,75 @@ pub fn probe_size(name: &str, bytes: &[u8]) -> Result<(u32, u32)> {
         let s = tree.size();
         return Ok((s.width().ceil().max(1.0) as u32, s.height().ceil().max(1.0) as u32));
     }
-    let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
-        .with_guessed_format()
-        .map_err(|e| Error::Decode(name.into(), e.to_string()))?;
+    let reader = reader_for(name, bytes)?;
     let (w, h) = reader.into_dimensions().map_err(|e| Error::Decode(name.into(), e.to_string()))?;
     Ok((w, h))
 }
 
-/// Decode a raster input to RGBA8 (first frame for animated inputs).
-pub fn decode_raster(name: &str, bytes: &[u8]) -> Result<RgbaImage> {
+/// Decode every frame of an input: animated GIF, WebP and APNG give all frames (composited to
+/// full canvases) with their delays in ms; everything else gives one frame with no delay.
+pub fn decode_raster_frames(name: &str, bytes: &[u8]) -> Result<Vec<(RgbaImage, Option<f64>)>> {
+    use image::AnimationDecoder;
+    let err = |e: image::ImageError| Error::Decode(name.into(), e.to_string());
+    let format = reader_for(name, bytes)?.format();
+    let cursor = || std::io::Cursor::new(bytes);
+    let frames: Option<Vec<image::Frame>> = match format {
+        Some(image::ImageFormat::Gif) => Some(
+            image::codecs::gif::GifDecoder::new(cursor()).map_err(err)?.into_frames().collect_frames().map_err(err)?,
+        ),
+        Some(image::ImageFormat::WebP) => {
+            let d = image::codecs::webp::WebPDecoder::new(cursor()).map_err(err)?;
+            if d.has_animation() {
+                Some(d.into_frames().collect_frames().map_err(err)?)
+            } else {
+                None
+            }
+        }
+        Some(image::ImageFormat::Png) => {
+            let d = image::codecs::png::PngDecoder::new(cursor()).map_err(err)?;
+            if d.is_apng().map_err(err)? {
+                Some(d.apng().map_err(err)?.into_frames().collect_frames().map_err(err)?)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    };
+    match frames {
+        Some(f) if f.len() > 1 => {
+            let (w, h) = f[0].buffer().dimensions();
+            if w > MAX_INPUT_DIM || h > MAX_INPUT_DIM || f.len() > crate::MAX_FRAMES {
+                return Err(Error::Invalid(format!("{name}: animation too large")));
+            }
+            Ok(f.into_iter()
+                .map(|fr| {
+                    let (n, d) = fr.delay().numer_denom_ms();
+                    (fr.into_buffer(), Some(n as f64 / d.max(1) as f64))
+                })
+                .collect())
+        }
+        _ => Ok(vec![(decode_raster(name, bytes)?, None)]),
+    }
+}
+
+/// Image reader with the format sniffed from the bytes, falling back to the file extension for
+/// formats without a magic number (TGA).
+fn reader_for<'a>(name: &str, bytes: &'a [u8]) -> Result<image::ImageReader<std::io::Cursor<&'a [u8]>>> {
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|e| Error::Decode(name.into(), e.to_string()))?;
     if reader.format().is_none() {
-        return Err(Error::Decode(name.into(), "unrecognised image format".into()));
+        match image::ImageFormat::from_path(name) {
+            Ok(f) => reader.set_format(f),
+            Err(_) => return Err(Error::Decode(name.into(), "unrecognised image format".into())),
+        }
     }
+    Ok(reader)
+}
+
+/// Decode a raster input to RGBA8 (first frame for animated inputs).
+pub fn decode_raster(name: &str, bytes: &[u8]) -> Result<RgbaImage> {
+    let mut reader = reader_for(name, bytes)?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_INPUT_DIM);
     limits.max_image_height = Some(MAX_INPUT_DIM);

@@ -135,7 +135,8 @@ class Card {
     const folderInput = $('.folder-input', el);
     $('.pick-files', el).onclick = (e) => { e.stopPropagation(); fileInput.click(); };
     $('.pick-folder', el).onclick = (e) => { e.stopPropagation(); folderInput.click(); };
-    drop.onclick = () => fileInput.click();
+    // hidden inputs live inside the drop zone; their programmatic clicks bubble here and must not open a second picker
+    drop.onclick = (e) => { if (!e.target.closest('input, button')) fileInput.click(); };
     drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } };
     fileInput.onchange = () => { this.addFiles([...fileInput.files]); fileInput.value = ''; };
     folderInput.onchange = () => {
@@ -392,6 +393,11 @@ class Card {
   async generate() {
     if (!this.canGenerate()) {
       if (!this.settings.formats.length) this.showError('Pick at least one output format.');
+      return;
+    }
+    const total = this.frames.reduce((a, f) => a + f.file.size, 0);
+    if (info.max_upload_mb && total > info.max_upload_mb * 1048576) {
+      this.showError(`These frames are ${fmtBytes(total)}; this server accepts up to ${info.max_upload_mb} MB per card. Remove frames or split them across cards.`);
       return;
     }
     this.status = 'queued'; this.report = null; this.error = null; this.update(); this.renderResults();

@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Extended UI test: every card control, the token dialog, error paths, accessibility basics and
+offline PWA shell. Runs against a server started WITH a token.
+
+Usage: python3 tests/e2e/ui_extended_test.py [path/to/framecraft]
+"""
+import glob
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target", "release", "framecraft")
+SHOTS = os.path.join(ROOT, "docs", "screenshots")
+BALL = sorted(glob.glob(os.path.join(ROOT, "samples", "ball", "*.png")))[:12]
+TOKEN = "e2e-secret"
+FAILS = []
+
+
+def check(name, cond, detail=""):
+    print(f"{'ok ' if cond else 'BAD'} {name} {detail}")
+    if not cond:
+        FAILS.append(f"{name} {detail}")
+
+
+def names(card):
+    return card.locator(".thumb .meta[title]").all_inner_texts()
+
+
+def main():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    env = dict(os.environ, FRAMECRAFT_ADDR=f"127.0.0.1:{port}", FRAMECRAFT_TOKEN=TOKEN, FRAMECRAFT_MAX_UPLOAD_MB="2")
+    srv = subprocess.Popen([BIN, "serve"], env=env, stderr=subprocess.DEVNULL)
+    base = f"http://127.0.0.1:{port}"
+    tmp = tempfile.mkdtemp()
+    try:
+        time.sleep(0.8)
+        with sync_playwright() as p:
+            try:
+                browser = p.chromium.launch()
+            except Exception:
+                browser = p.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"))
+            ctx = browser.new_context(viewport={"width": 1360, "height": 900}, accept_downloads=True)
+            page = ctx.new_page()
+            errors = []
+            page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("dialog", lambda d: d.accept())  # confirm() on card removal
+
+            # --- token dialog ---
+            page.goto(base + "/")
+            dlg = page.locator("#token-dialog")
+            expect(dlg).to_be_visible()
+            page.fill("#token-input", TOKEN)
+            page.locator("#token-dialog button[value=ok]").click()
+            expect(dlg).to_be_hidden()
+            check("token dialog saves token", page.evaluate("localStorage.getItem('framecraft:token')") == TOKEN)
+
+            card = page.locator(".card").first
+            expect(card).to_be_visible()
+            # --- accessibility basics ---
+            unlabeled = page.evaluate("""() => [...document.querySelectorAll('.card input:not([type=file]), .card select, button')]
+                .filter(el => !(el.labels && el.labels.length) && !el.getAttribute('aria-label') && !el.textContent.trim())
+                .map(el => el.outerHTML.slice(0, 80))""")
+            check("every control has an accessible name", not unlabeled, str(unlabeled[:3]))
+            page.locator("body").click(position={"x": 5, "y": 5})
+            for _ in range(3):
+                page.keyboard.press("Tab")
+            focused_ring = page.evaluate("getComputedStyle(document.activeElement).boxShadow")
+            check("keyboard focus is visible", focused_ring not in ("", "none"), focused_ring[:40])
+            with page.expect_file_chooser() as fc:
+                card.locator(".drop").focus()
+                page.keyboard.press("Enter")
+            fc.value.set_files(BALL)
+            expect(card.locator(".thumb")).to_have_count(len(BALL))
+            check("drop zone opens file chooser from keyboard", True)
+            check("card name taken from files", card.locator(".name").input_value() == "ball", card.locator(".name").input_value())
+
+            # --- frame operations ---
+            first = os.path.basename(BALL[0])
+            card.locator(".thumb").nth(0).locator("[data-op=right]").click()
+            check("move right", names(card)[1] == first, str(names(card)[:2]))
+            card.locator(".thumb").nth(1).locator("[data-op=del]").click()
+            expect(card.locator(".thumb")).to_have_count(len(BALL) - 1)
+            check("delete frame", first not in names(card))
+            with page.expect_file_chooser() as fc:
+                card.locator(".thumb").nth(0).locator("[data-op=replace]").click()
+            fc.value.set_files(BALL[0])
+            check("replace frame", names(card)[0] == first and card.locator(".thumb").count() == len(BALL) - 1,
+                  f"{names(card)[0]} count={card.locator('.thumb').count()}")
+            opened = []
+            on_fc = opened.append
+            page.on("filechooser", on_fc)
+            card.locator(".pick-files").click()
+            page.wait_for_timeout(300)
+            check("Choose files opens exactly one picker", len(opened) == 1, str(len(opened)))
+            page.remove_listener("filechooser", on_fc)
+            src = card.locator(".thumb").nth(0)
+            dst = card.locator(".thumb").nth(3)
+            before = names(card)
+            src.drag_to(dst)
+            after = names(card)
+            check("drag reorder", after != before and after[3] == before[0], f"{before[:4]} -> {after[:4]}")
+            card.locator(".rev").click()
+            check("reverse", names(card)[0] == after[-1])
+            card.locator(".sort").click()
+            check("natural sort", names(card) == sorted(names(card)))
+
+            # --- presets and settings ---
+            card.locator("select[name=preset]").select_option("lossless")
+            check("lossless preset sets quality 100", card.locator("input[name=quality]").input_value() == "100")
+            check("quality caption updates", "Lossless" in card.locator(".caption").inner_text())
+            card.locator("select[name=preset]").select_option("mobile-tiny")
+            check("mobile-tiny sets max colours", card.locator("input[name=max_colors]").input_value() == "96")
+            card.locator("input[name=quality]").fill("70")
+            check("editing quality switches preset to Custom", card.locator("select[name=preset]").input_value() == "custom")
+            card.locator("details.advanced summary").click()
+            card.locator("input[name=flatten]").check()
+            card.locator("input[name=background]").fill("#336699")
+            card.locator("input[name=pingpong]").check()
+            card.locator("input[name=width]").fill("96")
+            card.locator("select[name=effort]").select_option("1")
+            card.locator("input[name=target_kb]").fill("30")
+            for f in ["apng", "webp", "dotlottie", "lottie"]:
+                card.locator(f"input[name=fmt][value={f}]").check()
+            card.locator(".generate").click()
+            expect(card.locator(".pill")).to_have_text("Done", timeout=120_000)
+            stats = card.locator(".results .sz").last.inner_text()
+            check("ping-pong + width applied", "96×96" in stats and "→" in stats, stats)
+            sizes = page.evaluate("""() => [...document.querySelectorAll('.card:first-child .result .sz')].map(e => e.textContent)""")
+            check("4 results with sizes", len(sizes) == 4, str(sizes))
+            img_px = page.evaluate("""async () => { const r = await fetch(document.querySelector('.card .result a').href);
+                const b = await createImageBitmap(await r.blob()); const c = new OffscreenCanvas(b.width, b.height);
+                const g = c.getContext('2d'); g.drawImage(b, 0, 0); const d = g.getImageData(0, 0, 1, 1).data; return [...d]; }""")
+            check("flatten colour applied (corner = #336699)", abs(img_px[0] - 0x33) < 8 and abs(img_px[2] - 0x99) < 8 and img_px[3] == 255, str(img_px))
+            card.locator("input[name=fps]").fill("12")
+            check("changing settings marks results stale", card.locator(".pill").inner_text() == "Ready")
+
+            # --- duplicate, collapse, remove ---
+            card.locator(".dup").click()
+            expect(page.locator(".card")).to_have_count(2)
+            card2 = page.locator(".card").nth(1)
+            check("duplicate copies frames + settings", card2.locator(".thumb").count() == card.locator(".thumb").count()
+                  and card2.locator("input[name=fps]").input_value() == "12")
+            card2.locator(".collapse").click()
+            check("collapse hides body", not card2.locator(".card-body").is_visible())
+            check("collapse aria-expanded", card2.locator(".collapse").get_attribute("aria-expanded") == "false")
+            card2.locator(".remove").click()
+            expect(page.locator(".card")).to_have_count(1)
+
+            # --- error paths ---
+            page.locator("#new-card").click()
+            c3 = page.locator(".card").nth(1)
+            garbage = os.path.join(tmp, "broken.png")
+            open(garbage, "wb").write(b"this is not a png")
+            c3.locator(".file-input").set_input_files(garbage)
+            c3.locator(".generate").click()
+            expect(c3.locator(".pill")).to_have_text("Error", timeout=30_000)
+            check("decode error shown to user", "decode" in c3.locator(".error").inner_text(), c3.locator(".error").inner_text())
+            c3.locator(".clear").click()
+            big = os.path.join(tmp, "big.png")
+            open(big, "wb").write(os.urandom(3 * 1024 * 1024))
+            c3.locator(".file-input").set_input_files(big)
+            c3.locator(".generate").click()
+            check("oversized upload blocked with a clear message", "MB" in c3.locator(".error").inner_text(), c3.locator(".error").inner_text())
+            c3.locator(".clear").click()
+            for f in ["apng", "webp", "dotlottie", "lottie"]:
+                c3.locator(f"input[name=fmt][value={f}]").uncheck()
+            c3.locator(".file-input").set_input_files(BALL[:2])
+            check("no formats → Generate disabled", c3.locator(".generate").is_disabled())
+            # restore remembered formats for later runs
+            for f in ["apng", "webp", "dotlottie"]:
+                c3.locator(f"input[name=fmt][value={f}]").check()
+
+            # --- wrong token → dialog again ---
+            page.evaluate("localStorage.setItem('framecraft:token', 'wrong')")
+            page.once("dialog", lambda d: d.accept())
+            c3.locator(".generate").click()
+            expect(dlg).to_be_visible(timeout=10_000)
+            page.fill("#token-input", TOKEN)
+            page.locator("#token-dialog button[value=ok]").click()
+            expect(c3.locator(".pill")).to_have_text("Done", timeout=60_000)
+            check("401 reopens token dialog and retries", True)
+
+            # --- PWA: service worker + offline shell ---
+            page.reload()
+            ready = page.evaluate("navigator.serviceWorker.ready.then(r => !!r.active)")
+            check("service worker active", ready)
+            page.reload()
+            ctx.set_offline(True)
+            page.reload()
+            expect(page.locator(".card").first).to_be_visible(timeout=10_000)
+            check("app shell loads offline", page.locator(".brand").inner_text().strip() == "FrameCraft")
+            ctx.set_offline(False)
+            page.screenshot(path=os.path.join(SHOTS, "extended-final.png"), full_page=True)
+            real = [e for e in errors if "401" not in e and "Failed to load resource" not in e and "ERR_INTERNET_DISCONNECTED" not in e]
+            check("no unexpected console errors", not real, str(real[:5]))
+            browser.close()
+    finally:
+        srv.terminate()
+        shutil.rmtree(tmp, ignore_errors=True)
+    print()
+    if FAILS:
+        print(f"FAILED {len(FAILS)}")
+        sys.exit(1)
+    print("ALL EXTENDED UI TESTS PASSED")
+
+
+if __name__ == "__main__":
+    main()

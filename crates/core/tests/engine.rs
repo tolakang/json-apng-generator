@@ -296,3 +296,80 @@ fn reverse_and_pingpong() {
     let dec = decode_apng(&output(&rep, Format::Apng).bytes);
     assert_eq!(dec[0].0, b[3]);
 }
+
+#[test]
+fn animated_gif_and_apng_inputs_expand_to_frames() {
+    // Our own APNG output fed back in as a single input file.
+    let b = ball_frames(5, 48, 48);
+    let apng = render(&inputs(&b), &settings(100, 1, vec![Format::Apng]), &noop).unwrap();
+    let file = InputFile::new("in.png", output(&apng, Format::Apng).bytes.clone());
+    let rep = render(&[file], &settings(100, 1, vec![Format::Apng]), &noop).unwrap();
+    // frames 2 and 3 of the bounce are identical, so the APNG holds 4 frames, one with a double delay
+    assert_eq!(rep.stats.frames_in, 5, "input delays are kept as repeated ticks");
+    let dec = decode_apng(&output(&rep, Format::Apng).bytes);
+    let unique = [&b[0], &b[1], &b[2], &b[4]];
+    assert_eq!(dec.len(), 4);
+    assert_eq!(dec[2].1, 2.0 * dec[0].1, "merged frame keeps its double delay");
+    for (i, (got, _)) in dec.iter().enumerate() {
+        for (a, w) in got.pixels().zip(unique[i].pixels()) {
+            if a.0[3] != 0 || w.0[3] != 0 {
+                assert_eq!(a.0, w.0);
+            }
+        }
+    }
+    // Animated GIF.
+    let mut gif = Vec::new();
+    {
+        let mut enc = image::codecs::gif::GifEncoder::new(&mut gif);
+        for f in &b {
+            let d = image::Delay::from_numer_denom_ms(1000, 24);
+            enc.encode_frame(image::Frame::from_parts(f.clone(), 0, 0, d)).unwrap();
+        }
+    }
+    let rep = render(&[InputFile::new("in.gif", gif)], &settings(90, 1, vec![Format::Webp]), &noop).unwrap();
+    assert_eq!(rep.stats.frames_in, 5);
+}
+
+#[test]
+fn max_colors_is_honoured_for_few_colour_content() {
+    let b = ball_frames(4, 48, 48);
+    let s =
+        Settings { max_colors: Some(4), dither: framecraft_core::Dither::None, ..settings(60, 1, vec![Format::Apng]) };
+    let rep = render(&inputs(&b), &s, &noop).unwrap();
+    let dec = decode_apng(&output(&rep, Format::Apng).bytes);
+    let mut colours = std::collections::HashSet::new();
+    for (f, _) in &dec {
+        for p in f.pixels() {
+            if p.0[3] > 0 {
+                colours.insert(p.0);
+            }
+        }
+    }
+    assert!(colours.len() <= 4, "{} colours", colours.len());
+}
+
+#[test]
+fn quantized_palette_keeps_dominant_colours_exact() {
+    // noisy content forces NeuQuant; the flat flatten colour must survive bit-exact and undithered
+    let frames: Vec<RgbaImage> = noisy_frames(4, 64, 64)
+        .into_iter()
+        .map(|mut f| {
+            for y in 0..64 {
+                for x in 0..64 {
+                    if x < 20 || y < 20 {
+                        f.put_pixel(x, y, image::Rgba([0x33, 0x66, 0x99, 255]));
+                    }
+                }
+            }
+            f
+        })
+        .collect();
+    let pal = quant::build_palette(&frames, 64, 2);
+    assert!(pal.contains(&[0x33, 0x66, 0x99, 255]), "dominant colour missing from palette");
+    let out = quant::remap(&frames, &pal, framecraft_core::Dither::Ordered);
+    for y in 0..20 {
+        for x in 0..20 {
+            assert_eq!(out[0].get_pixel(x, y).0, [0x33, 0x66, 0x99, 255]);
+        }
+    }
+}

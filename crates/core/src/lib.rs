@@ -98,23 +98,46 @@ pub fn prepare(files: &[InputFile], s: &Settings, progress: Progress) -> Result<
     let done = std::sync::atomic::AtomicUsize::new(0);
     let n = files.len();
     let bg = s.background_rgb();
-    let mut frames: Vec<RgbaImage> = files
+    let per_file: Vec<Vec<RgbaImage>> = files
         .par_iter()
         .map(|f| {
-            let mut img = if decode::is_svg(&f.name, &f.bytes) {
-                decode::render_svg(&f.bytes, w, h, s.fit)?
+            let decoded = if decode::is_svg(&f.name, &f.bytes) {
+                vec![decode::render_svg(&f.bytes, w, h, s.fit)?]
             } else {
-                resize::fit_into(&decode::decode_raster(&f.name, &f.bytes)?, w, h, s.fit)
+                // Animated GIF / WebP / APNG inputs expand into all their frames.
+                // Their own frame delays are kept by repeating frames in whole ticks at the
+                // output fps (repeats are merged again later, so this costs nothing).
+                let mut v = Vec::new();
+                for (img, delay_ms) in decode::decode_raster_frames(&f.name, &f.bytes)? {
+                    let fitted = resize::fit_into(&img, w, h, s.fit);
+                    let ticks = delay_ms.map_or(1, |ms| ((ms * s.fps as f64 / 1000.0).round() as usize).clamp(1, 1000));
+                    v.extend(std::iter::repeat_n(fitted, ticks));
+                }
+                v
             };
-            if let Some(bg) = bg {
-                resize::flatten(&mut img, bg);
-            }
-            resize::clean_transparent(&mut img);
+            let out = decoded
+                .into_iter()
+                .map(|mut img| {
+                    if let Some(bg) = bg {
+                        resize::flatten(&mut img, bg);
+                    }
+                    resize::clean_transparent(&mut img);
+                    img
+                })
+                .collect();
             let k = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
             progress(0.3 * k as f32 / n as f32, "decoding");
-            Ok(img)
+            Ok(out)
         })
         .collect::<Result<_>>()?;
+    let mut frames: Vec<RgbaImage> = per_file.into_iter().flatten().collect();
+    if frames.len() > MAX_FRAMES {
+        return Err(Error::Invalid(format!(
+            "too many frames after expanding animations ({} > {MAX_FRAMES})",
+            frames.len()
+        )));
+    }
+    let frames_timeline_in = frames.len();
     if s.reverse {
         frames.reverse();
     }
@@ -133,7 +156,7 @@ pub fn prepare(files: &[InputFile], s: &Settings, progress: Progress) -> Result<
         }
     }
     let stats = Stats {
-        frames_in: n,
+        frames_in: frames_timeline_in,
         frames_timeline,
         frames_unique: out.frames.len(),
         width: w,
@@ -164,7 +187,9 @@ pub fn encode_apng(tl: &Timeline, s: &Settings, quality: u8, effort: u8) -> (Vec
         .0
     };
     // Few colours: an exact palette is lossless and almost always smallest.
-    if let Some(pal) = quant::exact_palette(&tl.frames, 256) {
+    // A max-colours cap only applies to lossy output; lossless always keeps every colour.
+    let cap = if quality >= 100 { 256 } else { s.max_colors.map_or(256, |c| c as usize).min(256) };
+    if let Some(pal) = quant::exact_palette(&tl.frames, cap) {
         let note = Some(format!("exact {}-colour palette (lossless colours)", pal.len()));
         let lossless = enc(&tl.frames, Some(&pal), 0, effort);
         if quality >= 100 {

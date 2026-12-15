@@ -26,10 +26,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pillow playwright && python -m playwright install --with-deps chromium
+      - run: pip install pillow playwright requests && python -m playwright install --with-deps chromium
       - run: cargo build --release -p framecraft-server
       - run: python scripts/make_samples.py
+      - run: python tests/smoke/smoke_test.py
+      - run: python tests/smoke/api_smoke.py
       - run: python tests/e2e/ui_test.py
+      - run: python tests/e2e/ui_extended_test.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -16,9 +16,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
+      # The ubuntu runner ships the Android SDK (ANDROID_HOME); only the NDK needs installing.
       - name: NDK
-        run: sdkmanager "ndk;27.0.12077973"
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" > /dev/null
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
@@ -56,6 +58,8 @@ jobs:
 
   ios:
     runs-on: macos-latest
+    env:
+      HAS_TEAM: ${{ secrets.APPLE_TEAM_ID != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -64,8 +68,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      # Without an Apple team id Xcode cannot sign, so only prove the Rust side compiles for iOS.
+      - name: Compile check (no APPLE_TEAM_ID secret)
+        if: env.HAS_TEAM != 'true'
+        working-directory: src-tauri
+        run: |
+          echo "::notice::APPLE_TEAM_ID secret not set: compiling for the iOS simulator only, no .ipa"
+          cargo build --lib --target aarch64-apple-ios-sim
       - run: cargo install tauri-cli --version "^2" --locked
+        if: env.HAS_TEAM == 'true'
       - name: Init + build
+        if: env.HAS_TEAM == 'true'
         working-directory: src-tauri
         env:
           APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
@@ -78,6 +91,7 @@ jobs:
           cargo tauri ios init
           cargo tauri ios build --export-method app-store-connect
       - uses: actions/upload-artifact@v4
+        if: env.HAS_TEAM == 'true'
         with:
           name: ios
           path: src-tauri/gen/apple/build/**/*.ipa

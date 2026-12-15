@@ -23,8 +23,9 @@ docker compose up -d                                       # or the Docker image
 ```
 
 ## What it does
-- **Inputs:** PNG, JPG, GIF (first frame), WebP, BMP, TIFF, ICO, TGA, QOI, PNM and SVG. SVG is rendered
-  directly at the output size by resvg; only `data:` hrefs are allowed (no files, no network).
+- **Inputs:** PNG, JPG, GIF, WebP, APNG, BMP, TIFF, ICO, TGA, QOI, PNM and SVG. SVG is rendered
+  directly at the output size by resvg; only `data:` hrefs are allowed (no files, no network). Animated
+  GIF, WebP and APNG inputs are expanded into frames, keeping each frame's delay at the chosen fps.
 - **Resize/fit:** Lanczos3 with premultiplied alpha; contain / cover / stretch; flatten onto a colour;
   reverse; ping-pong; merge duplicate frames.
 - **APNG:** hand-written muxer: changed-rectangle frames, per-frame OVER vs SOURCE, per-frame dispose op
@@ -64,28 +65,37 @@ Docker / compose, systemd + Caddy/nginx, Dokploy (incl. ARM64 Oracle Cloud), GHC
 Tauri desktop installers, Tauri mobile, PWA: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
 
 ## What was tested, and what was not
-Tested here (Linux x86_64, 4 threads, Rust 1.97, Chrome 158 headless):
-- `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test`: 13 engine tests + 2 API tests
-  pass (pixel-exact lossless APNG, lossy PSNR > 30 dB, alpha kept, Zopfli ≤ fast path, Lottie/dotLottie
+Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same suites run in GitHub CI:
+- `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test`: 16 engine tests + 2 API tests
+  (pixel-exact lossless APNG, lossy PSNR > 30 dB, alpha kept, Zopfli ≤ fast path, Lottie/dotLottie
   structure, duplicate merging, target size, SVG works and blocks file/URL hrefs, garbage rejected,
-  fractional-fps timing, reverse/ping-pong, WebP decodes, full API flow with token auth and zips).
+  fractional-fps timing, reverse/ping-pong, WebP decodes, animated GIF/APNG inputs, max colours, exact
+  flat colours after quantization, full API flow with token auth and zips).
+- CLI smoke test (`tests/smoke/smoke_test.py`, 46 cases): every input format including animated GIF/WebP,
+  odd inputs (1×1, 3000×2000, 16-bit and greyscale, all-transparent, mixed sizes), fit modes, flatten,
+  fractional and extreme fps, target size, max colours, reverse/ping-pong, Lottie codecs, bad and
+  truncated files; each output is decoded and checked.
+- API smoke test (`tests/smoke/api_smoke.py`) against a real server: auth, limits (413 on oversize
+  uploads), bad settings, job lifecycle, file/zip downloads, path traversal attempts.
 - Playwright e2e (`tests/e2e/ui_test.py`) at 1360 px and 390 px: upload, reorder, generate 4 formats,
-  preview APNG/WebP/dotLottie, download (single + all-cards zip), theme toggle, settings persistence,
-  **0 console errors**. Chrome's own `ImageDecoder` decodes the lossless APNG pixel-exact (48/48 frames).
-- Benchmarks and baseline comparison (`scripts/bench.py`) — numbers above are from real runs.
-- Tauri desktop shell: `cargo build` on Linux and launched under Xvfb; the embedded server answered on a
-  random 127.0.0.1 port and the WebKitGTK window rendered the UI
-  ([screenshot](docs/screenshots/tauri-linux-webkitgtk.png)).
+  preview, downloads, theme, settings persistence, 0 console errors; Chrome's `ImageDecoder` decodes the
+  lossless APNG pixel-exact (48/48 frames).
+- Extended UI test (`tests/e2e/ui_extended_test.py`): token dialog and 401 retry, keyboard file picker,
+  accessible names, move/replace/delete/drag frames, sort/reverse, presets, advanced settings (flatten,
+  ping-pong, width, target size), duplicate/collapse/remove card, decode errors, oversize-upload message,
+  PWA service worker and offline shell.
+- GitHub Actions: CI (all of the above) and the multi-arch (amd64 + arm64) Docker image build to GHCR pass.
+- Benchmarks and baseline comparison (`scripts/bench.py`): numbers above are from real runs.
+- Tauri desktop shell launched on Linux under Xvfb
+  ([screenshot](docs/screenshots/tauri-linux-webkitgtk.png)); desktop installers built by
+  `release-desktop.yml` for Windows and Linux (macOS: see below).
 
 Not tested:
-- **Docker image build/run** — the sandbox had no package-mirror network inside `docker build`; the
-  Dockerfile is standard but unverified. Same for docker-compose and the GHCR multi-arch workflow.
-- **GitHub Actions workflows** (CI, Docker, desktop release, mobile) — syntax-checked only, never run.
-- **Tauri installers** (`cargo tauri build`: .dmg/.msi/.exe/.deb/.AppImage), macOS and Windows builds,
-  code signing, and **all Android/iOS builds** — not built or run.
-- systemd unit, Caddy/nginx configs and the Dokploy guide — not deployed.
+- Installing and running the desktop installers on real Mac/Windows machines; code signing.
+- Android/iOS apps on a device. iOS needs an Apple team id secret to build an .ipa; without it CI only
+  compiles the Rust side for the simulator.
+- systemd unit, Caddy/nginx configs and the Dokploy guide on a real server.
 - Real phones, Safari/Firefox, screen readers, and PWA install on a device.
-- Animated GIF/WebP inputs use only the first frame.
 
 ## Licence
 MIT OR Apache-2.0. Dependencies are permissive (no `imagequant`). The vendored

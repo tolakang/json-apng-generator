@@ -204,16 +204,16 @@ struct Created {
 async fn create_job(State(st): State<Arc<AppState>>, mut mp: Multipart) -> ApiResult<Json<Created>> {
     let mut settings = Settings::default();
     let mut files = Vec::new();
-    while let Some(field) = mp.next_field().await.map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))? {
+    while let Some(field) = mp.next_field().await.map_err(multipart_err)? {
         match field.name().unwrap_or("") {
             "settings" => {
-                let text = field.text().await.map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))?;
+                let text = field.text().await.map_err(multipart_err)?;
                 settings =
                     serde_json::from_str(&text).map_err(|e| err(StatusCode::BAD_REQUEST, format!("settings: {e}")))?;
             }
             "frames" | "frames[]" => {
                 let name = field.file_name().unwrap_or("frame").to_string();
-                let bytes = field.bytes().await.map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))?;
+                let bytes = field.bytes().await.map_err(multipart_err)?;
                 if !bytes.is_empty() {
                     files.push(InputFile::new(name, bytes.to_vec()));
                 }
@@ -278,6 +278,17 @@ async fn create_job(State(st): State<Arc<AppState>>, mut mp: Multipart) -> ApiRe
         }
     });
     Ok(Json(Created { id }))
+}
+
+/// Multipart errors keep their real status (413 when the upload is over FRAMECRAFT_MAX_UPLOAD_MB).
+fn multipart_err(e: axum::extract::multipart::MultipartError) -> (StatusCode, String) {
+    let status = e.status();
+    let msg = if status == StatusCode::PAYLOAD_TOO_LARGE {
+        "upload is larger than this server allows (FRAMECRAFT_MAX_UPLOAD_MB)".to_string()
+    } else {
+        e.body_text()
+    };
+    (status, msg)
 }
 
 fn get_job(st: &AppState, id: &str) -> ApiResult<Arc<Job>> {
