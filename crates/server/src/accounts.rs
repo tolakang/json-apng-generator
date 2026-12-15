@@ -273,6 +273,14 @@ impl Accounts {
         };
         if !ok {
             let mut fails = self.fails.lock().unwrap();
+            if fails.len() > 10_000 {
+                // Someone is trying many usernames: forget the oldest half rather than grow without limit.
+                let mut ages: Vec<_> = fails.iter().map(|(k, (_, t))| (*t, k.clone())).collect();
+                ages.sort();
+                for (_, k) in ages.into_iter().take(5_000) {
+                    fails.remove(&k);
+                }
+            }
             let e = fails.entry(key).or_insert((0, Instant::now()));
             e.0 += 1;
             e.1 = Instant::now();

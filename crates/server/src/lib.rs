@@ -1,6 +1,7 @@
 //! FrameCraft HTTP server: axum API + embedded web UI. Also used by the Tauri shell.
 
 pub mod accounts;
+pub mod projects;
 
 use accounts::{AccountError, Accounts, Role, UserPatch, UserView, SESSION_COOKIE};
 use axum::{
@@ -13,6 +14,7 @@ use axum::{
     Json, Router,
 };
 use framecraft_core::{InputFile, Report, Settings};
+use projects::ProjectError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::Write;
@@ -41,6 +43,8 @@ pub struct Config {
     pub admin: Option<(String, String)>,
     /// Always mark the session cookie `Secure` (it is also set when the proxy sends `X-Forwarded-Proto: https`).
     pub secure_cookie: bool,
+    /// Disk space each person may use for saved projects (needs `data_dir`).
+    pub project_quota_mb: u64,
 }
 
 impl Default for Config {
@@ -54,13 +58,14 @@ impl Default for Config {
             data_dir: None,
             admin: None,
             secure_cookie: false,
+            project_quota_mb: 500,
         }
     }
 }
 
 impl Config {
     /// Read `FRAMECRAFT_ADDR`, `_MAX_UPLOAD_MB`, `_MAX_JOBS`, `_TTL_MIN`, `_TOKEN`, `_DATA_DIR`,
-    /// `_ADMIN_USER`, `_ADMIN_PASSWORD`, `_SECURE_COOKIE`.
+    /// `_ADMIN_USER`, `_ADMIN_PASSWORD`, `_SECURE_COOKIE`, `_PROJECT_QUOTA_MB`.
     pub fn from_env() -> Config {
         let d = Config::default();
         let num = |k: &str, def: usize| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(def);
@@ -75,6 +80,7 @@ impl Config {
                 let user = std::env::var("FRAMECRAFT_ADMIN_USER").ok().filter(|t| !t.trim().is_empty());
                 (user.unwrap_or_else(|| "admin".into()), pw)
             }),
+            project_quota_mb: num("FRAMECRAFT_PROJECT_QUOTA_MB", d.project_quota_mb as usize) as u64,
             secure_cookie: matches!(
                 std::env::var("FRAMECRAFT_SECURE_COOKIE").as_deref(),
                 Ok("1") | Ok("true") | Ok("yes")
@@ -97,6 +103,8 @@ struct Job {
     /// User id of the person who started it (accounts mode); `None` for token/open access.
     owner: Option<String>,
     created: Instant,
+    /// When encoding ended; the job and its files are deleted `ttl_min` after this.
+    finished: Mutex<Option<Instant>>,
     status: Mutex<Status>,
     progress: AtomicU32,
     stage: Mutex<String>,
@@ -107,6 +115,9 @@ struct Job {
 pub struct AppState {
     cfg: Config,
     accounts: Option<Accounts>,
+    projects: Option<projects::Store>,
+    /// Argon2 is deliberately slow: cap how many password checks run at once so a login flood cannot eat every core.
+    hashing: Arc<Semaphore>,
     jobs: Mutex<HashMap<String, Arc<Job>>>,
     sem: Arc<Semaphore>,
 }
@@ -136,10 +147,13 @@ pub fn try_router(cfg: Config) -> anyhow::Result<Router> {
              (and optionally FRAMECRAFT_ADMIN_USER) or run `framecraft user add NAME --admin`."
         );
     }
+    let projects = cfg.data_dir.as_ref().map(|d| projects::Store::new(d, cfg.project_quota_mb));
     let state = Arc::new(AppState {
         sem: Arc::new(Semaphore::new(cfg.max_jobs)),
+        hashing: Arc::new(Semaphore::new(2)),
         cfg,
         accounts,
+        projects,
         jobs: Mutex::new(HashMap::new()),
     });
     spawn_reaper(state.clone());
@@ -151,14 +165,22 @@ pub fn try_router(cfg: Config) -> anyhow::Result<Router> {
         .route("/jobs/{id}/zip", get(job_zip))
         .route("/zip", get(multi_zip))
         .route("/me/password", post(change_password))
-        .route("/users", get(list_users).post(create_user))
-        .route("/users/{id}", patch(update_user).delete(delete_user))
+        .route("/users", get(list_users).post(create_user).layer(DefaultBodyLimit::max(SMALL_BODY)))
+        .route("/users/{id}", patch(update_user).delete(delete_user).layer(DefaultBodyLimit::max(SMALL_BODY)))
+        .route("/projects", get(list_projects).post(save_project))
+        .route("/projects/{id}", get(get_project).post(save_project_as).delete(delete_project))
+        .route("/projects/{id}/frames/{n}", get(project_frame))
         .route_layer(middleware::from_fn_with_state(state.clone(), auth))
         .route("/info", get(info))
+        // A closing page sends this with navigator.sendBeacon, which browsers may send without the sign-in cookie.
+        // The random 128-bit job id is the permission: it is only ever given to the person who started the job,
+        // and this can only delete temporary files (nothing is returned).
+        .route("/jobs/{id}/discard", post(discard_job))
         .route("/me", get(me))
-        .route("/login", post(login))
+        .route("/login", post(login).layer(DefaultBodyLimit::max(SMALL_BODY)))
         .route("/logout", post(logout))
-        .layer(DefaultBodyLimit::max(limit));
+        .layer(DefaultBodyLimit::max(limit))
+        .layer(middleware::from_fn(same_origin));
     Ok(Router::new()
         .nest("/api", api)
         .route("/healthz", get(|| async { "ok" }))
@@ -186,13 +208,23 @@ fn spawn_reaper(state: Arc<AppState>) {
         loop {
             tick.tick().await;
             let ttl = Duration::from_secs(state.cfg.ttl_min * 60);
+            // Finished jobs go `ttl` after they finish; anything stuck for a day goes too.
             state.jobs.lock().unwrap().retain(|_, j| {
-                let finished = matches!(*j.status.lock().unwrap(), Status::Done | Status::Error);
-                !(finished && j.created.elapsed() > ttl)
+                let done_for = j.finished.lock().unwrap().map(|t| t.elapsed());
+                !(done_for.is_some_and(|d| d > ttl) || j.created.elapsed() > Duration::from_secs(86400))
             });
         }
     });
 }
+
+/// Body limit for small JSON requests (sign-in, user edits) so they cannot be used to upload hundreds of MB.
+const SMALL_BODY: usize = 64 * 1024;
+
+/// What the page may load: only its own files. `wasm-unsafe-eval` is needed by the dotLottie player's WASM;
+/// `blob:`/`data:` images are the frames the browser itself made. Inline styles are used for sizes set from JS.
+const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; \
+img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; \
+font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 async fn security_headers(req: Request, next: Next) -> Response {
     let mut res = next.run(req).await;
@@ -200,7 +232,28 @@ async fn security_headers(req: Request, next: Next) -> Response {
     h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
     h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
     h.insert("x-frame-options", HeaderValue::from_static("DENY"));
+    h.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
+    h.insert("permissions-policy", HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=()"));
+    if !h.contains_key("content-security-policy") {
+        h.insert("content-security-policy", HeaderValue::from_static(CSP));
+    }
     res
+}
+
+/// Defence in depth against cross-site requests: a browser always sends `Origin` on POST/PATCH/DELETE, so if it
+/// names another site the request is refused (the SameSite=Strict cookie already stops most of these).
+async fn same_origin(req: Request, next: Next) -> Response {
+    let unsafe_method = !matches!(req.method().as_str(), "GET" | "HEAD" | "OPTIONS");
+    if unsafe_method {
+        if let Some(origin) = req.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
+            let host = req.headers().get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
+            let origin_host = origin.split("://").nth(1).unwrap_or("");
+            if origin != "null" && !host.is_empty() && !origin_host.eq_ignore_ascii_case(host) {
+                return (StatusCode::FORBIDDEN, "cross-site request refused").into_response();
+            }
+        }
+    }
+    next.run(req).await
 }
 
 fn ct_eq(a: &[u8], b: &[u8]) -> bool {
@@ -323,6 +376,7 @@ struct LoginBody {
 async fn login(State(st): State<Arc<AppState>>, headers: HeaderMap, Json(b): Json<LoginBody>) -> ApiResult<Response> {
     let st2 = st.clone();
     accounts_of(&st)?;
+    let _permit = st.hashing.clone().acquire_owned().await.map_err(|_| err(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
     let (token, user) = tokio::task::spawn_blocking(move || {
         st2.accounts.as_ref().expect("checked above").login(&b.username, &b.password)
     })
@@ -446,6 +500,9 @@ async fn delete_user(
     let acting = require_admin(&who)?;
     accounts_of(&st)?.delete(&id, acting).map_err(account_err)?;
     st.jobs.lock().unwrap().retain(|_, j| j.owner.as_deref() != Some(id.as_str()));
+    if let Some(p) = &st.projects {
+        p.delete_owner(&id);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -459,6 +516,7 @@ struct Info {
     max_frames: usize,
     auth_required: bool,
     accounts: bool,
+    projects: bool,
     formats: [&'static str; 4],
     presets: [&'static str; 4],
 }
@@ -473,6 +531,7 @@ async fn info(State(st): State<Arc<AppState>>) -> Json<Info> {
         max_frames: framecraft_core::MAX_FRAMES,
         auth_required: st.cfg.token.is_some() || st.accounts.is_some(),
         accounts: st.accounts.is_some(),
+        projects: st.projects.is_some(),
         formats: ["apng", "webp", "lottie", "dotlottie"],
         presets: ["mobile-tiny", "balanced", "high", "lossless"],
     })
@@ -519,6 +578,7 @@ async fn create_job(
         name: settings.name.clone(),
         owner: who.user_id().map(str::to_owned),
         created: Instant::now(),
+        finished: Mutex::new(None),
         status: Mutex::new(Status::Queued),
         progress: AtomicU32::new(0),
         stage: Mutex::new("queued".into()),
@@ -560,10 +620,12 @@ async fn create_job(
                 *job.report.lock().unwrap() = Some(r);
                 job.progress.store(1000, Ordering::Relaxed);
                 *job.status.lock().unwrap() = Status::Done;
+                *job.finished.lock().unwrap() = Some(Instant::now());
             }
             Err(e) => {
                 *job.error.lock().unwrap() = Some(e);
                 *job.status.lock().unwrap() = Status::Error;
+                *job.finished.lock().unwrap() = Some(Instant::now());
             }
         }
     });
@@ -636,6 +698,7 @@ async fn job_status(
         "id": id,
         "name": job.name,
         "status": *job.status.lock().unwrap(),
+        "expires_in": job.finished.lock().unwrap().map(|t| (st.cfg.ttl_min * 60).saturating_sub(t.elapsed().as_secs())),
         "progress": job.progress.load(Ordering::Relaxed) as f32 / 1000.0,
         "stage": *job.stage.lock().unwrap(),
         "error": *job.error.lock().unwrap(),
@@ -653,6 +716,12 @@ async fn delete_job(
         return StatusCode::NOT_FOUND;
     }
     jobs.remove(&id);
+    StatusCode::NO_CONTENT
+}
+
+/// Idempotent: the page may send this twice (beacon + next visit), and either way the files are gone.
+async fn discard_job(State(st): State<Arc<AppState>>, Path(id): Path<String>) -> StatusCode {
+    st.jobs.lock().unwrap().remove(&id);
     StatusCode::NO_CONTENT
 }
 
@@ -684,7 +753,8 @@ fn download(bytes: Vec<u8>, mime: &str, name: &str) -> Response {
     if let Ok(v) = HeaderValue::from_str(&format!("inline; filename=\"{safe}\"")) {
         h.insert(header::CONTENT_DISPOSITION, v);
     }
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=3600"));
+    // Generated files are temporary: never keep a copy in browser or proxy caches.
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
     (h, Body::from(bytes)).into_response()
 }
 
@@ -753,6 +823,166 @@ async fn multi_zip(
         return Err(err(StatusCode::BAD_REQUEST, "no ids"));
     }
     Ok(download(zip_jobs(&jobs, true)?, "application/zip", "framecraft.zip"))
+}
+
+/* ---------- saved projects ---------- */
+
+fn project_err(e: ProjectError) -> (StatusCode, String) {
+    let code = match e {
+        ProjectError::NotFound => StatusCode::NOT_FOUND,
+        ProjectError::BadRequest(_) => StatusCode::BAD_REQUEST,
+        ProjectError::Quota(_) => StatusCode::INSUFFICIENT_STORAGE,
+        ProjectError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    (code, e.to_string())
+}
+
+fn store_of(st: &AppState) -> ApiResult<&projects::Store> {
+    st.projects
+        .as_ref()
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "saving projects needs FRAMECRAFT_DATA_DIR on the server"))
+}
+
+/// Projects are private: each person has their own folder; token/open access shares one.
+fn owner_of(who: &Identity) -> String {
+    who.user_id().map(str::to_owned).unwrap_or_else(|| "shared".into())
+}
+
+#[derive(Serialize)]
+struct ProjectSummary {
+    id: String,
+    name: String,
+    frames: usize,
+    bytes: u64,
+    created: u64,
+    updated: u64,
+    thumb: String,
+}
+
+async fn list_projects(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let store = store_of(&st)?;
+    let list = store.list(&owner_of(&who)).map_err(project_err)?;
+    let out: Vec<ProjectSummary> = list
+        .into_iter()
+        .map(|p| ProjectSummary {
+            thumb: format!("/api/projects/{}/frames/0", p.id),
+            id: p.id,
+            name: p.name,
+            frames: p.frames.len(),
+            bytes: p.bytes,
+            created: p.created,
+            updated: p.updated,
+        })
+        .collect();
+    Ok(Json(serde_json::json!({ "projects": out, "quota_mb": st.cfg.project_quota_mb })))
+}
+
+async fn get_project(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<projects::Project>> {
+    Ok(Json(store_of(&st)?.get(&owner_of(&who), &id).map_err(project_err)?))
+}
+
+async fn project_frame(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Path((id, n)): Path<(String, usize)>,
+) -> ApiResult<Response> {
+    let (bytes, mime, _name) = store_of(&st)?.frame(&owner_of(&who), &id, n).map_err(project_err)?;
+    let mut res = download(bytes, mime, &format!("frame-{n}"));
+    // An uploaded SVG opened directly must not run scripts on this site.
+    res.headers_mut().insert(
+        "content-security-policy",
+        HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+    );
+    Ok(res)
+}
+
+async fn read_project_upload(mut mp: Multipart) -> ApiResult<(String, serde_json::Value, Vec<(String, Vec<u8>)>)> {
+    let mut name = String::from("untitled");
+    let mut settings = serde_json::Value::Object(Default::default());
+    let mut frames = Vec::new();
+    while let Some(field) = mp.next_field().await.map_err(multipart_err)? {
+        match field.name().unwrap_or("") {
+            "project" => {
+                let text = field.text().await.map_err(multipart_err)?;
+                let v: serde_json::Value =
+                    serde_json::from_str(&text).map_err(|e| err(StatusCode::BAD_REQUEST, format!("project: {e}")))?;
+                if let Some(n) = v.get("name").and_then(|n| n.as_str()) {
+                    name = n.to_string();
+                }
+                if let Some(s) = v.get("settings").filter(|s| s.is_object()) {
+                    if s.to_string().len() > 32 * 1024 {
+                        return Err(err(StatusCode::BAD_REQUEST, "settings too large"));
+                    }
+                    settings = s.clone();
+                }
+            }
+            "frames" | "frames[]" => {
+                let fname = field.file_name().unwrap_or("frame").to_string();
+                let bytes = field.bytes().await.map_err(multipart_err)?;
+                if !bytes.is_empty() {
+                    frames.push((fname, bytes.to_vec()));
+                }
+            }
+            _ => {}
+        }
+        if frames.len() > framecraft_core::MAX_FRAMES {
+            return Err(err(StatusCode::BAD_REQUEST, format!("too many frames (max {})", framecraft_core::MAX_FRAMES)));
+        }
+    }
+    Ok((name, settings, frames))
+}
+
+async fn save_project(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    mp: Multipart,
+) -> ApiResult<(StatusCode, Json<projects::Project>)> {
+    store_of(&st)?;
+    let (name, settings, frames) = read_project_upload(mp).await?;
+    let owner = owner_of(&who);
+    let st2 = st.clone();
+    let p = tokio::task::spawn_blocking(move || {
+        st2.projects.as_ref().expect("checked above").save(&owner, None, &name, settings, frames)
+    })
+    .await
+    .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "save failed"))?
+    .map_err(project_err)?;
+    Ok((StatusCode::CREATED, Json(p)))
+}
+
+async fn save_project_as(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Path(id): Path<String>,
+    mp: Multipart,
+) -> ApiResult<Json<projects::Project>> {
+    store_of(&st)?;
+    let (name, settings, frames) = read_project_upload(mp).await?;
+    let owner = owner_of(&who);
+    let st2 = st.clone();
+    let p = tokio::task::spawn_blocking(move || {
+        st2.projects.as_ref().expect("checked above").save(&owner, Some(&id), &name, settings, frames)
+    })
+    .await
+    .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "save failed"))?
+    .map_err(project_err)?;
+    Ok(Json(p))
+}
+
+async fn delete_project(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    store_of(&st)?.delete(&owner_of(&who), &id).map_err(project_err)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn static_file(req: Request) -> Response {

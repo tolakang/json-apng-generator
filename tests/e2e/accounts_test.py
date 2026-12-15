@@ -130,6 +130,21 @@ def main():
             card.locator(".generate").click()
             expect(card.locator(".pill")).to_have_text("Done", timeout=120_000)
             job_url = card.locator(".result a").first.get_attribute("href")
+            check("files show when they are deleted", "deleted at" in card.locator(".expiry").inner_text(),
+                  card.locator(".expiry").inner_text())
+
+            # --- save the project on the server, reopen it from the list ---
+            card.locator(".save-project").click()
+            expect(card.locator(".save-project")).to_have_text("Saved")
+            card.locator("input[name=fps]").fill("15")
+            expect(card.locator(".save-project")).to_have_text("Save changes")
+            card.locator(".save-project").click()
+            expect(card.locator(".save-project")).to_have_text("Saved")
+            page.click("#open-projects")
+            expect(page.locator("#project-list li[data-id]")).to_have_count(1)
+            check("project list says where", "the server" in page.locator(".projects-where").inner_text())
+            page.screenshot(path=os.path.join(SHOTS, "projects.png"))
+            page.click("#projects-dialog button[value=close]")
 
             # --- ana signs in elsewhere: cannot see the admin's file, no Users page ---
             ctx2 = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
@@ -161,6 +176,27 @@ def main():
             p2.click("#sign-out")
             expect(p2.locator("#login-view")).to_be_visible()
             check("sign-out clears the session", p2.evaluate("async () => (await (await fetch('/api/me')).json()).user") is None)
+
+            # --- leaving the page deletes unsaved generated files at once; the saved project stays ---
+            page.reload()
+            expect(page.locator(".hero")).to_be_visible()
+            time.sleep(0.5)
+            status = page.evaluate("async (u) => (await fetch(u, { cache: 'no-store' })).status", job_url)
+            check("generated files deleted when the page is left", status == 404, str(status))
+            page.click("#open-projects")
+            expect(page.locator("#project-list li[data-id]")).to_have_count(1)
+            page.locator("#project-list li[data-id] [data-open]").click()
+            expect(page.locator("#projects-dialog")).to_be_hidden()
+            opened = page.locator(".card").first
+            expect(opened.locator(".strip .thumb")).to_have_count(len(BALL))
+            check("reopened project keeps its settings", opened.locator("input[name=fps]").input_value() == "15")
+            check("only the reopened card is shown", page.locator(".card").count() == 1)
+            expect(opened.locator(".save-project")).to_have_text("Saved")
+            page.click("#open-projects")
+            page.locator("#project-list li[data-id] [data-del]").click()
+            expect(page.locator("#project-list li[data-id]")).to_have_count(0)
+            page.click("#projects-dialog button[value=close]")
+            expect(opened.locator(".save-project")).to_have_text("Save")
 
             # --- admin deletes cy ---
             page.goto(base + "/#users")

@@ -215,6 +215,19 @@ def main():
             check("grid view shows actions, not names", card.locator(".thumb [data-op=replace]").first.is_visible()
                   and card.locator(".thumb .meta").first.is_hidden())
 
+            # --- save a project in this browser (no data folder on this server) and reopen it ---
+            card.locator(".save-project").click()
+            expect(card.locator(".save-project")).to_have_text("Saved")
+            page.click("#open-projects")
+            expect(page.locator("#project-list li[data-id]")).to_have_count(1)
+            check("local projects say where", "this browser" in page.locator(".projects-where").inner_text())
+            page.locator("#project-list li[data-id] [data-open]").click()  # already open: just scrolls to it
+            expect(page.locator("#projects-dialog")).to_be_hidden()
+            page.click("#open-projects")
+            page.locator("#project-list li[data-id] [data-del]").click()
+            expect(page.locator("#project-list li[data-id]")).to_have_count(0)
+            page.click("#projects-dialog button[value=close]")
+
             # --- duplicate, collapse, remove ---
             card.locator(".dup").click()
             expect(page.locator(".card")).to_have_count(2)

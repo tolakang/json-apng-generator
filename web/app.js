@@ -2,6 +2,7 @@
 // (web/vendor/dotlottie-web, MIT) is lazy-loaded only when a Lottie output is previewed.
 
 import { initAccounts, sessionEnded, accountsOn } from './accounts.js';
+import { projectStore } from './projects.js';
 
 const LS_SETTINGS = 'framecraft:last-settings';
 const LS_TOKEN = 'framecraft:token';
@@ -40,6 +41,7 @@ const fmtBytes = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixe
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let info = { max_jobs: 2, auth_required: false, max_upload_mb: 200 };
+let store = null; // saved projects (server or this browser), set in init()
 const cards = [];
 let seq = 0;
 
@@ -114,6 +116,9 @@ class Card {
     this.status = 'empty';
     this.job = null;
     this.report = null;
+    this.projectId = init.projectId || null; // set once saved; Save then updates the same project
+    this.dirty = !init.projectId;
+    this.expiresAt = 0;
     this.player = { i: 0, playing: false, imgs: [], durs: null, last: 0, acc: 0 };
     this.sourceImgs = []; this.view = { tab: 'source', mode: 'frames' }; this.zoom = 'fit'; this.decoded = new Map();
     this.el = $('#card-tpl').content.firstElementChild.cloneNode(true);
@@ -122,7 +127,33 @@ class Card {
     this.wire();
     this.writeForm();
     if (init.frames) this.addFiles(init.frames.map((f) => f.file), false);
+    if (init.files) this.addFiles(init.files, false);
+    if (init.projectId) this.dirty = false;
     this.update();
+  }
+
+  markDirty() { if (!this.dirty) { this.dirty = true; this.updateSave(); } }
+
+  updateSave() {
+    const b = $('.save-project', this.el);
+    b.hidden = !store;
+    const saved = !!this.projectId && !this.dirty;
+    b.classList.toggle('saved', saved);
+    $('.save-label', b).textContent = saved ? 'Saved' : this.projectId ? 'Save changes' : 'Save';
+    b.disabled = !this.frames.length || this.saving;
+    b.setAttribute('aria-label', saved ? 'Saved' : 'Save project');
+  }
+
+  async saveProject() {
+    if (!store || !this.frames.length) return;
+    this.saving = true; this.updateSave();
+    const b = $('.save-project', this.el); $('.save-label', b).textContent = 'Saving…';
+    try {
+      const { settings } = this;
+      const out = await store.save({ id: this.projectId, name: this.name, settings, files: this.frames.map((f) => f.file) });
+      this.projectId = out.id; this.dirty = false;
+    } catch (e) { this.showError(`Could not save: ${e.message}`); }
+    this.saving = false; this.updateSave();
   }
 
   get name() { return $('.name', this.el).value.trim() || 'animation'; }
@@ -142,7 +173,8 @@ class Card {
     };
     $('.dup', el).onclick = () => addCard({ name: `${this.name}-copy`, settings: { ...this.settings }, frames: this.frames }, this);
     $('.remove', el).onclick = () => removeCard(this);
-    $('.name', el).oninput = () => this.update();
+    $('.save-project', el).onclick = () => this.saveProject();
+    $('.name', el).oninput = () => { this.markDirty(); this.update(); };
 
     const drop = $('.drop', el);
     const fileInput = $('.file-input', el);
@@ -280,6 +312,7 @@ class Card {
   }
 
   readForm(target) {
+    if (target) this.markDirty();
     const f = $('.settings', this.el); const s = this.settings;
     const num = (v) => (v === '' || v == null ? null : Number(v));
     if (target?.name === 'preset' && f.preset.value in PRESETS) {
@@ -425,7 +458,10 @@ class Card {
   }
 
   framesChanged() {
-    this.report = null; this.job = null;
+    this.markDirty();
+    // The old files no longer match these frames: delete them on the server now rather than in an hour.
+    if (this.job) api(`/api/jobs/${this.job}`, { method: 'DELETE' }).catch(() => {});
+    this.report = null; this.job = null; this.expiresAt = 0;
     if (this.status !== 'running' && this.status !== 'queued') this.status = this.frames.length ? 'ready' : 'empty';
     this.renderStrip();
     this.loadPlayer();
@@ -701,7 +737,7 @@ class Card {
         this.status = st.status === 'done' ? 'done' : st.status === 'error' ? 'error' : st.status;
         this.setProgress(st.progress, st.stage);
         this.update();
-        if (st.status === 'done') { this.report = st.report; break; }
+        if (st.status === 'done') { this.report = st.report; this.expiresAt = Date.now() + (st.expires_in ?? 3600) * 1000; break; }
         if (st.status === 'error') throw new Error(st.error || 'Encoding failed');
       }
     } catch (e) {
@@ -728,6 +764,7 @@ class Card {
     if (this.error) parts.push(`<p class="error" role="alert">${esc(this.error)}</p>`);
     const r = this.report;
     $('.results-head', this.el).hidden = !r?.outputs?.length;
+    this.tickExpiry();
     if (r) {
       const multi = this.multiSize();
       const ICON = {
@@ -788,6 +825,24 @@ class Card {
     };
   }
 
+  /** Show when the server deletes these files; once they are gone, say so and drop the stale list. */
+  tickExpiry() {
+    const el = $('.expiry', this.el);
+    if (!this.report || !this.expiresAt) { el.textContent = ''; return; }
+    const left = this.expiresAt - Date.now();
+    if (left <= 0) {
+      this.report = null; this.job = null; this.decoded.clear(); this.expiresAt = 0;
+      if (this.status === 'done') this.status = this.frames.length ? 'ready' : 'empty';
+      this.error = null; this.renderResults(); this.renderTabs(); this.showTab('source'); this.update(); updateGlobal();
+      $('.gen-hint', this.el).textContent = 'The generated files were deleted after 1 hour. Generate again to get them back.';
+      return;
+    }
+    const min = Math.ceil(left / 60000);
+    const at = new Date(this.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    el.textContent = `· deleted at ${at} (in ${min} min)`;
+    el.classList.toggle('soon', min <= 5);
+  }
+
   async deleteOutput(name) {
     if (!this.report || !this.job) return;
     try { await api(`/api/jobs/${this.job}/files/${encodeURIComponent(name)}`, { method: 'DELETE' }); } catch { /* already gone on the server */ }
@@ -809,6 +864,7 @@ class Card {
     const pill = $('.pill', this.el);
     const labels = { empty: 'Empty', ready: 'Ready', queued: 'Queued', running: 'Encoding', done: 'Done', error: 'Error' };
     pill.dataset.state = this.status; pill.textContent = labels[this.status] || this.status;
+    this.updateSave();
     $('.generate', this.el).disabled = !this.canGenerate();
     this.el.classList.toggle('no-frames', !this.frames.length);
     const hint = !this.frames.length ? 'Add frames above to generate.'
@@ -866,6 +922,69 @@ function downloadAll() {
   document.body.append(a); a.click(); a.remove();
 }
 
+
+/* ---------- saved projects ---------- */
+async function openProjects() {
+  const dlg = $('#projects-dialog'); const list = $('#project-list'); const errEl = $('.form-error', dlg);
+  errEl.hidden = true;
+  $('.projects-where', dlg).textContent = `Frames and settings you saved on ${store.where}. Generated files are not saved: open a project and Generate again.`;
+  const render = async () => {
+    list.innerHTML = '<li class="loading"><small>Loading…</small></li>';
+    let items = [];
+    try { items = await store.list(); } catch (e) { errEl.textContent = e.message; errEl.hidden = false; }
+    const urls = [];
+    list.innerHTML = items.map((p) => {
+      const src = p.thumbUrl || (p.thumbBlob ? (urls.push(URL.createObjectURL(p.thumbBlob)), urls[urls.length - 1]) : '');
+      return `<li data-id="${esc(p.id)}">
+        <img class="p-thumb checker" src="${esc(src)}" alt="" loading="lazy">
+        <span><strong>${esc(p.name)}</strong><small>${p.frames} frame${p.frames === 1 ? '' : 's'} · ${fmtBytes(p.bytes)} · saved ${esc(new Date(p.updated * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}</small></span>
+        <span class="p-actions"><button type="button" class="btn small primary" data-open>Open</button><button type="button" class="btn small icon-sm danger" data-del aria-label="Delete ${esc(p.name)}" title="Delete"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></span>
+      </li>`;
+    }).join('');
+    dlg.addEventListener('close', () => urls.forEach((u) => URL.revokeObjectURL(u)), { once: true });
+  };
+  list.onclick = async (e) => {
+    const li = e.target.closest('li[data-id]'); if (!li) return;
+    const id = li.dataset.id;
+    try {
+      if (e.target.closest('[data-del]')) {
+        await store.remove(id);
+        cards.filter((c) => c.projectId === id).forEach((c) => { c.projectId = null; c.dirty = true; c.updateSave(); });
+        await render(); return;
+      }
+      if (e.target.closest('[data-open]')) {
+        const open = cards.find((c) => c.projectId === id);
+        if (open) { dlg.close(); open.el.scrollIntoView({ block: 'start' }); return; }
+        e.target.closest('[data-open]').textContent = 'Opening…';
+        const p = await store.load(id);
+        // Reuse an untouched empty card instead of leaving it above the opened project.
+        const empty = cards.length === 1 && !cards[0].frames.length && !cards[0].report ? cards[0] : null;
+        const c = addCard({ name: p.name, settings: p.settings, files: p.files, projectId: p.id });
+        if (empty) { cards.splice(cards.indexOf(empty), 1); empty.destroy(); }
+        dlg.close();
+        c.el.scrollIntoView({ block: 'start' });
+      }
+    } catch (err) { errEl.textContent = err.message; errEl.hidden = false; }
+  };
+  dlg.showModal();
+  await render();
+}
+
+/** Leaving the page drops unsaved work: tell the server to delete generated files now instead of in an hour. */
+const LS_DISCARD = 'framecraft:discard';
+function clearTemporaryFiles() {
+  const ids = cards.map((c) => c.job).filter(Boolean);
+  if (!ids.length) return;
+  // Remember them too: if the browser drops the beacon (it may on reload), the next visit finishes the job.
+  try { localStorage.setItem(LS_DISCARD, JSON.stringify(ids)); } catch { /* private mode */ }
+  for (const id of ids) navigator.sendBeacon(withToken(`/api/jobs/${id}/discard`));
+}
+function discardLeftovers() {
+  let ids = [];
+  try { ids = JSON.parse(localStorage.getItem(LS_DISCARD) || '[]'); localStorage.removeItem(LS_DISCARD); } catch { /* ignore */ }
+  for (const id of ids) if (/^[0-9a-f]{32}$/.test(id)) fetch(withToken(`/api/jobs/${id}/discard`), { method: 'POST' }).catch(() => {});
+}
+
 function toggleTheme() {
   const root = document.documentElement;
   const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
@@ -882,6 +1001,10 @@ async function init() {
   $('#generate-all').onclick = generateAll;
   $('#download-all').onclick = downloadAll;
   $('#theme-toggle').onclick = toggleTheme;
+  $('#open-projects').onclick = () => openProjects();
+  window.addEventListener('pagehide', clearTemporaryFiles);
+  discardLeftovers();
+  setInterval(() => cards.forEach((c) => c.tickExpiry()), 30000);
   addCard();
   await initAccounts({
     // The next person on this browser must not see the previous person's frames or files.
@@ -891,6 +1014,9 @@ async function init() {
     info = await (await fetch('/api/info')).json();
     $('#server-info').textContent = `FrameCraft ${info.version} · ${info.max_jobs} parallel job${info.max_jobs === 1 ? '' : 's'} · uploads up to ${info.max_upload_mb} MB`;
     setStatus('ok', info.accounts ? 'Online' : info.auth_required ? 'Online · token' : 'Online');
+    store = projectStore(info, api);
+    $('#open-projects').hidden = !store;
+    cards.forEach((c) => c.updateSave());
     if (info.auth_required && !info.accounts && !getToken()) await askToken();
   } catch {
     $('#server-info').textContent = 'Server not reachable';

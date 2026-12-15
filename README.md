@@ -57,7 +57,8 @@ reason in the benchmarks file.
 ## API
 `POST /api/jobs` (multipart `settings` JSON + ordered `frames`) → `{id}` · `GET /api/jobs/{id}` ·
 `GET /api/jobs/{id}/files/{name}` · `GET /api/jobs/{id}/zip` · `GET /api/zip?ids=a,b` ·
-`DELETE /api/jobs/{id}` · `DELETE /api/jobs/{id}/files/{name}` · `GET /api/info` · `GET /healthz`. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+`DELETE /api/jobs/{id}` · `DELETE /api/jobs/{id}/files/{name}` · `POST /api/jobs/{id}/discard` · `GET /api/info` · `GET /healthz`.
+Saved projects: `GET|POST /api/projects` · `GET|POST|DELETE /api/projects/{id}` · `GET /api/projects/{id}/frames/{n}`. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Env: `FRAMECRAFT_ADDR` (0.0.0.0:8080), `FRAMECRAFT_MAX_UPLOAD_MB` (200), `FRAMECRAFT_MAX_JOBS` (2),
 `FRAMECRAFT_TTL_MIN` (60), `FRAMECRAFT_TOKEN` (a password you make up; unset = open; set = Bearer header or `?token=`; see
@@ -73,7 +74,7 @@ Tauri desktop installers, Tauri mobile, PWA: **[docs/DEPLOY.md](docs/DEPLOY.md)*
 
 ## What was tested, and what was not
 Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same suites run in GitHub CI:
-- `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test`: 16 engine tests + 2 API tests
+- `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test`: 18 engine tests, 2 unit tests and 5 API tests (accounts, private saved projects, expiry)
   (pixel-exact lossless APNG, lossy PSNR > 30 dB, alpha kept, Zopfli ≤ fast path, Lottie/dotLottie
   structure, duplicate merging, target size, SVG works and blocks file/URL hrefs, garbage rejected,
   fractional-fps timing, reverse/ping-pong, WebP decodes, animated GIF/APNG inputs, max colours, exact
@@ -91,6 +92,8 @@ Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same s
   accessible names, move/replace/delete/drag frames, sort/reverse, presets, advanced settings (flatten,
   ping-pong, width, target size), duplicate/collapse/remove card, decode errors, oversize-upload message,
   PWA service worker and offline shell.
+- Accounts and projects test (`tests/e2e/accounts_test.py`): sign-in, Users dashboard, members only see
+  their own work, saving and reopening a project, generated files deleted when the page is reloaded, phone layout.
 - GitHub Actions: CI (all of the above) and the multi-arch (amd64 + arm64) Docker image build to GHCR pass.
 - Benchmarks and baseline comparison (`scripts/bench.py`): numbers above are from real runs.
 - Tauri desktop shell launched on Linux under Xvfb
@@ -104,6 +107,8 @@ Not tested:
   compiles the Rust side for the simulator.
 - systemd unit, Caddy/nginx configs and the Dokploy guide on a real server.
 - Real phones, Safari/Firefox, screen readers, and PWA install on a device.
+- Accounts and saved projects on a real HTTPS server. The 1 hour deletion was tested with a short TTL, not by waiting an hour.
+- Cleanup when leaving the page uses `sendBeacon`; a browser that is killed sends nothing, so those files go at the 1 hour mark or on the next visit.
 
 ## Licence
 MIT OR Apache-2.0. Dependencies are permissive (no `imagequant`). The vendored

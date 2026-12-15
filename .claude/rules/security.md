@@ -18,4 +18,13 @@
 - Responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`;
   download names are filtered to `[A-Za-z0-9._-]`.
 - Container runs as a non-root user; no shell-outs anywhere in the server.
+- **Saved projects** (`projects.rs`): ids are 32 hex chars, checked before any path is built; frame
+  extensions are whitelisted (else `bin`); saves go to a tmp folder then swap in; per-owner quota
+  (`FRAMECRAFT_PROJECT_QUOTA_MB`, 507 when full) and 200 projects max. Frames are served with a sandbox CSP.
+  Test: `projects_are_private_and_safe`.
+- **Browser hardening:** a strict CSP on every response (no inline scripts: the theme script is
+  `web/theme.js`), COOP same-origin, Permissions-Policy. `same_origin` refuses cross-site POST/PATCH/DELETE.
+  Login/user routes take at most 64 KB; Argon2 hashing is limited to 2 at once; 5 failed logins lock a
+  name for 5 min. Generated files are sent `Cache-Control: private, no-store`.
+- **Discard:** `POST /api/jobs/{id}/discard` is public; the 128-bit random job id is the permission.
 - Never log uploaded file contents or tokens.

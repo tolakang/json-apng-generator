@@ -12,7 +12,7 @@ fn start_server() -> std::net::SocketAddr {
         addr: addr.to_string(),
         max_jobs: std::thread::available_parallelism().map(|n| n.get().clamp(1, 4)).unwrap_or(2),
         max_upload_mb: 2048,
-        ttl_min: 24 * 60,
+        ttl_min: 60,
         token: None,
         ..Default::default()
     };

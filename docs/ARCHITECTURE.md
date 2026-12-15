@@ -45,7 +45,11 @@
 | GET | `/api/zip?ids=a,b` | several jobs, one folder each |
 | DELETE | `/api/jobs/{id}` | forget a job |
 | DELETE | `/api/jobs/{id}/files/{name}` | drop one output (also from zips) |
-| GET | `/api/info` | version, limits, `auth_required` (public) |
+| POST | `/api/jobs/{id}/discard` | public, idempotent; the page sends it on leave (beacon) so unsaved files are deleted |
+| GET/POST | `/api/projects` | list / save a project (multipart `project` JSON + `frames`) |
+| GET/POST/DELETE | `/api/projects/{id}` | open / overwrite / delete a saved project |
+| GET | `/api/projects/{id}/frames/{n}` | one saved frame |
+| GET | `/api/info` | version, limits, `auth_required`, `accounts`, `projects` (public) |
 | GET | `/healthz` | `ok` (public) |
 
 Auth: when `FRAMECRAFT_TOKEN` is set, every `/api/*` route except `/api/info` needs

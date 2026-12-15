@@ -317,3 +317,146 @@ async fn accounts_sign_in_roles_and_job_privacy() {
     assert_eq!(st, StatusCode::TOO_MANY_REQUESTS);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[tokio::test]
+async fn projects_are_private_and_safe() {
+    let dir = temp_dir();
+    let cfg = Config {
+        data_dir: Some(dir.clone()),
+        admin: Some(("boss".into(), "admin-pass-1".into())),
+        project_quota_mb: 1,
+        ..Config::default()
+    };
+    let app = router(cfg);
+    let (_, _, admin) =
+        call(&app, "POST", "/api/login", None, Some(serde_json::json!({"username":"boss","password":"admin-pass-1"})))
+            .await;
+    let admin = admin.unwrap();
+    call(
+        &app,
+        "POST",
+        "/api/users",
+        Some(&admin),
+        Some(serde_json::json!({"username":"ana","password":"ana-pass-12"})),
+    )
+    .await;
+    let (_, _, ana) =
+        call(&app, "POST", "/api/login", None, Some(serde_json::json!({"username":"ana","password":"ana-pass-12"})))
+            .await;
+    let ana = ana.unwrap();
+
+    // Save: the "project" part carries name + settings; frames keep their order.
+    let frames: Vec<Vec<u8>> = (0..3).map(png).collect();
+    // Same layout as `multipart`, but the JSON part is called "project".
+    let (ct, raw) = multipart(r#"{"name":"walk cycle","settings":{"fps":12}}"#, &frames);
+    let needle = b"name=\"settings\"";
+    let at = raw.windows(needle.len()).position(|w| w == needle).unwrap();
+    let mut body = raw[..at].to_vec();
+    body.extend_from_slice(b"name=\"project\"");
+    body.extend_from_slice(&raw[at + needle.len()..]);
+    let save = |cookie: &str, uri: &str| {
+        Request::post(uri)
+            .header("content-type", &ct)
+            .header("cookie", format!("fc_session={cookie}"))
+            .body(Body::from(body.clone()))
+            .unwrap()
+    };
+    let (st, p) = json(&app, save(&ana, "/api/projects")).await;
+    assert_eq!(st, StatusCode::CREATED, "{p}");
+    assert_eq!(p["name"], "walk cycle");
+    assert_eq!(p["frames"].as_array().unwrap().len(), 3);
+    assert_eq!(p["settings"]["fps"], 12);
+    let id = p["id"].as_str().unwrap().to_string();
+
+    let (_, list, _) = call(&app, "GET", "/api/projects", Some(&ana), None).await;
+    assert_eq!(list["projects"].as_array().unwrap().len(), 1);
+    let res = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/api/projects/{id}/frames/1"))
+                .header("cookie", format!("fc_session={ana}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert!(res.headers()["content-security-policy"].to_str().unwrap().contains("sandbox"));
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(bytes.as_ref(), frames[1].as_slice(), "frames come back byte for byte");
+
+    // Someone else (even an admin) cannot see or delete it; bad ids never reach the disk.
+    let (st, _, _) = call(&app, "GET", &format!("/api/projects/{id}"), Some(&admin), None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, _, _) = call(&app, "DELETE", &format!("/api/projects/{id}"), Some(&admin), None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, _, _) = call(&app, "GET", "/api/projects/..%2F..%2Fusers.json", Some(&ana), None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // Overwrite keeps the id; the quota (1 MB here) is enforced.
+    let (st, p2) = json(&app, save(&ana, &format!("/api/projects/{id}"))).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(p2["id"], id.as_str());
+    let big = vec![vec![7u8; 700 * 1024], vec![8u8; 700 * 1024]];
+    let (ct2, body2) = multipart("", &big);
+    let req = Request::post("/api/projects")
+        .header("content-type", &ct2)
+        .header("cookie", format!("fc_session={ana}"))
+        .body(Body::from(body2))
+        .unwrap();
+    let (st, _) = json(&app, req).await;
+    assert_eq!(st, StatusCode::INSUFFICIENT_STORAGE);
+
+    // Cross-site POSTs are refused even with a valid cookie.
+    let req = Request::post("/api/projects")
+        .header("content-type", &ct)
+        .header("origin", "https://evil.example")
+        .header("host", "framecraft.example")
+        .header("cookie", format!("fc_session={ana}"))
+        .body(Body::from(body.clone()))
+        .unwrap();
+    assert_eq!(app.clone().oneshot(req).await.unwrap().status(), StatusCode::FORBIDDEN);
+
+    // Pages carry a CSP; deleting the project removes it; deleting the user removes their folder.
+    let res = app.clone().oneshot(Request::get("/").body(Body::empty()).unwrap()).await.unwrap();
+    assert!(res.headers()["content-security-policy"].to_str().unwrap().contains("default-src 'self'"));
+    let (st, _, _) = call(&app, "DELETE", &format!("/api/projects/{id}"), Some(&ana), None).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    json(&app, save(&ana, "/api/projects")).await;
+    let (_, users, _) = call(&app, "GET", "/api/users", Some(&admin), None).await;
+    let ana_id = users["users"].as_array().unwrap().iter().find(|u| u["username"] == "ana").unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(dir.join("projects").join(&ana_id).exists());
+    call(&app, "DELETE", &format!("/api/users/{ana_id}"), Some(&admin), None).await;
+    assert!(!dir.join("projects").join(&ana_id).exists(), "a deleted user's projects are removed");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn finished_jobs_report_when_they_expire() {
+    let app = router(Config::default());
+    let frames: Vec<Vec<u8>> = (0..3).map(png).collect();
+    let (ct, body) = multipart(r#"{"name":"t","effort":1,"formats":["apng"]}"#, &frames);
+    let (_, created) =
+        json(&app, Request::post("/api/jobs").header("content-type", &ct).body(Body::from(body)).unwrap()).await;
+    let id = created["id"].as_str().unwrap().to_string();
+    let mut status = serde_json::Value::Null;
+    for _ in 0..200 {
+        (_, status) = json(&app, Request::get(format!("/api/jobs/{id}")).body(Body::empty()).unwrap()).await;
+        if status["status"] == "done" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(status["status"], "done");
+    let left = status["expires_in"].as_u64().unwrap();
+    assert!((3590..=3600).contains(&left), "deleted one hour after finishing, got {left}s");
+    let res = app
+        .clone()
+        .oneshot(Request::get(format!("/api/jobs/{id}/files/t.png")).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.headers()["cache-control"], "private, no-store");
+}

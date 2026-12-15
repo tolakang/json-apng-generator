@@ -11,10 +11,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="styles.css">
-  <script>
-    // Apply the saved theme before first paint to avoid a flash.
-    try { const t = localStorage.getItem('framecraft:theme'); if (t) document.documentElement.dataset.theme = t; } catch (_) {}
-  </script>
+  <script src="theme.js"></script>
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -88,6 +85,7 @@
       <p class="lede">Drop your frames, choose formats and sizes, and FrameCraft finds the smallest file at the quality you pick. One card per animation.</p>
     </div>
     <nav class="actions" aria-label="Global actions">
+      <button id="open-projects" class="btn" hidden><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Saved projects</span></button>
       <button id="new-card" class="btn">New card</button>
       <button id="download-all" class="btn" disabled>Download all</button>
       <button id="generate-all" class="btn primary">Generate all</button>
@@ -98,7 +96,7 @@
 
   <footer class="foot">
     <span id="server-info">Connecting…</span>
-    <span>Files stay on this server and expire automatically.</span>
+    <span>Generated files are deleted 1 hour after they are made. Save a project to keep its frames and settings.</span>
   </footer>
 
   <dialog id="token-dialog" aria-labelledby="token-title">
@@ -150,6 +148,16 @@
     </form>
   </dialog>
 
+  <dialog id="projects-dialog" class="wide" aria-labelledby="projects-title">
+    <form method="dialog">
+      <h2 id="projects-title">Saved projects</h2>
+      <p class="projects-where">Frames and settings you saved. Open one to keep working on it.</p>
+      <ul class="project-list" id="project-list"></ul>
+      <p class="form-error" role="alert" hidden></p>
+      <div class="row end"><button value="close" class="btn">Close</button></div>
+    </form>
+  </dialog>
+
   <dialog id="confirm-dialog" aria-labelledby="confirm-title">
     <form method="dialog">
       <h2 id="confirm-title"></h2>
@@ -169,6 +177,7 @@
         <input class="name" value="animation" maxlength="64" aria-label="Project name" spellcheck="false">
         <span class="pill" data-state="empty">Empty</span>
         <span class="spacer"></span>
+        <button class="btn small head-btn save-project" hidden title="Save this card's frames and settings to open again later"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg><span class="save-label">Save</span></button>
         <button class="btn small head-btn dup" aria-label="Duplicate card" title="Make a copy of this card with the same frames and settings"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Duplicate</span></button>
         <button class="btn small head-btn remove danger" aria-label="Remove card" title="Remove this card"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Remove</span></button>
       </header>
@@ -240,7 +249,7 @@
           </div>
           <div class="outputs">
             <div class="results-head" hidden>
-              <h3 class="sec-title">Generated files</h3><span class="spacer"></span>
+              <h3 class="sec-title">Generated files</h3><span class="expiry" aria-live="polite"></span><span class="spacer"></span>
               <button type="button" class="btn small ghost clear-results">Delete all</button>
             </div>
             <div class="results" aria-live="polite"></div>

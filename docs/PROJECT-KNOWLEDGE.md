@@ -124,6 +124,15 @@ docker build -t framecraft . && docker run -p 8080:8080 framecraft
 - Responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`;
   download names are filtered to `[A-Za-z0-9._-]`.
 - Container runs as a non-root user; no shell-outs anywhere in the server.
+- **Saved projects** (`projects.rs`): ids are 32 hex chars, checked before any path is built; frame
+  extensions are whitelisted (else `bin`); saves go to a tmp folder then swap in; per-owner quota
+  (`FRAMECRAFT_PROJECT_QUOTA_MB`, 507 when full) and 200 projects max. Frames are served with a sandbox CSP.
+  Test: `projects_are_private_and_safe`.
+- **Browser hardening:** a strict CSP on every response (no inline scripts: the theme script is
+  `web/theme.js`), COOP same-origin, Permissions-Policy. `same_origin` refuses cross-site POST/PATCH/DELETE.
+  Login/user routes take at most 64 KB; Argon2 hashing is limited to 2 at once; 5 failed logins lock a
+  name for 5 min. Generated files are sent `Cache-Control: private, no-store`.
+- **Discard:** `POST /api/jobs/{id}/discard` is public; the 128-bit random job id is the permission.
 - Never log uploaded file contents or tokens.
 
 ---
@@ -254,7 +263,11 @@ Update `docs/knowledge/benchmarks.md` (re-run `scripts/bench.py`) and note trade
 | GET | `/api/zip?ids=a,b` | several jobs, one folder each |
 | DELETE | `/api/jobs/{id}` | forget a job |
 | DELETE | `/api/jobs/{id}/files/{name}` | drop one output (also from zips) |
-| GET | `/api/info` | version, limits, `auth_required` (public) |
+| POST | `/api/jobs/{id}/discard` | public, idempotent; the page sends it on leave (beacon) so unsaved files are deleted |
+| GET/POST | `/api/projects` | list / save a project (multipart `project` JSON + `frames`) |
+| GET/POST/DELETE | `/api/projects/{id}` | open / overwrite / delete a saved project |
+| GET | `/api/projects/{id}/frames/{n}` | one saved frame |
+| GET | `/api/info` | version, limits, `auth_required`, `accounts`, `projects` (public) |
 | GET | `/healthz` | `ok` (public) |
 
 Auth: when `FRAMECRAFT_TOKEN` is set, every `/api/*` route except `/api/info` needs
@@ -920,7 +933,8 @@ For beginner step-by-step guides (fresh machine to working app) see **[INSTALL.m
 | `FRAMECRAFT_ADDR` | `0.0.0.0:8080` | listen address |
 | `FRAMECRAFT_MAX_UPLOAD_MB` | `200` | max request body per job |
 | `FRAMECRAFT_MAX_JOBS` | `2` | jobs encoding at once (each job also uses all cores via rayon) |
-| `FRAMECRAFT_TTL_MIN` | `60` | finished jobs are deleted after this many minutes |
+| `FRAMECRAFT_TTL_MIN` | `60` | generated files are deleted this many minutes after they finish (any job is gone after 24 h) |
+| `FRAMECRAFT_PROJECT_QUOTA_MB` | `500` | disk space each person may use for saved projects (needs `FRAMECRAFT_DATA_DIR`) |
 | `FRAMECRAFT_TOKEN` | unset | a password you make up (e.g. `openssl rand -hex 24`); if set, the API needs `Authorization: Bearer <token>` or `?token=`, and the web page asks for it once per browser (with accounts on, the page asks for a sign-in instead and the token stays for scripts/CLI) |
 | `FRAMECRAFT_DATA_DIR` | unset | folder for `users.json`. Setting it turns on **user accounts**: a sign-in page, a Users dashboard for admins, and each person only sees their own jobs. In Docker use `/data` on a volume |
 | `FRAMECRAFT_ADMIN_USER` | `admin` | username of the first admin (only used when there are no users yet) |

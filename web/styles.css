@@ -751,3 +751,22 @@ body[data-view="login"] :is(.nav, #server-dot) { visibility: hidden; }
   .seg-btn { min-height: 36px; }
   .radio-seg .seg-btn { min-height: 40px; }
 }
+
+/* ---------- saved projects + expiry ---------- */
+#open-projects { gap: 6px; }
+.save-project.saved { color: var(--ok); }
+.save-project.saved .save-label::before { content: ""; }
+.expiry { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; margin-left: var(--s2); }
+.expiry.soon { color: var(--warn); font-weight: var(--fw-semi); }
+dialog.wide { width: min(620px, 94vw); }
+.project-list { list-style: none; margin: 0; padding: 0; max-height: min(60vh, 520px); overflow: auto; border: 1px solid var(--border); border-radius: var(--r-lg); }
+.project-list:empty::before { content: "Nothing saved yet. Use Save on a card to keep its frames and settings."; display: block; padding: var(--s6) var(--s4); color: var(--muted); font-size: var(--fs-sm); text-align: center; }
+.project-list li { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: var(--s3); align-items: center; padding: var(--s2) var(--s3); }
+.project-list li + li { border-top: 1px solid var(--border); }
+.project-list li:hover { background: var(--surface-2); }
+.project-list .p-thumb { width: 48px; height: 48px; border-radius: var(--r-sm); object-fit: contain; border: 1px solid var(--border); }
+.project-list strong { display: block; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-list small { color: var(--muted); font-size: var(--fs-xs); }
+.project-list .p-actions { display: flex; gap: 4px; }
+@media (max-width: 720px) { #open-projects span { display: none; } #open-projects { flex: 0 0 auto !important; width: var(--control-h); padding: 0; } }
+@media (max-width: 520px) { .save-project .save-label { display: none; } .save-project { width: var(--control-h-sm); padding: 0; } }

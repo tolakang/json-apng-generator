@@ -9,7 +9,8 @@ For beginner step-by-step guides (fresh machine to working app) see **[INSTALL.m
 | `FRAMECRAFT_ADDR` | `0.0.0.0:8080` | listen address |
 | `FRAMECRAFT_MAX_UPLOAD_MB` | `200` | max request body per job |
 | `FRAMECRAFT_MAX_JOBS` | `2` | jobs encoding at once (each job also uses all cores via rayon) |
-| `FRAMECRAFT_TTL_MIN` | `60` | finished jobs are deleted after this many minutes |
+| `FRAMECRAFT_TTL_MIN` | `60` | generated files are deleted this many minutes after they finish (any job is gone after 24 h) |
+| `FRAMECRAFT_PROJECT_QUOTA_MB` | `500` | disk space each person may use for saved projects (needs `FRAMECRAFT_DATA_DIR`) |
 | `FRAMECRAFT_TOKEN` | unset | a password you make up (e.g. `openssl rand -hex 24`); if set, the API needs `Authorization: Bearer <token>` or `?token=`, and the web page asks for it once per browser (with accounts on, the page asks for a sign-in instead and the token stays for scripts/CLI) |
 | `FRAMECRAFT_DATA_DIR` | unset | folder for `users.json`. Setting it turns on **user accounts**: a sign-in page, a Users dashboard for admins, and each person only sees their own jobs. In Docker use `/data` on a volume |
 | `FRAMECRAFT_ADMIN_USER` | `admin` | username of the first admin (only used when there are no users yet) |
