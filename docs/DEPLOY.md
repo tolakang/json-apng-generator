@@ -1,6 +1,7 @@
 # Deploy
 
 FrameCraft is one binary (`framecraft`) with the web UI embedded. Pick one way to run it.
+For beginner step-by-step guides (fresh machine to working app) see **[INSTALL.md](../INSTALL.md)**.
 
 ## Configuration (environment)
 | Variable | Default | Meaning |

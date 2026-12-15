@@ -6,6 +6,8 @@ CLI; a Tauri 2 shell packages the same thing as a desktop (and, untested, mobile
 
 ![Desktop UI](docs/screenshots/desktop-1360-2-generated-dotlottie.png)
 
+**Installing?** Step-by-step guides for Mac, Windows, Linux, a VPS and Dokploy: **[INSTALL.md](INSTALL.md)**.
+
 ## Quick start
 ```bash
 # needs Rust 1.88+ and a C compiler (libwebp is compiled from source)

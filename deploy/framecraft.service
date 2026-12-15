@@ -14,7 +14,8 @@ Environment=FRAMECRAFT_ADDR=127.0.0.1:8080
 Environment=FRAMECRAFT_MAX_UPLOAD_MB=200
 Environment=FRAMECRAFT_MAX_JOBS=2
 Environment=FRAMECRAFT_TTL_MIN=60
-# EnvironmentFile=/etc/framecraft.env   # put FRAMECRAFT_TOKEN=... here (chmod 600)
+# Put FRAMECRAFT_TOKEN=... in /etc/framecraft.env (chmod 600), then uncomment the next line.
+# EnvironmentFile=/etc/framecraft.env
 Restart=on-failure
 RestartSec=2
 MemoryMax=2G

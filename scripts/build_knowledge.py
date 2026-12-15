@@ -17,6 +17,7 @@ FILES = [
     "docs/knowledge/rust-stack.md",
     "docs/knowledge/mobile-web-targets.md",
     "docs/knowledge/benchmarks.md",
+    "INSTALL.md",
     "docs/DEPLOY.md",
     "docs/ROADMAP.md",
     "prompts/resume-work.md",
