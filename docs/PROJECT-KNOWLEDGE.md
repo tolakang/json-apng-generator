@@ -249,6 +249,7 @@ Update `docs/knowledge/benchmarks.md` (re-run `scripts/bench.py`) and note trade
 | GET | `/api/jobs/{id}/zip` | all outputs of a job |
 | GET | `/api/zip?ids=a,b` | several jobs, one folder each |
 | DELETE | `/api/jobs/{id}` | forget a job |
+| DELETE | `/api/jobs/{id}/files/{name}` | drop one output (also from zips) |
 | GET | `/api/info` | version, limits, `auth_required` (public) |
 | GET | `/healthz` | `ok` (public) |
 
@@ -258,7 +259,8 @@ Auth: when `FRAMECRAFT_TOKEN` is set, every `/api/*` route except `/api/info` ne
 ### Settings (JSON, all optional)
 `name, fps, loop_count, quality (1–100, 100 = lossless), effort (1–3), formats [apng|webp|lottie|dotlottie],
 width, height, scale_pct, fit (contain|cover|stretch), background ("#rrggbb" = flatten), max_colors,
-dither (ordered|none), delta, dedupe, reverse, pingpong, target_kb, lottie_image (auto|png|jpeg|webp)`.
+dither (ordered|none), delta, dedupe, reverse, pingpong, target_kb, lottie_image (auto|png|jpeg|webp), sizes [extra multipliers of the main size, e.g. 0.5]`.
+With `sizes`, every format is rendered at each size and file names get `-{w}x{h}`; outputs carry `width`/`height`.
 
 ---
 

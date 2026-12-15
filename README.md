@@ -26,6 +26,8 @@ docker compose up -d                                       # or the Docker image
 - **Inputs:** PNG, JPG, GIF, WebP, APNG, BMP, TIFF, ICO, TGA, QOI, PNM and SVG. SVG is rendered
   directly at the output size by resvg; only `data:` hrefs are allowed (no files, no network). Animated
   GIF, WebP and APNG inputs are expanded into frames, keeping each frame's delay at the chosen fps.
+- **Several sizes in one go:** `sizes` (UI: "Also export at", CLI: `--sizes 0.6667,0.3333`) adds every format
+  at extra multiples of the main size, e.g. @3x → @2x + @1x; files get a `-{w}x{h}` suffix.
 - **Resize/fit:** Lanczos3 with premultiplied alpha; contain / cover / stretch; flatten onto a colour;
   reverse; ping-pong; merge duplicate frames.
 - **APNG:** hand-written muxer: changed-rectangle frames, per-frame OVER vs SOURCE, per-frame dispose op
@@ -55,7 +57,7 @@ reason in the benchmarks file.
 ## API
 `POST /api/jobs` (multipart `settings` JSON + ordered `frames`) → `{id}` · `GET /api/jobs/{id}` ·
 `GET /api/jobs/{id}/files/{name}` · `GET /api/jobs/{id}/zip` · `GET /api/zip?ids=a,b` ·
-`DELETE /api/jobs/{id}` · `GET /api/info` · `GET /healthz`. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+`DELETE /api/jobs/{id}` · `DELETE /api/jobs/{id}/files/{name}` · `GET /api/info` · `GET /healthz`. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Env: `FRAMECRAFT_ADDR` (0.0.0.0:8080), `FRAMECRAFT_MAX_UPLOAD_MB` (200), `FRAMECRAFT_MAX_JOBS` (2),
 `FRAMECRAFT_TTL_MIN` (60), `FRAMECRAFT_TOKEN` (a password you make up; unset = open; set = Bearer header or `?token=`; see

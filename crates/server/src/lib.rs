@@ -97,7 +97,7 @@ pub fn router(cfg: Config) -> Router {
     let api = Router::new()
         .route("/jobs", post(create_job))
         .route("/jobs/{id}", get(job_status).delete(delete_job))
-        .route("/jobs/{id}/files/{name}", get(job_file))
+        .route("/jobs/{id}/files/{name}", get(job_file).delete(delete_file))
         .route("/jobs/{id}/zip", get(job_zip))
         .route("/zip", get(multi_zip))
         .route_layer(middleware::from_fn_with_state(state.clone(), auth))
@@ -303,6 +303,8 @@ struct OutputView {
     size: usize,
     quality: u8,
     encode_ms: u64,
+    width: u32,
+    height: u32,
     note: Option<String>,
     url: String,
 }
@@ -321,6 +323,8 @@ async fn job_status(State(st): State<Arc<AppState>>, Path(id): Path<String>) -> 
                 size: o.size,
                 quality: o.quality,
                 encode_ms: o.encode_ms,
+                width: o.width,
+                height: o.height,
                 note: o.note.clone(),
                 url: format!("/api/jobs/{id}/files/{}", o.name),
             })
@@ -342,6 +346,20 @@ async fn delete_job(State(st): State<Arc<AppState>>, Path(id): Path<String>) -> 
     match st.jobs.lock().unwrap().remove(&id) {
         Some(_) => StatusCode::NO_CONTENT,
         None => StatusCode::NOT_FOUND,
+    }
+}
+
+/// Remove one generated file from a finished job (it disappears from zips too).
+async fn delete_file(State(st): State<Arc<AppState>>, Path((id, name)): Path<(String, String)>) -> StatusCode {
+    let Ok(job) = get_job(&st, &id) else { return StatusCode::NOT_FOUND };
+    let mut report = job.report.lock().unwrap();
+    let Some(r) = report.as_mut() else { return StatusCode::NOT_FOUND };
+    let before = r.outputs.len();
+    r.outputs.retain(|o| o.name != name);
+    if r.outputs.len() < before {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
     }
 }
 

@@ -77,11 +77,16 @@
             <input type="file" class="replace-input" accept="image/*,.svg,.qoi,.tga,.pnm,.ppm,.pgm,.pbm,.pam" hidden>
           </div>
           <div class="toolbar" role="toolbar" aria-label="Frame tools">
-            <span class="count">0 frames</span>
+            <span class="count">No frames yet</span>
             <span class="spacer"></span>
-            <button class="btn small sort" title="Natural sort by file name">A→Z</button>
-            <button class="btn small rev">Reverse</button>
-            <button class="btn small clear">Clear</button>
+            <span class="seg" role="group" aria-label="Thumbnail size">
+              <button type="button" class="seg-btn" data-thumb="s" aria-pressed="false" title="Small thumbnails">S</button>
+              <button type="button" class="seg-btn" data-thumb="m" aria-pressed="true" title="Medium thumbnails">M</button>
+              <button type="button" class="seg-btn" data-thumb="l" aria-pressed="false" title="Large thumbnails">L</button>
+            </span>
+            <button type="button" class="btn small sort" title="Sort by file name (1, 2, 10)">Sort A→Z</button>
+            <button type="button" class="btn small rev">Reverse</button>
+            <button type="button" class="btn small clear">Clear</button>
           </div>
           <ol class="strip" aria-label="Frames"></ol>
           <div class="player">
@@ -122,20 +127,48 @@
             <input type="range" name="quality" min="1" max="100" value="80">
             <small class="caption"></small>
           </div>
-          <div class="grid2">
-            <div class="field"><label>FPS</label><input type="number" name="fps" min="0.1" max="240" step="any" value="24"></div>
-            <div class="field"><label>Loops <small>(0 = forever)</small></label><input type="number" name="loop_count" min="0" max="65535" value="0"></div>
-            <div class="field"><label>Effort</label>
-              <select name="effort"><option value="1">1 · fast</option><option value="2" selected>2 · balanced</option><option value="3">3 · max (slow)</option></select>
+          <fieldset class="group">
+            <legend>Size</legend>
+            <div class="wh">
+              <div class="field"><label>Width</label><input type="number" name="width" min="1" max="4096" placeholder="auto" inputmode="numeric"></div>
+              <button type="button" class="btn icon link" aria-pressed="true" aria-label="Keep aspect ratio" title="Keep aspect ratio">
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="l-on" d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path class="l-on" d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/><path class="l-off" d="M15 9l3-3M9 15l-3 3M17 13h2M11 7V5M7 11H5M13 17v2"/></svg>
+              </button>
+              <div class="field"><label>Height</label><input type="number" name="height" min="1" max="4096" placeholder="auto" inputmode="numeric"></div>
             </div>
-            <div class="field"><label>Target size, KB</label><input type="number" name="target_kb" min="1" placeholder="none"></div>
-            <div class="field"><label>Width</label><input type="number" name="width" min="1" max="4096" placeholder="auto"></div>
-            <div class="field"><label>Height</label><input type="number" name="height" min="1" max="4096" placeholder="auto"></div>
-            <div class="field"><label>Scale %</label><input type="number" name="scale_pct" min="1" max="400" placeholder="100"></div>
-            <div class="field"><label>Fit</label>
-              <select name="fit"><option value="contain">Contain</option><option value="cover">Cover</option><option value="stretch">Stretch</option></select>
+            <div class="grid2">
+              <div class="field"><label>Scale</label>
+                <span class="unit-input">
+                  <input type="number" name="scale" min="0.01" max="400" step="any" placeholder="100" inputmode="decimal">
+                  <select name="scale_unit" aria-label="Scale unit"><option value="pct">%</option><option value="x">×</option></select>
+                </span>
+              </div>
+              <div class="field"><label>Fit</label>
+                <select name="fit"><option value="contain">Contain</option><option value="cover">Cover</option><option value="stretch">Stretch</option></select>
+              </div>
             </div>
-          </div>
+            <div class="field"><label>Also export at <small>(× of the size above)</small></label>
+              <input type="text" name="sizes" placeholder="e.g. 0.5, 0.25" autocomplete="off" spellcheck="false">
+              <span class="chips" role="group" aria-label="Size shortcuts">
+                <button type="button" class="chip" data-sizes="0.6667, 0.3333">@3x → @2x + @1x</button>
+                <button type="button" class="chip" data-sizes="0.5">@2x → @1x</button>
+                <button type="button" class="chip" data-sizes="0.5, 0.25">½ + ¼</button>
+                <button type="button" class="chip" data-sizes="">None</button>
+              </span>
+            </div>
+            <small class="size-caption" aria-live="polite"></small>
+          </fieldset>
+          <fieldset class="group">
+            <legend>Timing and file size</legend>
+            <div class="grid2">
+              <div class="field"><label>FPS</label><input type="number" name="fps" min="0.1" max="240" step="any" value="24" inputmode="decimal"></div>
+              <div class="field"><label>Loops <small>(0 = forever)</small></label><input type="number" name="loop_count" min="0" max="65535" value="0" inputmode="numeric"></div>
+              <div class="field"><label>Effort</label>
+                <select name="effort"><option value="1">1 · fast</option><option value="2" selected>2 · balanced</option><option value="3">3 · max (slow)</option></select>
+              </div>
+              <div class="field"><label>Target size, KB</label><input type="number" name="target_kb" min="1" placeholder="none" inputmode="numeric"></div>
+            </div>
+          </fieldset>
           <details class="advanced">
             <summary>Advanced</summary>
             <div class="grid2">
@@ -146,8 +179,8 @@
               <div class="field"><label>Lottie images</label>
                 <select name="lottie_image"><option value="auto">Auto (smallest)</option><option value="png">PNG</option><option value="webp">WebP</option><option value="jpeg">JPEG</option></select>
               </div>
-              <div class="field"><label>Flatten onto</label>
-                <span class="row"><input type="checkbox" name="flatten" aria-label="Flatten onto a colour"><input type="color" name="background" value="#ffffff" aria-label="Background colour"></span>
+              <div class="field"><span class="flabel">Background</span>
+                <span class="row"><label class="inline"><input type="checkbox" name="flatten"> Fill with</label><input type="color" name="background" value="#ffffff" aria-label="Background colour"></span>
               </div>
             </div>
             <div class="checks">
@@ -158,7 +191,12 @@
             </div>
           </details>
           <button type="submit" class="btn primary generate">Generate</button>
+          <small class="gen-hint hint" aria-live="polite"></small>
           <div class="progress" hidden><div class="bar"></div><span class="stage-label"></span></div>
+          <div class="results-head" hidden>
+            <strong>Files</strong><span class="spacer"></span>
+            <button type="button" class="btn small clear-results">Delete all</button>
+          </div>
           <div class="results" aria-live="polite"></div>
         </form>
       </div>

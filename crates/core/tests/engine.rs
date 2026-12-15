@@ -373,3 +373,26 @@ fn quantized_palette_keeps_dominant_colours_exact() {
         }
     }
 }
+
+#[test]
+fn extra_sizes_export_every_format_at_each_size() {
+    let b = ball_frames(4, 60, 40);
+    let s = Settings { sizes: vec![0.5, 1.0, 0.5, f32::NAN], ..settings(80, 1, vec![Format::Apng, Format::Webp]) };
+    let rep = render(&inputs(&b), &s, &noop).unwrap();
+    let names: Vec<_> = rep.outputs.iter().map(|o| (o.name.as_str(), o.width, o.height)).collect();
+    assert_eq!(
+        names,
+        vec![
+            ("animation-60x40.png", 60, 40),
+            ("animation-60x40.webp", 60, 40),
+            ("animation-30x20.png", 30, 20),
+            ("animation-30x20.webp", 30, 20)
+        ]
+    );
+    let small = decode_apng(&rep.outputs[2].bytes);
+    assert_eq!(small[0].0.dimensions(), (30, 20));
+    // without extra sizes, names stay plain
+    let rep = render(&inputs(&b), &settings(80, 1, vec![Format::Apng]), &noop).unwrap();
+    assert_eq!(rep.outputs[0].name, "animation.png");
+    assert_eq!((rep.outputs[0].width, rep.outputs[0].height), (60, 40));
+}

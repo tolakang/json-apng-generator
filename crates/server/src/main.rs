@@ -45,6 +45,9 @@ enum Cmd {
         height: Option<u32>,
         #[arg(long = "target-kb")]
         target_kb: Option<u32>,
+        /// Extra sizes as multipliers of the main size, comma list, e.g. 0.667,0.333 (adds @2x/@1x from @3x).
+        #[arg(long)]
+        sizes: Option<String>,
         /// none | ordered
         #[arg(long)]
         dither: Option<String>,
@@ -146,6 +149,7 @@ fn main() -> anyhow::Result<()> {
             width,
             height,
             target_kb,
+            sizes,
             dither,
             formats,
             background,
@@ -179,6 +183,13 @@ fn main() -> anyhow::Result<()> {
             }
             if target_kb.is_some() {
                 s.target_kb = target_kb;
+            }
+            if let Some(v) = sizes {
+                s.sizes = v
+                    .split(',')
+                    .map(|x| x.trim().trim_end_matches(['x', '×']).parse::<f32>())
+                    .collect::<Result<_, _>>()
+                    .map_err(|e| anyhow::anyhow!("bad --sizes (use numbers like 0.5,0.25): {e}"))?;
             }
             if let Some(v) = loops {
                 s.loop_count = v;

@@ -47,6 +47,9 @@ pub struct Output {
     /// Quality actually used (differs from the request when a target size was searched).
     pub quality: u8,
     pub encode_ms: u64,
+    /// Pixel size of this output (differs between outputs when several sizes were requested).
+    pub width: u32,
+    pub height: u32,
     pub note: Option<String>,
     #[serde(skip)]
     pub bytes: Vec<u8>,
@@ -312,8 +315,48 @@ fn with_target(
 
 /// Run the whole pipeline.
 pub fn render(files: &[InputFile], settings: &Settings, progress: Progress) -> Result<Report> {
-    let t0 = Instant::now();
     let s = settings.clone().normalized();
+    if s.sizes.is_empty() {
+        return render_one(files, &s, progress);
+    }
+    // Several sizes: render the main size, then each extra size as a fixed width×height,
+    // and suffix every file name with its pixel size so they can sit side by side.
+    let t0 = Instant::now();
+    let first = files.first().ok_or_else(|| Error::Invalid("no frames".into()))?;
+    let (bw, bh) = resize::canvas_size(decode::probe_size(&first.name, &first.bytes)?, s.width, s.height, s.scale_pct);
+    let mut runs = vec![(bw, bh)];
+    for f in &s.sizes {
+        let wh = (((bw as f32 * f).round() as u32).clamp(1, 4096), ((bh as f32 * f).round() as u32).clamp(1, 4096));
+        if !runs.contains(&wh) {
+            runs.push(wh);
+        }
+    }
+    let n = runs.len() as f32;
+    let mut report = Report::default();
+    for (i, (w, h)) in runs.iter().enumerate() {
+        let si = Settings { width: Some(*w), height: Some(*h), scale_pct: None, sizes: Vec::new(), ..s.clone() };
+        let p = |f: f32, stage: &str| progress((i as f32 + f) / n, &format!("{w}×{h}: {stage}"));
+        let mut r = render_one(files, &si, &p)?;
+        for o in &mut r.outputs {
+            o.name = format!("{}-{w}x{h}.{}", s.name, o.format.ext());
+        }
+        if i == 0 {
+            report.stats = r.stats;
+        }
+        report.outputs.extend(r.outputs);
+        for w in r.warnings {
+            if !report.warnings.contains(&w) {
+                report.warnings.push(w);
+            }
+        }
+    }
+    report.stats.total_ms = t0.elapsed().as_millis() as u64;
+    Ok(report)
+}
+
+fn render_one(files: &[InputFile], s: &Settings, progress: Progress) -> Result<Report> {
+    let t0 = Instant::now();
+    let s = s.clone();
     let mut warnings = Vec::new();
     if s.fps > 100.0 {
         warnings.push(format!(
@@ -389,6 +432,9 @@ pub fn render(files: &[InputFile], settings: &Settings, progress: Progress) -> R
         }
     }
     warnings.dedup();
+    for o in &mut outputs {
+        (o.width, o.height) = (stats.width, stats.height);
+    }
     progress(1.0, "done");
     stats.total_ms = t0.elapsed().as_millis() as u64;
     Ok(Report { outputs, warnings, stats })
@@ -402,6 +448,8 @@ fn out(s: &Settings, format: Format, bytes: Vec<u8>, quality: u8, t: Instant, no
         size: bytes.len(),
         quality,
         encode_ms: t.elapsed().as_millis() as u64,
+        width: 0,
+        height: 0,
         note,
         bytes,
     }

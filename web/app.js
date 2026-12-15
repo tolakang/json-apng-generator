@@ -17,13 +17,23 @@ const DEFAULTS = {
   preset: 'balanced', formats: ['apng', 'webp', 'dotlottie'], quality: 80, fps: 24, loop_count: 0, effort: 2,
   width: null, height: null, scale_pct: null, fit: 'contain', target_kb: null, max_colors: null, dither: 'ordered',
   lottie_image: 'auto', delta: true, dedupe: true, reverse: false, pingpong: false, flatten: false, background: '#ffffff',
+  sizes: '', scale_unit: 'pct', lock_aspect: true, thumb: 'm',
 };
+// Fields that do not change encoding quality, so editing them keeps the chosen preset.
+const NON_PRESET = ['preset', 'fmt', 'loop_count', 'fps', 'width', 'height', 'scale', 'scale_unit', 'sizes', 'fit', 'flatten', 'background', 'reverse', 'pingpong'];
+const FMT_LABEL = { apng: 'APNG', webp: 'WebP', dotlottie: 'dotLottie', lottie: 'Lottie JSON' };
 const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|ico|tga|qoi|pnm|ppm|pgm|pbm|pam|svg)$/i;
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const fmtMs = (ms) => ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`;
+/** "0.5, 25%, 2x" → [0.5, 0.25, 2]; invalid parts are dropped. */
+const parseSizes = (txt) => String(txt || '').split(/[,\s]+/).map((t) => t.trim()).filter(Boolean).map((t) => {
+  const pct = t.endsWith('%'); const v = parseFloat(t.replace(/[%x×@]/g, ''));
+  return pct ? v / 100 : v;
+}).filter((v) => Number.isFinite(v) && v > 0 && v <= 4);
 const fmtBytes = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(2)} MB`;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -155,6 +165,13 @@ class Card {
     $('.sort', el).onclick = () => { this.frames.sort((a, b) => collator.compare(a.file.name, b.file.name)); this.framesChanged(); };
     $('.rev', el).onclick = () => { this.frames.reverse(); this.framesChanged(); };
     $('.clear', el).onclick = () => { this.frames.forEach((f) => URL.revokeObjectURL(f.url)); this.frames = []; this.framesChanged(); };
+    $$('.seg-btn', el).forEach((b) => { b.onclick = () => { this.settings.thumb = b.dataset.thumb; saveSettings(this.settings); this.applyThumb(); }; });
+    $('.link', el).onclick = () => {
+      this.settings.lock_aspect = !this.settings.lock_aspect; saveSettings(this.settings);
+      this.applyLock(); if (this.settings.lock_aspect) this.syncAspect('width');
+    };
+    $$('.chip', el).forEach((c) => { c.onclick = () => { const f = $('.settings', el); f.sizes.value = c.dataset.sizes; this.readForm(f.sizes); }; });
+    $('.clear-results', el).onclick = () => this.clearResults();
 
     // strip: per-frame ops + desktop drag reorder (event delegation)
     const strip = $('.strip', el);
@@ -164,6 +181,7 @@ class Card {
       if (!btn) return;
       const i = Number(btn.closest('.thumb').dataset.i);
       const op = btn.dataset.op;
+      if (op === 'show') { this.togglePlay(false); this.showTab('source'); this.player.i = i; this.draw(); return; }
       if (op === 'del') { URL.revokeObjectURL(this.frames[i].url); this.frames.splice(i, 1); }
       else if (op === 'left' && i > 0) [this.frames[i - 1], this.frames[i]] = [this.frames[i], this.frames[i - 1]];
       else if (op === 'right' && i < this.frames.length - 1) [this.frames[i + 1], this.frames[i]] = [this.frames[i], this.frames[i + 1]];
@@ -202,10 +220,14 @@ class Card {
     const s = this.settings; const f = $('.settings', this.el);
     f.preset.value = s.preset in PRESETS ? s.preset : 'custom';
     $$('input[name=fmt]', f).forEach((c) => { c.checked = s.formats.includes(c.value); });
-    for (const k of ['quality', 'fps', 'loop_count', 'effort', 'width', 'height', 'scale_pct', 'fit', 'target_kb', 'max_colors', 'dither', 'lottie_image', 'background']) {
+    for (const k of ['quality', 'fps', 'loop_count', 'effort', 'width', 'height', 'fit', 'target_kb', 'max_colors', 'dither', 'lottie_image', 'background', 'sizes']) {
       if (f[k]) f[k].value = s[k] ?? '';
     }
+    f.scale_unit.value = s.scale_unit === 'x' ? 'x' : 'pct';
+    f.scale.value = s.scale_pct == null ? '' : s.scale_unit === 'x' ? +(s.scale_pct / 100).toFixed(4) : s.scale_pct;
+    f.scale.placeholder = s.scale_unit === 'x' ? '1' : '100';
     for (const k of ['delta', 'dedupe', 'reverse', 'pingpong', 'flatten']) f[k].checked = !!s[k];
+    this.applyLock(); this.applyThumb();
     this.caption();
   }
 
@@ -216,17 +238,29 @@ class Card {
       Object.assign(s, PRESETS[f.preset.value]);
       s.preset = f.preset.value;
       this.writeForm();
-    } else if (target && !['preset', 'fmt', 'loop_count', 'fps', 'width', 'height', 'scale_pct', 'fit', 'flatten', 'background', 'reverse', 'pingpong'].includes(target.name)) {
+    } else if (target && !NON_PRESET.includes(target.name)) {
       s.preset = 'custom';
       f.preset.value = 'custom';
     }
     s.formats = $$('input[name=fmt]:checked', f).map((c) => c.value);
     s.quality = num(f.quality.value); s.fps = num(f.fps.value) || 24; s.loop_count = num(f.loop_count.value) || 0;
-    s.effort = num(f.effort.value); s.width = num(f.width.value); s.height = num(f.height.value); s.scale_pct = num(f.scale_pct.value);
+    if (target?.name === 'scale_unit') {
+      // keep the same scale, just show it in the other unit
+      s.scale_unit = f.scale_unit.value; this.writeForm();
+    }
+    // Width/height and scale are alternatives: typing one clears the other so the caption never lies.
+    if (target?.name === 'scale' && f.scale.value) { f.width.value = ''; f.height.value = ''; }
+    if ((target?.name === 'width' || target?.name === 'height') && target.value) f.scale.value = '';
+    if (s.lock_aspect && (target?.name === 'width' || target?.name === 'height')) this.syncAspect(target.name);
+    s.effort = num(f.effort.value); s.width = num(f.width.value); s.height = num(f.height.value);
+    const sc = num(f.scale.value);
+    s.scale_unit = f.scale_unit.value; s.scale_pct = sc == null ? null : s.scale_unit === 'x' ? sc * 100 : sc;
+    s.sizes = f.sizes.value;
     s.fit = f.fit.value; s.target_kb = num(f.target_kb.value); s.max_colors = num(f.max_colors.value); s.dither = f.dither.value;
     s.lottie_image = f.lottie_image.value; s.background = f.background.value;
     for (const k of ['delta', 'dedupe', 'reverse', 'pingpong', 'flatten']) s[k] = f[k].checked;
     this.caption();
+    if (target?.name === 'flatten' || target?.name === 'background') this.draw();
     saveSettings(s);
     if (this.status === 'done') this.status = 'ready'; // results are now stale
     this.update();
@@ -242,6 +276,59 @@ class Card {
       : q >= 75 ? 'Balanced: small files, minor colour banding on gradients.'
       : q >= 50 ? 'Small: visible banding on smooth gradients and shadows.'
       : 'Tiny: strong colour reduction, best for flat art.';
+    this.sizeCaption();
+  }
+
+  /** Natural size of the first frame, once it has loaded. */
+  srcSize() { const im = this.player.imgs[0]; return im ? [im.naturalWidth, im.naturalHeight] : null; }
+
+  /** Main output size as the server computes it (width/height win over scale). */
+  outSize() {
+    const src = this.srcSize(); const s = this.settings;
+    if (!src) return null;
+    const [sw, sh] = src; let w; let h;
+    if (s.width && s.height) [w, h] = [s.width, s.height];
+    else if (s.width) [w, h] = [s.width, Math.round(s.width * sh / sw)];
+    else if (s.height) [w, h] = [Math.round(s.height * sw / sh), s.height];
+    else { const k = (s.scale_pct || 100) / 100; [w, h] = [Math.round(sw * k), Math.round(sh * k)]; }
+    const c = (v) => Math.min(4096, Math.max(1, v));
+    return [c(w), c(h)];
+  }
+
+  sizeCaption() {
+    const el = $('.size-caption', this.el); const out = this.outSize();
+    const extra = parseSizes(this.settings.sizes).filter((k) => Math.abs(k - 1) > 1e-4);
+    const f = $('.settings', this.el);
+    const bad = this.settings.sizes && !parseSizes(this.settings.sizes).length;
+    f.sizes.setAttribute('aria-invalid', String(!!bad));
+    if (!out) { el.textContent = extra.length ? `Exports ${extra.length + 1} sizes. Add frames to see the pixel sizes.` : ''; return; }
+    const list = [out, ...extra.map((k) => [Math.round(out[0] * k), Math.round(out[1] * k)])];
+    el.textContent = bad ? 'Use numbers like 0.5, 0.25 or 50%.'
+      : `Output: ${list.map(([w, h]) => `${w}×${h}`).join(', ')} px${this.srcSize() ? ` (source ${this.srcSize().join('×')})` : ''}`;
+  }
+
+  /** With the link on, typing one side fills the other from the source (or current) aspect ratio. */
+  syncAspect(changed) {
+    const f = $('.settings', this.el);
+    const src = this.srcSize();
+    const w = Number(f.width.value) || null; const h = Number(f.height.value) || null;
+    const ratio = src ? src[0] / src[1] : (this.settings.width && this.settings.height ? this.settings.width / this.settings.height : null);
+    if (!ratio) return;
+    if (changed === 'width') f.height.value = w ? Math.max(1, Math.round(w / ratio)) : '';
+    else f.width.value = h ? Math.max(1, Math.round(h * ratio)) : '';
+    this.settings.width = Number(f.width.value) || null; this.settings.height = Number(f.height.value) || null;
+  }
+
+  applyLock() {
+    const b = $('.link', this.el); const on = !!this.settings.lock_aspect;
+    b.setAttribute('aria-pressed', String(on));
+    b.title = on ? 'Aspect ratio locked: click to set width and height separately' : 'Aspect ratio unlocked: click to lock';
+  }
+
+  applyThumb() {
+    const t = this.settings.thumb || 'm';
+    $('.strip', this.el).dataset.size = t;
+    $$('.seg-btn', this.el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.thumb === t)));
   }
 
   addFiles(files, sort = true) {
@@ -249,7 +336,8 @@ class Card {
     if (sort) ok.sort((a, b) => collator.compare(a.name, b.name));
     for (const file of ok) this.frames.push({ file, url: URL.createObjectURL(file) });
     if (this.frames.length && this.name.startsWith('animation-') && ok[0]) {
-      const base = (ok[0].webkitRelativePath?.split('/')[0] || ok[0].name.replace(/[_-]?\d*\.[^.]+$/, '')).replace(/[^\w-]+/g, '_');
+      const base = (ok[0].webkitRelativePath?.split('/')[0] || ok[0].name.replace(/[_-]?\d*\.[^.]+$/, ''))
+        .replace(/[^\w-]+/g, '_').replace(/_{2,}/g, '_').replace(/^[_-]+|[_-]+$/g, '');
       if (base) $('.name', this.el).value = base.slice(0, 64);
     }
     this.framesChanged();
@@ -268,21 +356,30 @@ class Card {
   renderStrip() {
     const strip = $('.strip', this.el);
     const desktop = matchMedia('(pointer: fine)').matches;
+    const n = this.frames.length;
     strip.innerHTML = this.frames.map((f, i) => `
       <li class="thumb" data-i="${i}" draggable="${desktop}">
-        <img src="${f.url}" alt="Frame ${i + 1}: ${esc(f.file.name)}" loading="lazy" decoding="async">
-        <span class="idx">${i + 1}</span>
+        <button type="button" class="pic checker" data-op="show" aria-label="Show frame ${i + 1} in the preview">
+          <img src="${f.url}" alt="" loading="lazy" decoding="async">
+          <span class="idx">${i + 1}</span>
+        </button>
         <span class="meta" title="${esc(f.file.name)}">${esc(f.file.name)}</span>
-        <span class="meta">${fmtBytes(f.file.size)}</span>
+        <span class="meta dim">${f.w ? `${f.w}×${f.h}<br>` : ''}${fmtBytes(f.file.size)}</span>
         <span class="ops">
-          <button type="button" class="btn tiny" data-op="left" aria-label="Move frame ${i + 1} left" ${i === 0 ? 'disabled' : ''}>◀</button>
-          <button type="button" class="btn tiny" data-op="replace" aria-label="Replace frame ${i + 1}">⇄</button>
-          <button type="button" class="btn tiny" data-op="del" aria-label="Delete frame ${i + 1}">✕</button>
-          <button type="button" class="btn tiny" data-op="right" aria-label="Move frame ${i + 1} right" ${i === this.frames.length - 1 ? 'disabled' : ''}>▶</button>
+          <button type="button" class="btn tiny" data-op="left" aria-label="Move frame ${i + 1} earlier" title="Move earlier" ${i === 0 ? 'disabled' : ''}>◀</button>
+          <button type="button" class="btn tiny" data-op="replace" aria-label="Replace frame ${i + 1}" title="Replace">⇄</button>
+          <button type="button" class="btn tiny danger" data-op="del" aria-label="Delete frame ${i + 1}" title="Delete">✕</button>
+          <button type="button" class="btn tiny" data-op="right" aria-label="Move frame ${i + 1} later" title="Move later" ${i === n - 1 ? 'disabled' : ''}>▶</button>
         </span>
       </li>`).join('');
     const total = this.frames.reduce((a, f) => a + f.file.size, 0);
-    $('.count', this.el).textContent = `${this.frames.length} frame${this.frames.length === 1 ? '' : 's'} · ${fmtBytes(total)}`;
+    $('.count', this.el).textContent = n ? `${n} frame${n === 1 ? '' : 's'} · ${fmtBytes(total)}` : 'No frames yet';
+    this.markCurrent();
+  }
+
+  markCurrent() {
+    const cur = $('.thumb.current', this.el); const next = $(`.thumb[data-i="${this.player.i}"]`, this.el);
+    if (cur !== next) { cur?.classList.remove('current'); next?.classList.add('current'); }
   }
 
   /* --- preview player (source frames) --- */
@@ -293,6 +390,15 @@ class Card {
     })));
     if (token !== this.playerToken) return;
     this.player.imgs = imgs;
+    imgs.forEach((im, k) => { if (im && this.frames[k]) { this.frames[k].w = im.naturalWidth; this.frames[k].h = im.naturalHeight; } });
+    const first = imgs.find(Boolean);
+    $('.strip', this.el).style.setProperty('--ar', first ? `${first.naturalWidth} / ${first.naturalHeight}` : '1');
+    this.renderStrip();
+    if (this.settings.lock_aspect && first) {
+      const f = $('.settings', this.el);
+      if (f.width.value && !f.height.value) this.syncAspect('width'); else if (f.height.value && !f.width.value) this.syncAspect('height');
+    }
+    this.sizeCaption();
     this.player.i = Math.min(this.player.i, Math.max(0, imgs.length - 1));
     const scrub = $('.scrub', this.el);
     scrub.max = Math.max(0, imgs.length - 1);
@@ -312,6 +418,7 @@ class Card {
     if (this.settings.flatten) { ctx.fillStyle = this.settings.background; ctx.fillRect(0, 0, w, h); }
     ctx.drawImage(im, 0, 0, w, h);
     $('.scrub', this.el).value = i;
+    this.markCurrent();
   }
 
   togglePlay(force) {
@@ -346,7 +453,7 @@ class Card {
     const outs = this.report?.outputs || [];
     if (!outs.length) { tabs.innerHTML = ''; return; }
     tabs.innerHTML = [`<button type="button" class="tab" role="tab" data-tab="source">Source</button>`,
-      ...outs.map((o) => `<button type="button" class="tab" role="tab" data-tab="${esc(o.name)}">${esc(o.format.toUpperCase())}</button>`)].join('');
+      ...outs.map((o) => `<button type="button" class="tab" role="tab" data-tab="${esc(o.name)}">${esc(FMT_LABEL[o.format] || o.format)}${this.multiSize() ? ` <small>${o.width}w</small>` : ''}</button>`)].join('');
     tabs.onclick = (e) => { const t = e.target.closest('.tab'); if (t) this.showTab(t.dataset.tab); };
   }
 
@@ -367,7 +474,7 @@ class Card {
     try {
       const { DotLottie } = await import(DOTLOTTIE_URL);
       DotLottie.setWasmUrl(DOTLOTTIE_WASM);
-      const st = this.report.stats;
+      const st = o.width ? o : this.report.stats;
       lc.width = st.width; lc.height = st.height; lc.style.width = `min(100%, ${st.width}px)`;
       lc.hidden = false; msg.hidden = true;
       this.dotLottie = new DotLottie({ canvas: lc, src: url, autoplay: !reducedMotion, loop: true });
@@ -384,7 +491,7 @@ class Card {
       name: this.name, fps: s.fps, loop_count: s.loop_count, quality: s.quality, effort: s.effort, formats: s.formats,
       width: s.width, height: s.height, scale_pct: s.scale_pct, fit: s.fit, background: s.flatten ? s.background : null,
       max_colors: s.max_colors, dither: s.dither, delta: s.delta, dedupe: s.dedupe, reverse: s.reverse, pingpong: s.pingpong,
-      target_kb: s.target_kb, lottie_image: s.lottie_image,
+      target_kb: s.target_kb, lottie_image: s.lottie_image, sizes: parseSizes(s.sizes),
     };
   }
 
@@ -433,30 +540,60 @@ class Card {
 
   showError(msg) { this.error = msg; this.renderResults(); }
 
+  multiSize() { const o = this.report?.outputs || []; return new Set(o.map((x) => `${x.width}x${x.height}`)).size > 1; }
+
   renderResults() {
     const box = $('.results', this.el);
     const src = this.frames.reduce((a, f) => a + f.file.size, 0);
     const parts = [];
     if (this.error) parts.push(`<p class="error" role="alert">${esc(this.error)}</p>`);
     const r = this.report;
+    $('.results-head', this.el).hidden = !r?.outputs?.length;
     if (r) {
+      const multi = this.multiSize();
+      let group = '';
       for (const o of r.outputs) {
+        const g = `${o.width}×${o.height}`;
+        if (multi && g !== group) { group = g; parts.push(`<p class="group-head">${g} px</p>`); }
         const saved = src ? Math.round((1 - o.size / src) * 100) : 0;
         parts.push(`<div class="result">
-          <span class="fname">${esc(o.name)}</span>
+          <span class="fname" title="${esc(o.name)}">${esc(o.name)}</span>
+          <span class="sz"><span class="badge">${esc(FMT_LABEL[o.format] || o.format)}</span> ${fmtBytes(o.size)} · <span class="saved ${saved < 0 ? 'neg' : ''}">${saved >= 0 ? `${saved}% smaller` : `${-saved}% larger`}</span> · q${o.quality} · ${fmtMs(o.encode_ms)}</span>
+          ${o.note ? `<span class="note">${esc(o.note)}</span>` : ''}
           <span class="btns">
             <button type="button" class="btn small" data-preview="${esc(o.name)}">Preview</button>
             <a class="btn small" href="${esc(withToken(o.url))}" download="${esc(o.name)}">Download</a>
+            <button type="button" class="btn small icon-sm danger" data-delete="${esc(o.name)}" aria-label="Delete ${esc(o.name)}" title="Delete this file">✕</button>
           </span>
-          <span class="sz">${fmtBytes(o.size)} · <span class="saved ${saved < 0 ? 'neg' : ''}">${saved >= 0 ? `${saved}% smaller` : `${-saved}% larger`}</span> than source · q${o.quality} · ${o.encode_ms} ms</span>
-          ${o.note ? `<span class="note">${esc(o.note)}</span>` : ''}
         </div>`);
       }
       for (const w of r.warnings) parts.push(`<p class="warn">⚠ ${esc(w)}</p>`);
-      parts.push(`<p class="sz">${r.stats.frames_in} frames → ${r.stats.frames_unique} unique · ${r.stats.width}×${r.stats.height} · ${r.stats.total_ms} ms total</p>`);
+      if (r.outputs.length) {
+        parts.push(`<p class="sz summary">${r.stats.frames_in} frames → ${r.stats.frames_unique} unique · ${r.stats.width}×${r.stats.height} · ${fmtMs(r.stats.total_ms)} total</p>`);
+      }
     }
     box.innerHTML = parts.join('');
-    box.onclick = (e) => { const b = e.target.closest('[data-preview]'); if (b) this.showTab(b.dataset.preview); };
+    box.onclick = (e) => {
+      const p = e.target.closest('[data-preview]'); if (p) { this.showTab(p.dataset.preview); $('.player', this.el).scrollIntoView({ block: 'nearest', behavior: reducedMotion ? 'auto' : 'smooth' }); return; }
+      const d = e.target.closest('[data-delete]'); if (d) this.deleteOutput(d.dataset.delete);
+    };
+  }
+
+  async deleteOutput(name) {
+    if (!this.report || !this.job) return;
+    try { await api(`/api/jobs/${this.job}/files/${encodeURIComponent(name)}`, { method: 'DELETE' }); } catch { /* already gone on the server */ }
+    this.report.outputs = this.report.outputs.filter((o) => o.name !== name);
+    if (!this.report.outputs.length) { this.clearResults(); return; }
+    this.renderResults(); this.renderTabs();
+    if ($('.tab[aria-selected="true"]', this.el) == null) this.showTab('source');
+    updateGlobal();
+  }
+
+  async clearResults() {
+    if (this.job) api(`/api/jobs/${this.job}`, { method: 'DELETE' }).catch(() => {});
+    this.job = null; this.report = null; this.error = null;
+    if (this.status === 'done' || this.status === 'error') this.status = this.frames.length ? 'ready' : 'empty';
+    this.renderResults(); this.renderTabs(); this.showTab('source'); this.update(); updateGlobal();
   }
 
   update() {
@@ -464,6 +601,10 @@ class Card {
     const labels = { empty: 'Empty', ready: 'Ready', queued: 'Queued', running: 'Encoding', done: 'Done', error: 'Error' };
     pill.dataset.state = this.status; pill.textContent = labels[this.status] || this.status;
     $('.generate', this.el).disabled = !this.canGenerate();
+    this.el.classList.toggle('no-frames', !this.frames.length);
+    const hint = !this.frames.length ? 'Add frames above to generate.'
+      : !this.settings.formats.length ? 'Pick at least one output format.' : '';
+    $('.gen-hint', this.el).textContent = hint;
     this.el.setAttribute('aria-label', `Project ${this.name}`);
   }
 

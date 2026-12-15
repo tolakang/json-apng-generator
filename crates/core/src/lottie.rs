@@ -71,7 +71,7 @@ pub fn build(
             notes.push(format!("lottie: patch layers were not smaller ({b} vs {a} bytes); using full frames"));
         }
     } else if s.delta && !opaque {
-        notes.push("lottie: content has alpha, so base+patch layers are skipped (cannot erase old pixels)".into());
+        notes.push("Lottie: the frames are transparent, so each frame is stored whole (the smaller background + changes layout only works on opaque frames)".into());
     }
     let ((images, layers), layout) = chosen;
     // One Zopfli time budget shared by all assets (not one budget per asset).
@@ -87,7 +87,7 @@ pub fn build(
     }
     if encoded.iter().any(|e| e.ext == "webp") {
         notes.push(
-            "lottie: some assets are WebP (smaller); old lottie players without WebP support need lottie_image=png"
+            "Lottie: some images are stored as WebP because it is smaller; very old Lottie players cannot show WebP, so pick PNG under Advanced → Lottie images (CLI/API: lottie_image=png) if you need them"
                 .into(),
         );
     }

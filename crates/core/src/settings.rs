@@ -90,6 +90,10 @@ pub struct Settings {
     /// Per-output size target in KiB. Quality is searched downwards to meet it.
     pub target_kb: Option<u32>,
     pub lottie_image: LottieImage,
+    /// Extra export sizes as multipliers of the main size (e.g. `[0.667, 0.333]` for @2x and @1x
+    /// from a @3x source). Every format is produced at each size; files get a `-{w}x{h}` suffix.
+    /// Empty = main size only. At most 8, each 0.01..=4.
+    pub sizes: Vec<f32>,
 }
 
 impl Default for Settings {
@@ -114,6 +118,7 @@ impl Default for Settings {
             pingpong: false,
             target_kb: None,
             lottie_image: LottieImage::Auto,
+            sizes: Vec::new(),
         }
     }
 }
@@ -149,6 +154,13 @@ impl Settings {
             self.formats = vec![Format::Apng];
         }
         self.formats.dedup();
+        let mut sizes: Vec<f32> =
+            self.sizes.iter().copied().filter(|f| f.is_finite() && *f > 0.0).map(|f| f.clamp(0.01, 4.0)).collect();
+        sizes.sort_by(|a, b| b.total_cmp(a));
+        sizes.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+        sizes.retain(|f| (*f - 1.0).abs() >= 1e-4);
+        sizes.truncate(8);
+        self.sizes = sizes;
         let clean: String = self
             .name
             .chars()
