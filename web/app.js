@@ -664,8 +664,12 @@ function toggleTheme() {
   try { localStorage.setItem(LS_THEME, root.dataset.theme); } catch { /* ignore */ }
 }
 
+function setStatus(state, text) {
+  const el = $('#server-dot'); el.dataset.state = state; $('.status-text', el).textContent = text;
+}
+
 async function init() {
-  $('#new-card').onclick = () => addCard().el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+  $('#new-card').onclick = () => { const c = addCard(); c.el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' }); $('.name', c.el).focus({ preventScroll: true }); };
   $('#generate-all').onclick = generateAll;
   $('#download-all').onclick = downloadAll;
   $('#theme-toggle').onclick = toggleTheme;
@@ -673,9 +677,11 @@ async function init() {
   try {
     info = await (await fetch('/api/info')).json();
     $('#server-info').textContent = `FrameCraft ${info.version} · ${info.max_jobs} parallel job${info.max_jobs === 1 ? '' : 's'} · uploads up to ${info.max_upload_mb} MB`;
+    setStatus('ok', info.auth_required ? 'Online · token' : 'Online');
     if (info.auth_required && !getToken()) await askToken();
   } catch {
     $('#server-info').textContent = 'Server not reachable';
+    setStatus('err', 'Offline');
   }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }

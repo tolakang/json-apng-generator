@@ -77,8 +77,9 @@ def main():
             page.locator("body").click(position={"x": 5, "y": 5})
             for _ in range(3):
                 page.keyboard.press("Tab")
+            page.wait_for_timeout(400)  # let the focus-ring transition finish
             focused_ring = page.evaluate("getComputedStyle(document.activeElement).boxShadow")
-            check("keyboard focus is visible", focused_ring not in ("", "none"), focused_ring[:40])
+            check("keyboard focus is visible", focused_ring not in ("", "none") and "/ 0)" not in focused_ring and "0px 0px 0px 0px" not in focused_ring, focused_ring[:60])
             with page.expect_file_chooser() as fc:
                 card.locator(".drop").focus()
                 page.keyboard.press("Enter")
