@@ -15,6 +15,7 @@ For beginner step-by-step guides (fresh machine to working app) see **[INSTALL.m
 | `FRAMECRAFT_DATA_DIR` | unset | folder for `users.json`. Setting it turns on **user accounts**: a sign-in page, a Users dashboard for admins, and each person only sees their own jobs. In Docker use `/data` on a volume |
 | `FRAMECRAFT_ADMIN_USER` | `admin` | username of the first admin (only used when there are no users yet) |
 | `FRAMECRAFT_ADMIN_PASSWORD` | unset | password of the first admin, at least 8 characters. Only read when `users.json` has no users; change it later in the app |
+| `FRAMECRAFT_SIGNUP` | on | `0` hides "Create an account". When on, anyone can ask for an account; it cannot sign in until an admin approves it on the Users page (at most 50 waiting) |
 | `FRAMECRAFT_SECURE_COOKIE` | unset | `1` marks the sign-in cookie `Secure` even when the proxy does not send `X-Forwarded-Proto: https` |
 
 ### User accounts
@@ -25,6 +26,15 @@ HttpOnly, SameSite=Strict cookie valid for 7 days and kept in memory, so a resta
 Five wrong passwords lock that username for 5 minutes. Locked out? On the server run
 `framecraft user passwd NAME` (or `framecraft user add NAME --admin`) with `FRAMECRAFT_DATA_DIR` set; the password
 is read from `FRAMECRAFT_NEW_PASSWORD` or stdin. `framecraft user list` shows accounts.
+
+People can also **create their own account** from the sign-in page. It stays "Waiting for approval" until an
+admin presses Approve (or Reject) on the Users page; the Users link shows how many are waiting. Turn this off
+with `FRAMECRAFT_SIGNUP=0` if only admins should add people.
+
+**Saved projects** (needs `FRAMECRAFT_DATA_DIR`) are kept in `<data dir>/projects/<person>/`: frames and settings
+only, never generated files. Each person may use `FRAMECRAFT_PROJECT_QUOTA_MB` (500). Without a data folder,
+projects are saved in the browser instead. Generated files are deleted `FRAMECRAFT_TTL_MIN` (60) minutes after they
+finish, and at once when the page is closed without saving.
 
 RAM: results are kept in memory. Budget roughly `max_jobs × decoded frames` (W×H×4 bytes × frames × ~3) plus
 stored outputs. 2 GB is plenty for typical UI animations.

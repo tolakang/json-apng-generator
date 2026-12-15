@@ -119,7 +119,13 @@ fn user_cmd(action: UserCmd, data_dir: Option<PathBuf>) -> anyhow::Result<()> {
         UserCmd::List => {
             for u in &users {
                 let role = if u.role == Role::Admin { "admin" } else { "user" };
-                let state = if u.disabled { " (disabled)" } else { "" };
+                let state = if u.pending {
+                    " (waiting for approval)"
+                } else if u.disabled {
+                    " (disabled)"
+                } else {
+                    ""
+                };
                 println!("{:<32} {role}{state}  jobs={}", u.username, u.jobs);
             }
             if users.is_empty() {

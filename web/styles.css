@@ -620,6 +620,12 @@ input[type="checkbox"].switch:checked:hover { background: var(--primary-hover); 
 .auth-sub { margin: 2px 0 var(--s5); color: var(--muted); font-size: var(--fs-sm); }
 .auth-card label { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-2); margin: var(--s3) 0 6px; }
 .auth-card .btn.block { margin-top: var(--s5); width: 100%; }
+.auth-switch { margin: var(--s4) 0 0; font-size: var(--fs-sm); color: var(--muted); text-align: center; }
+.link-btn { border: 0; background: none; padding: 2px; font: inherit; font-weight: var(--fw-medium); color: var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; border-radius: var(--r-sm); }
+.link-btn:hover { color: var(--accent); }
+.auth-card .hint { margin-top: 4px; font-size: var(--fs-xs); color: var(--muted); }
+.nav-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: var(--fw-bold); vertical-align: 1px; }
+.users-table tr.is-pending td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .auth-note { margin: var(--s4) 0 0; font-size: var(--fs-xs); color: var(--muted); line-height: 1.5; }
 .form-error { margin: var(--s3) 0 0; padding: var(--s2) var(--s3); border-radius: var(--r-md); font-size: var(--fs-sm); color: var(--err);
   border: 1px solid color-mix(in srgb, var(--err) 25%, transparent); background: color-mix(in srgb, var(--err) 6%, transparent); }

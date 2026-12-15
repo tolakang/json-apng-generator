@@ -45,6 +45,8 @@ pub struct Config {
     pub secure_cookie: bool,
     /// Disk space each person may use for saved projects (needs `data_dir`).
     pub project_quota_mb: u64,
+    /// Let people create their own account from the sign-in page; an admin approves it before it works.
+    pub signup: bool,
 }
 
 impl Default for Config {
@@ -59,6 +61,7 @@ impl Default for Config {
             admin: None,
             secure_cookie: false,
             project_quota_mb: 500,
+            signup: true,
         }
     }
 }
@@ -81,6 +84,10 @@ impl Config {
                 (user.unwrap_or_else(|| "admin".into()), pw)
             }),
             project_quota_mb: num("FRAMECRAFT_PROJECT_QUOTA_MB", d.project_quota_mb as usize) as u64,
+            signup: !matches!(
+                std::env::var("FRAMECRAFT_SIGNUP").as_deref(),
+                Ok("0") | Ok("false") | Ok("no") | Ok("off")
+            ),
             secure_cookie: matches!(
                 std::env::var("FRAMECRAFT_SECURE_COOKIE").as_deref(),
                 Ok("1") | Ok("true") | Ok("yes")
@@ -178,6 +185,7 @@ pub fn try_router(cfg: Config) -> anyhow::Result<Router> {
         .route("/jobs/{id}/discard", post(discard_job))
         .route("/me", get(me))
         .route("/login", post(login).layer(DefaultBodyLimit::max(SMALL_BODY)))
+        .route("/register", post(register).layer(DefaultBodyLimit::max(SMALL_BODY)))
         .route("/logout", post(logout))
         .layer(DefaultBodyLimit::max(limit))
         .layer(middleware::from_fn(same_origin));
@@ -337,6 +345,7 @@ fn account_err(e: AccountError) -> (StatusCode, String) {
         AccountError::Conflict(_) => StatusCode::CONFLICT,
         AccountError::Locked => StatusCode::TOO_MANY_REQUESTS,
         AccountError::BadLogin => StatusCode::UNAUTHORIZED,
+        AccountError::Pending => StatusCode::FORBIDDEN,
         AccountError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
     (code, e.to_string())
@@ -387,6 +396,25 @@ async fn login(State(st): State<Arc<AppState>>, headers: HeaderMap, Json(b): Jso
     Ok(([(header::SET_COOKIE, cookie)], Json(serde_json::json!({ "user": user }))).into_response())
 }
 
+async fn register(
+    State(st): State<Arc<AppState>>,
+    Json(b): Json<LoginBody>,
+) -> ApiResult<(StatusCode, Json<serde_json::Value>)> {
+    accounts_of(&st)?;
+    if !st.cfg.signup {
+        return Err(err(StatusCode::FORBIDDEN, "sign-up is turned off; ask an admin for an account"));
+    }
+    let st2 = st.clone();
+    let _permit = st.hashing.clone().acquire_owned().await.map_err(|_| err(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
+    let user = tokio::task::spawn_blocking(move || {
+        st2.accounts.as_ref().expect("checked above").register(&b.username, &b.password)
+    })
+    .await
+    .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "could not sign up"))?
+    .map_err(account_err)?;
+    Ok((StatusCode::ACCEPTED, Json(serde_json::json!({ "pending": true, "username": user.username }))))
+}
+
 async fn logout(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     if let (Some(acc), Some(t)) = (st.accounts.as_ref(), cookie_value(&headers, SESSION_COOKIE)) {
         acc.logout(&t);
@@ -400,6 +428,7 @@ async fn me(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Json<serde_j
     Json(serde_json::json!({
         "accounts": st.accounts.is_some(),
         "setup_needed": st.accounts.as_ref().is_some_and(|a| a.is_empty()),
+        "signup": st.accounts.is_some() && st.cfg.signup,
         "user": user,
     }))
 }
@@ -438,6 +467,7 @@ async fn list_users(
             "users": users.len(),
             "admins": users.iter().filter(|u| u.role == Role::Admin).count(),
             "disabled": users.iter().filter(|u| u.disabled).count(),
+            "pending": users.iter().filter(|u| u.pending).count(),
             "signed_in": acc.active_sessions(),
             "jobs_stored": jobs.len(),
             "jobs_running": running,
@@ -516,6 +546,7 @@ struct Info {
     max_frames: usize,
     auth_required: bool,
     accounts: bool,
+    signup: bool,
     projects: bool,
     formats: [&'static str; 4],
     presets: [&'static str; 4],
@@ -531,6 +562,7 @@ async fn info(State(st): State<Arc<AppState>>) -> Json<Info> {
         max_frames: framecraft_core::MAX_FRAMES,
         auth_required: st.cfg.token.is_some() || st.accounts.is_some(),
         accounts: st.accounts.is_some(),
+        signup: st.accounts.is_some() && st.cfg.signup,
         projects: st.projects.is_some(),
         formats: ["apng", "webp", "lottie", "dotlottie"],
         presets: ["mobile-tiny", "balanced", "high", "lossless"],

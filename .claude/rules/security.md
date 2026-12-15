@@ -15,6 +15,9 @@
 - **Accounts** (`FRAMECRAFT_DATA_DIR`): Argon2id hashes only (never log or return them), session token =
   2× UUIDv4 in an HttpOnly SameSite=Strict cookie, `Secure` behind HTTPS. Members see only their own jobs
   (404, not 403). Keep the last-admin and no-self-lockout guards. Test: `accounts_sign_in_roles_and_job_privacy`.
+  Sign-ups (`POST /api/register`) are always role user and `pending` until an admin approves; pending users
+  cannot sign in or hold a session and never count as admins. At most 50 wait at once. Test:
+  `sign_up_waits_for_admin_approval`.
 - Responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`;
   download names are filtered to `[A-Za-z0-9._-]`.
 - Container runs as a non-root user; no shell-outs anywhere in the server.

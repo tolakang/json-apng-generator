@@ -4,7 +4,7 @@
   `debian:bookworm-slim`, user `framecraft`, port 8080, `HEALTHCHECK` on `/healthz`.
 - Config only via env: `FRAMECRAFT_ADDR`, `FRAMECRAFT_MAX_UPLOAD_MB`, `FRAMECRAFT_MAX_JOBS`,
   `FRAMECRAFT_TTL_MIN`, `FRAMECRAFT_TOKEN`, `FRAMECRAFT_DATA_DIR`, `FRAMECRAFT_ADMIN_USER`,
-  `FRAMECRAFT_ADMIN_PASSWORD`, `FRAMECRAFT_SECURE_COOKIE`. Document any new variable in README + docs/DEPLOY.md.
+  `FRAMECRAFT_ADMIN_PASSWORD`, `FRAMECRAFT_SECURE_COOKIE`, `FRAMECRAFT_PROJECT_QUOTA_MB`, `FRAMECRAFT_SIGNUP`. Document any new variable in README + docs/DEPLOY.md.
 - Results live in memory: plan RAM ≈ max_jobs × (upload size × ~6 decoded) + stored outputs. Restarting
   loses jobs (by design).
 - Multi-arch images (amd64 + arm64) are built by `.github/workflows/docker.yml` and pushed to GHCR.

@@ -66,7 +66,8 @@ Env: `FRAMECRAFT_ADDR` (0.0.0.0:8080), `FRAMECRAFT_MAX_UPLOAD_MB` (200), `FRAMEC
 (user accounts: sign-in page, Users dashboard, private jobs; see [docs/DEPLOY.md](docs/DEPLOY.md#user-accounts)).
 
 Accounts API: `GET /api/me` · `POST /api/login` · `POST /api/logout` · `POST /api/me/password` ·
-admins: `GET|POST /api/users` · `PATCH|DELETE /api/users/{id}`.
+`POST /api/register` (sign-up, waits for approval; off with `FRAMECRAFT_SIGNUP=0`) ·
+admins: `GET|POST /api/users` · `PATCH|DELETE /api/users/{id}` (`{"pending": false}` approves a sign-up, DELETE rejects it).
 
 ## Deploy
 Docker / compose, systemd + Caddy/nginx, Dokploy (incl. ARM64 Oracle Cloud), GHCR multi-arch images,

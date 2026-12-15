@@ -17,6 +17,8 @@ pub const SESSION_DAYS: u64 = 7;
 pub const MIN_PASSWORD: usize = 8;
 const MAX_FAILS: u32 = 5;
 const LOCKOUT: Duration = Duration::from_secs(5 * 60);
+/// At most this many sign-ups may wait for approval at once, so the user file cannot be flooded.
+pub const MAX_PENDING: usize = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -33,6 +35,9 @@ pub struct User {
     pub password_hash: String,
     #[serde(default)]
     pub disabled: bool,
+    /// Signed up on their own and not yet approved by an admin: cannot sign in.
+    #[serde(default)]
+    pub pending: bool,
     pub created: u64,
     #[serde(default)]
     pub last_login: Option<u64>,
@@ -47,6 +52,7 @@ pub struct UserView {
     pub username: String,
     pub role: Role,
     pub disabled: bool,
+    pub pending: bool,
     pub created: u64,
     pub last_login: Option<u64>,
     pub jobs: u64,
@@ -66,6 +72,8 @@ pub enum AccountError {
     Conflict(String),
     Locked,
     BadLogin,
+    /// Right password, but an admin has not approved the account yet.
+    Pending,
     Io(String),
 }
 
@@ -76,6 +84,7 @@ impl std::fmt::Display for AccountError {
             AccountError::NotFound => f.write_str("user not found"),
             AccountError::Locked => f.write_str("too many wrong passwords, try again in 5 minutes"),
             AccountError::BadLogin => f.write_str("wrong username or password"),
+            AccountError::Pending => f.write_str("your account is waiting for an admin to approve it"),
         }
     }
 }
@@ -163,6 +172,7 @@ pub fn new_user(username: &str, password: &str, role: Role) -> Result<User, Acco
         role,
         password_hash: hash_password(password)?,
         disabled: false,
+        pending: false,
         created: now(),
         last_login: None,
         jobs: 0,
@@ -170,7 +180,7 @@ pub fn new_user(username: &str, password: &str, role: Role) -> Result<User, Acco
 }
 
 fn active_admins(users: &[User]) -> usize {
-    users.iter().filter(|u| u.role == Role::Admin && !u.disabled).count()
+    users.iter().filter(|u| u.role == Role::Admin && !u.disabled && !u.pending).count()
 }
 
 pub struct Accounts {
@@ -187,6 +197,8 @@ pub struct UserPatch {
     pub role: Option<Role>,
     pub disabled: Option<bool>,
     pub password: Option<String>,
+    /// `false` approves a sign-up. (Setting it back to `true` is refused.)
+    pub pending: Option<bool>,
 }
 
 impl Accounts {
@@ -245,6 +257,7 @@ impl Accounts {
             username: u.username.clone(),
             role: u.role,
             disabled: u.disabled,
+            pending: u.pending,
             created: u.created,
             last_login: u.last_login,
             jobs: u.jobs,
@@ -288,6 +301,9 @@ impl Accounts {
         }
         self.fails.lock().unwrap().remove(&key);
         let user = found.expect("checked above");
+        if user.pending {
+            return Err(AccountError::Pending);
+        }
         let id = user.id.clone();
         let user = self.with_users(|u| {
             let x = u.iter_mut().find(|x| x.id == id).ok_or(AccountError::NotFound)?;
@@ -321,7 +337,7 @@ impl Accounts {
             s.user_id.clone()
         };
         let user = self.with_users(|u| Ok((u.iter().find(|x| x.id == user_id).cloned(), false))).ok()??;
-        if user.disabled {
+        if user.disabled || user.pending {
             return None;
         }
         Some(self.view(&user))
@@ -353,6 +369,25 @@ impl Accounts {
         Ok(self.view(&user))
     }
 
+    /// Self sign-up: a normal user that cannot sign in until an admin approves it.
+    pub fn register(&self, username: &str, password: &str) -> Result<UserView, AccountError> {
+        let mut user = new_user(username, password, Role::User)?;
+        user.pending = true;
+        let user = self.with_users(|u| {
+            if u.iter().any(|x| x.username == user.username) {
+                return Err(AccountError::Conflict(format!("the username {} is taken", user.username)));
+            }
+            if u.iter().filter(|x| x.pending).count() >= MAX_PENDING {
+                return Err(AccountError::Conflict(
+                    "too many sign-ups are waiting for approval, try again later".into(),
+                ));
+            }
+            u.push(user.clone());
+            Ok((user, true))
+        })?;
+        Ok(self.view(&user))
+    }
+
     /// Admin edit. `acting` is the admin's own id: they cannot disable or demote themselves.
     pub fn update(&self, id: &str, patch: UserPatch, acting: Option<&str>) -> Result<UserView, AccountError> {
         let hash = match &patch.password {
@@ -373,6 +408,13 @@ impl Accounts {
             }
             if let Some(d) = patch.disabled {
                 u[i].disabled = d;
+            }
+            match patch.pending {
+                Some(false) => u[i].pending = false,
+                Some(true) if !u[i].pending => {
+                    return Err(AccountError::BadRequest("an approved account cannot be made pending again".into()))
+                }
+                _ => {}
             }
             if let Some(h) = &hash {
                 u[i].password_hash = h.clone();

@@ -121,6 +121,9 @@ docker build -t framecraft . && docker run -p 8080:8080 framecraft
 - **Accounts** (`FRAMECRAFT_DATA_DIR`): Argon2id hashes only (never log or return them), session token =
   2× UUIDv4 in an HttpOnly SameSite=Strict cookie, `Secure` behind HTTPS. Members see only their own jobs
   (404, not 403). Keep the last-admin and no-self-lockout guards. Test: `accounts_sign_in_roles_and_job_privacy`.
+  Sign-ups (`POST /api/register`) are always role user and `pending` until an admin approves; pending users
+  cannot sign in or hold a session and never count as admins. At most 50 wait at once. Test:
+  `sign_up_waits_for_admin_approval`.
 - Responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`;
   download names are filtered to `[A-Za-z0-9._-]`.
 - Container runs as a non-root user; no shell-outs anywhere in the server.
@@ -145,7 +148,7 @@ docker build -t framecraft . && docker run -p 8080:8080 framecraft
   `debian:bookworm-slim`, user `framecraft`, port 8080, `HEALTHCHECK` on `/healthz`.
 - Config only via env: `FRAMECRAFT_ADDR`, `FRAMECRAFT_MAX_UPLOAD_MB`, `FRAMECRAFT_MAX_JOBS`,
   `FRAMECRAFT_TTL_MIN`, `FRAMECRAFT_TOKEN`, `FRAMECRAFT_DATA_DIR`, `FRAMECRAFT_ADMIN_USER`,
-  `FRAMECRAFT_ADMIN_PASSWORD`, `FRAMECRAFT_SECURE_COOKIE`. Document any new variable in README + docs/DEPLOY.md.
+  `FRAMECRAFT_ADMIN_PASSWORD`, `FRAMECRAFT_SECURE_COOKIE`, `FRAMECRAFT_PROJECT_QUOTA_MB`, `FRAMECRAFT_SIGNUP`. Document any new variable in README + docs/DEPLOY.md.
 - Results live in memory: plan RAM ≈ max_jobs × (upload size × ~6 decoded) + stored outputs. Restarting
   loses jobs (by design).
 - Multi-arch images (amd64 + arm64) are built by `.github/workflows/docker.yml` and pushed to GHCR.
@@ -939,6 +942,7 @@ For beginner step-by-step guides (fresh machine to working app) see **[INSTALL.m
 | `FRAMECRAFT_DATA_DIR` | unset | folder for `users.json`. Setting it turns on **user accounts**: a sign-in page, a Users dashboard for admins, and each person only sees their own jobs. In Docker use `/data` on a volume |
 | `FRAMECRAFT_ADMIN_USER` | `admin` | username of the first admin (only used when there are no users yet) |
 | `FRAMECRAFT_ADMIN_PASSWORD` | unset | password of the first admin, at least 8 characters. Only read when `users.json` has no users; change it later in the app |
+| `FRAMECRAFT_SIGNUP` | on | `0` hides "Create an account". When on, anyone can ask for an account; it cannot sign in until an admin approves it on the Users page (at most 50 waiting) |
 | `FRAMECRAFT_SECURE_COOKIE` | unset | `1` marks the sign-in cookie `Secure` even when the proxy does not send `X-Forwarded-Proto: https` |
 
 #### User accounts
@@ -949,6 +953,15 @@ HttpOnly, SameSite=Strict cookie valid for 7 days and kept in memory, so a resta
 Five wrong passwords lock that username for 5 minutes. Locked out? On the server run
 `framecraft user passwd NAME` (or `framecraft user add NAME --admin`) with `FRAMECRAFT_DATA_DIR` set; the password
 is read from `FRAMECRAFT_NEW_PASSWORD` or stdin. `framecraft user list` shows accounts.
+
+People can also **create their own account** from the sign-in page. It stays "Waiting for approval" until an
+admin presses Approve (or Reject) on the Users page; the Users link shows how many are waiting. Turn this off
+with `FRAMECRAFT_SIGNUP=0` if only admins should add people.
+
+**Saved projects** (needs `FRAMECRAFT_DATA_DIR`) are kept in `<data dir>/projects/<person>/`: frames and settings
+only, never generated files. Each person may use `FRAMECRAFT_PROJECT_QUOTA_MB` (500). Without a data folder,
+projects are saved in the browser instead. Generated files are deleted `FRAMECRAFT_TTL_MIN` (60) minutes after they
+finish, and at once when the page is closed without saving.
 
 RAM: results are kept in memory. Budget roughly `max_jobs × decoded frames` (W×H×4 bytes × frames × ~3) plus
 stored outputs. 2 GB is plenty for typical UI animations.

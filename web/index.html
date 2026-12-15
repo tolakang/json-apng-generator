@@ -24,7 +24,7 @@
       </a>
       <nav class="nav" aria-label="Sections">
         <a href="#" id="nav-convert" aria-current="page">Converter</a>
-        <a href="#users" id="nav-users" hidden>Users</a>
+        <a href="#users" id="nav-users" hidden>Users<span class="nav-badge" id="pending-badge" hidden></span></a>
       </nav>
       <span class="spacer"></span>
       <span class="status" id="server-dot" title="Server status"><span class="dot" aria-hidden="true"></span><span class="status-text">Connecting…</span></span>
@@ -57,7 +57,30 @@
       <p class="form-error" id="login-error" role="alert" hidden></p>
       <button type="submit" class="btn primary block">Sign in</button>
       <p class="auth-note" id="login-note">Forgot your password? Ask an admin of this server to reset it.</p>
+      <p class="auth-switch" id="signup-link" hidden>New here? <button type="button" class="link-btn" data-auth="signup">Create an account</button></p>
     </form>
+    <form class="auth-card" id="signup-form" autocomplete="on" novalidate hidden>
+      <img src="icons/icon.svg" alt="" width="40" height="40">
+      <h1 id="signup-title">Create an account</h1>
+      <p class="auth-sub">An admin approves new accounts before they can sign in.</p>
+      <label for="su-user">Username</label>
+      <input id="su-user" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="2" maxlength="64" aria-describedby="su-user-hint">
+      <small class="hint" id="su-user-hint">Letters, digits and . _ @ - only.</small>
+      <label for="su-pass">Password</label>
+      <input id="su-pass" name="password" type="password" autocomplete="new-password" required minlength="8" aria-describedby="su-pass-hint">
+      <small class="hint" id="su-pass-hint">At least 8 characters.</small>
+      <label for="su-pass2">Repeat password</label>
+      <input id="su-pass2" name="password2" type="password" autocomplete="new-password" required minlength="8">
+      <p class="form-error" id="signup-error" role="alert" hidden></p>
+      <button type="submit" class="btn primary block">Create account</button>
+      <p class="auth-switch">Have an account? <button type="button" class="link-btn" data-auth="login">Sign in</button></p>
+    </form>
+    <div class="auth-card" id="signup-done" hidden role="status" tabindex="-1">
+      <img src="icons/icon.svg" alt="" width="40" height="40">
+      <h1>Request sent</h1>
+      <p class="auth-sub" id="signup-done-text">An admin needs to approve your account. You can sign in once they have.</p>
+      <button type="button" class="btn block" data-auth="login">Back to sign in</button>
+    </div>
   </section>
 
   <section class="admin" id="users-view" hidden aria-labelledby="users-title">

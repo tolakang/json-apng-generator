@@ -177,6 +177,41 @@ def main():
             expect(p2.locator("#login-view")).to_be_visible()
             check("sign-out clears the session", p2.evaluate("async () => (await (await fetch('/api/me')).json()).user") is None)
 
+            # --- someone signs up on their own; an admin approves them ---
+            p2.click("#signup-link button")
+            expect(p2.locator("#signup-form")).to_be_visible()
+            p2.fill("#su-user", "newbie")
+            p2.fill("#su-pass", "newbie-pass-1")
+            p2.fill("#su-pass2", "newbie-pass-2")
+            p2.click("#signup-form button[type=submit]")
+            expect(p2.locator("#signup-error")).to_contain_text("not the same")
+            p2.fill("#su-pass2", "newbie-pass-1")
+            p2.screenshot(path=os.path.join(SHOTS, "phone-sign-up.png"))
+            p2.click("#signup-form button[type=submit]")
+            expect(p2.locator("#signup-done")).to_be_visible()
+            p2.click("#signup-done button")
+            check("sign-in is filled with the new name", p2.input_value("#login-user") == "newbie")
+            p2.fill("#login-pass", "newbie-pass-1")
+            p2.click("#login-form button[type=submit]")
+            expect(p2.locator("#login-error")).to_contain_text("waiting for an admin")
+
+            page.goto(base + "/#users")
+            expect(page.locator("#pending-badge")).to_have_text("1")
+            pending = page.locator("#user-rows tr.is-pending")
+            expect(pending).to_have_count(1)
+            check("pending sign-up listed first", "newbie" in page.locator("#user-rows tr").first.inner_text())
+            page.screenshot(path=os.path.join(SHOTS, "users-pending.png"))
+            pending.locator("[data-act=approve]").click()
+            expect(page.locator("#user-rows tr.is-pending")).to_have_count(0)
+            expect(page.locator("#pending-badge")).to_be_hidden()
+            p2.click("#login-form button[type=submit]")
+            expect(p2.locator(".hero")).to_be_visible()
+            check("approved sign-up is a member", p2.locator("#nav-users").is_hidden())
+            p2.click("#account-btn")
+            p2.click("#sign-out")
+            expect(p2.locator("#login-view")).to_be_visible()
+            page.click("#nav-convert")
+
             # --- leaving the page deletes unsaved generated files at once; the saved project stays ---
             page.reload()
             expect(page.locator(".hero")).to_be_visible()
@@ -200,10 +235,10 @@ def main():
 
             # --- admin deletes cy ---
             page.goto(base + "/#users")
-            expect(page.locator("#user-rows tr")).to_have_count(3)
+            expect(page.locator("#user-rows tr")).to_have_count(4)
             page.locator("#user-rows tr", has_text="cy").locator("[data-act=delete]").click()
             page.click("#confirm-ok")
-            expect(page.locator("#user-rows tr")).to_have_count(2)
+            expect(page.locator("#user-rows tr")).to_have_count(3)
 
             # phone dashboard renders as cards
             p3 = ctx2.new_page()

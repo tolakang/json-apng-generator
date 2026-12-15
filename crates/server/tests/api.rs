@@ -460,3 +460,109 @@ async fn finished_jobs_report_when_they_expire() {
         .unwrap();
     assert_eq!(res.headers()["cache-control"], "private, no-store");
 }
+
+#[tokio::test]
+async fn sign_up_waits_for_admin_approval() {
+    let dir = temp_dir();
+    let cfg = Config {
+        data_dir: Some(dir.clone()),
+        admin: Some(("boss".into(), "admin-pass-1".into())),
+        ..Config::default()
+    };
+    let app = router(cfg);
+    let (_, info, _) = call(&app, "GET", "/api/info", None, None).await;
+    assert_eq!(info["signup"], true);
+
+    let creds = serde_json::json!({"username":"Newbie","password":"newbie-pass-1"});
+    let (st, body, cookie) = call(&app, "POST", "/api/register", None, Some(creds.clone())).await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{body}");
+    assert!(cookie.is_none(), "sign-up does not sign in");
+    assert_eq!(body["username"], "newbie");
+    // Same name again, bad name, short password.
+    let (st, _, _) = call(&app, "POST", "/api/register", None, Some(creds.clone())).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    let (st, _, _) = call(
+        &app,
+        "POST",
+        "/api/register",
+        None,
+        Some(serde_json::json!({"username":"a b","password":"long-enough-1"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _, _) =
+        call(&app, "POST", "/api/register", None, Some(serde_json::json!({"username":"shorty","password":"short"})))
+            .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Pending: the right password says "waiting", a wrong one says nothing more than usual.
+    let (st, body, cookie) = call(&app, "POST", "/api/login", None, Some(creds.clone())).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert!(cookie.is_none());
+    let _ = body; // plain-text message: "your account is waiting for an admin to approve it"
+    let (st, _, _) = call(
+        &app,
+        "POST",
+        "/api/login",
+        None,
+        Some(serde_json::json!({"username":"newbie","password":"wrong-pass-1"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+
+    // Admin sees the request and approves it.
+    let (_, _, admin) =
+        call(&app, "POST", "/api/login", None, Some(serde_json::json!({"username":"boss","password":"admin-pass-1"})))
+            .await;
+    let admin = admin.unwrap();
+    let (_, list, _) = call(&app, "GET", "/api/users", Some(&admin), None).await;
+    assert_eq!(list["stats"]["pending"], 1);
+    let id = list["users"].as_array().unwrap().iter().find(|u| u["username"] == "newbie").unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (st, u, _) =
+        call(&app, "PATCH", &format!("/api/users/{id}"), Some(&admin), Some(serde_json::json!({"pending":false})))
+            .await;
+    assert_eq!(st, StatusCode::OK, "{u}");
+    assert_eq!(u["pending"], false);
+    assert_eq!(u["role"], "user");
+    let (st, _, _) =
+        call(&app, "PATCH", &format!("/api/users/{id}"), Some(&admin), Some(serde_json::json!({"pending":true}))).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _, cookie) = call(&app, "POST", "/api/login", None, Some(creds)).await;
+    assert_eq!(st, StatusCode::OK);
+    let member = cookie.unwrap();
+    let (st, _, _) = call(&app, "GET", "/api/users", Some(&member), None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "sign-ups are never admins");
+
+    // Rejecting = deleting the request. And sign-up can be turned off.
+    let (_, _, _) = call(
+        &app,
+        "POST",
+        "/api/register",
+        None,
+        Some(serde_json::json!({"username":"spam","password":"spam-pass-1"})),
+    )
+    .await;
+    let (_, list, _) = call(&app, "GET", "/api/users", Some(&admin), None).await;
+    let spam = list["users"].as_array().unwrap().iter().find(|u| u["username"] == "spam").unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (st, _, _) = call(&app, "DELETE", &format!("/api/users/{spam}"), Some(&admin), None).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+
+    let off = router(Config { data_dir: Some(dir), signup: false, ..Config::default() });
+    let (_, info, _) = call(&off, "GET", "/api/info", None, None).await;
+    assert_eq!(info["signup"], false);
+    let (st, _, _) = call(
+        &off,
+        "POST",
+        "/api/register",
+        None,
+        Some(serde_json::json!({"username":"late","password":"late-pass-1"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+}
