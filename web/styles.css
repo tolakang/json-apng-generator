@@ -558,7 +558,7 @@ input[type="checkbox"].switch:checked:hover { background: var(--primary-hover); 
 /* Phones: a dense grid of small tiles (number only); tap a tile to pick it, then act on it in the bar. */
 .frame-bar { display: none; }
 @media (max-width: 640px) {
-  .topbar { position: static; }
+  .topbar { position: relative; z-index: 30; } /* not pinned on phones, but its menu stays on top */
   .strip { --th: 64px; grid-template-columns: repeat(auto-fill, minmax(max(52px, calc(var(--th) * var(--ar, 1))), 1fr)); gap: 6px; max-height: 236px; }
   .strip[data-size="s"] { --th: 48px; }
   .strip[data-size="l"] { --th: 96px; }
@@ -719,3 +719,35 @@ body[data-view="login"] .foot { display: none; }
 .thumb .ops .btn:disabled { opacity: .35; }
 /* The sign-in page shows only the brand: no sections to navigate to yet. */
 body[data-view="login"] :is(.nav, #server-dot) { visibility: hidden; }
+
+/* ---------- card order on phones and tablets (one column) ----------
+   Follow the task: add frames → check them in the preview → choose settings → Generate → get the files.
+   On desktop the same blocks sit in two columns (frames, preview and files left; settings right). */
+.block { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
+@media (max-width: 959px) {
+  .card-body { gap: var(--s6); }
+  .card-body > .media { display: contents; }
+  .frames-block { order: 1; }
+  .preview-block { order: 2; }
+  .card-body > .settings { order: 3; }
+  .card-body > .media > .outputs { order: 4; }
+  /* Generate stays in reach while scrolling through the settings. */
+  .settings .generate { position: sticky; bottom: var(--s3); z-index: 5; box-shadow: 0 6px 20px rgb(0 0 0 / .18); }
+}
+@media (max-width: 640px) {
+  .hero .eyebrow, .hero .lede { display: none; }
+  .hero { padding-top: var(--s6); gap: var(--s4); }
+  .hero h1 { font-size: 30px; margin-bottom: 0; }
+}
+@media (max-width: 520px) {
+  /* Two choices side by side get too cramped: one per row. */
+  .grid2:has(.radio-seg) { grid-template-columns: minmax(0, 1fr); }
+  /* Options with button groups: the buttons go under the text instead of squeezing it. */
+  .opt:has(.opt-seg) { flex-wrap: wrap; row-gap: var(--s2); }
+  .opt:has(.opt-seg) .opt-text { flex: 1 1 calc(100% - 60px); }
+  .opt:has(.opt-seg) .opt-seg { margin-left: 44px; }
+}
+@media (pointer: coarse) {
+  .seg-btn { min-height: 36px; }
+  .radio-seg .seg-btn { min-height: 40px; }
+}
