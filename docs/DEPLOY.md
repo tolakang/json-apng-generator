@@ -10,7 +10,20 @@ For beginner step-by-step guides (fresh machine to working app) see **[INSTALL.m
 | `FRAMECRAFT_MAX_UPLOAD_MB` | `200` | max request body per job |
 | `FRAMECRAFT_MAX_JOBS` | `2` | jobs encoding at once (each job also uses all cores via rayon) |
 | `FRAMECRAFT_TTL_MIN` | `60` | finished jobs are deleted after this many minutes |
-| `FRAMECRAFT_TOKEN` | unset | a password you make up (e.g. `openssl rand -hex 24`); if set, the API needs `Authorization: Bearer <token>` or `?token=`, and the web page asks for it once per browser |
+| `FRAMECRAFT_TOKEN` | unset | a password you make up (e.g. `openssl rand -hex 24`); if set, the API needs `Authorization: Bearer <token>` or `?token=`, and the web page asks for it once per browser (with accounts on, the page asks for a sign-in instead and the token stays for scripts/CLI) |
+| `FRAMECRAFT_DATA_DIR` | unset | folder for `users.json`. Setting it turns on **user accounts**: a sign-in page, a Users dashboard for admins, and each person only sees their own jobs. In Docker use `/data` on a volume |
+| `FRAMECRAFT_ADMIN_USER` | `admin` | username of the first admin (only used when there are no users yet) |
+| `FRAMECRAFT_ADMIN_PASSWORD` | unset | password of the first admin, at least 8 characters. Only read when `users.json` has no users; change it later in the app |
+| `FRAMECRAFT_SECURE_COOKIE` | unset | `1` marks the sign-in cookie `Secure` even when the proxy does not send `X-Forwarded-Proto: https` |
+
+### User accounts
+Set `FRAMECRAFT_DATA_DIR` (and `FRAMECRAFT_ADMIN_PASSWORD` for the first admin) to get sign-in, sign-out and a
+**Users** page (account menu → Manage users) where admins add people, make them admin, disable them, set a new
+password or delete them. Passwords are stored as Argon2id hashes in `users.json` (mode 600). Sessions are an
+HttpOnly, SameSite=Strict cookie valid for 7 days and kept in memory, so a restart signs everyone out.
+Five wrong passwords lock that username for 5 minutes. Locked out? On the server run
+`framecraft user passwd NAME` (or `framecraft user add NAME --admin`) with `FRAMECRAFT_DATA_DIR` set; the password
+is read from `FRAMECRAFT_NEW_PASSWORD` or stdin. `framecraft user list` shows accounts.
 
 RAM: results are kept in memory. Budget roughly `max_jobs × decoded frames` (W×H×4 bytes × frames × ~3) plus
 stored outputs. 2 GB is plenty for typical UI animations.

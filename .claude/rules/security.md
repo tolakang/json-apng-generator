@@ -12,6 +12,9 @@
 - **Auth:** optional `FRAMECRAFT_TOKEN`; accepted as `Authorization: Bearer` or `?token=` (needed for
   `<img>`/download links). Compared in constant time. `/api/info` and `/healthz` stay public.
   Always use HTTPS in front (Caddy/nginx/Dokploy/Traefik) when a token is set: `?token=` can end up in logs.
+- **Accounts** (`FRAMECRAFT_DATA_DIR`): Argon2id hashes only (never log or return them), session token =
+  2× UUIDv4 in an HttpOnly SameSite=Strict cookie, `Secure` behind HTTPS. Members see only their own jobs
+  (404, not 403). Keep the last-admin and no-self-lockout guards. Test: `accounts_sign_in_roles_and_job_privacy`.
 - Responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`;
   download names are filtered to `[A-Za-z0-9._-]`.
 - Container runs as a non-root user; no shell-outs anywhere in the server.

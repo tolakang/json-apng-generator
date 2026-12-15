@@ -1,6 +1,8 @@
 // FrameCraft web UI. Dependency-free ES module, no build step. The vendored dotLottie player
 // (web/vendor/dotlottie-web, MIT) is lazy-loaded only when a Lottie output is previewed.
 
+import { initAccounts, sessionEnded, accountsOn } from './accounts.js';
+
 const LS_SETTINGS = 'framecraft:last-settings';
 const LS_TOKEN = 'framecraft:token';
 const LS_THEME = 'framecraft:theme';
@@ -55,6 +57,7 @@ async function api(path, opts = {}) {
   if (token) headers.set('Authorization', `Bearer ${token}`);
   const res = await fetch(path, { ...opts, headers });
   if (res.status === 401) {
+    if (accountsOn()) { sessionEnded(); throw new Error('Please sign in again'); }
     await askToken();
     if (getToken() && getToken() !== token) return api(path, opts);
     throw new Error('Access token required');
@@ -875,11 +878,15 @@ async function init() {
   $('#download-all').onclick = downloadAll;
   $('#theme-toggle').onclick = toggleTheme;
   addCard();
+  await initAccounts({
+    // The next person on this browser must not see the previous person's frames or files.
+    onSignedOut: () => { cards.splice(0).forEach((c) => c.destroy()); addCard(); },
+  });
   try {
     info = await (await fetch('/api/info')).json();
     $('#server-info').textContent = `FrameCraft ${info.version} · ${info.max_jobs} parallel job${info.max_jobs === 1 ? '' : 's'} · uploads up to ${info.max_upload_mb} MB`;
-    setStatus('ok', info.auth_required ? 'Online · token' : 'Online');
-    if (info.auth_required && !getToken()) await askToken();
+    setStatus('ok', info.accounts ? 'Online' : info.auth_required ? 'Online · token' : 'Online');
+    if (info.auth_required && !info.accounts && !getToken()) await askToken();
   } catch {
     $('#server-info').textContent = 'Server not reachable';
     setStatus('err', 'Offline');

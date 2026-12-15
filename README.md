@@ -61,7 +61,11 @@ reason in the benchmarks file.
 
 Env: `FRAMECRAFT_ADDR` (0.0.0.0:8080), `FRAMECRAFT_MAX_UPLOAD_MB` (200), `FRAMECRAFT_MAX_JOBS` (2),
 `FRAMECRAFT_TTL_MIN` (60), `FRAMECRAFT_TOKEN` (a password you make up; unset = open; set = Bearer header or `?token=`; see
-[INSTALL.md](INSTALL.md#the-access-token-your-sites-password)).
+[INSTALL.md](INSTALL.md#the-access-token-your-sites-password)), `FRAMECRAFT_DATA_DIR` + `FRAMECRAFT_ADMIN_PASSWORD`
+(user accounts: sign-in page, Users dashboard, private jobs; see [docs/DEPLOY.md](docs/DEPLOY.md#user-accounts)).
+
+Accounts API: `GET /api/me` · `POST /api/login` · `POST /api/logout` · `POST /api/me/password` ·
+admins: `GET|POST /api/users` · `PATCH|DELETE /api/users/{id}`.
 
 ## Deploy
 Docker / compose, systemd + Caddy/nginx, Dokploy (incl. ARM64 Oracle Cloud), GHCR multi-arch images,

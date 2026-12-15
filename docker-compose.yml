@@ -10,7 +10,15 @@ services:
       FRAMECRAFT_MAX_JOBS: "2"
       FRAMECRAFT_TTL_MIN: "60"
       # FRAMECRAFT_TOKEN: "change-me"   # require a token for the API
+      # User accounts (sign-in page + Users dashboard). Keep /data on a volume so users survive updates.
+      # FRAMECRAFT_DATA_DIR: "/data"
+      # FRAMECRAFT_ADMIN_USER: "admin"
+      # FRAMECRAFT_ADMIN_PASSWORD: "change-me-too"   # only used to create the first admin
+    volumes:
+      - framecraft-data:/data
     deploy:
       resources:
         limits:
           memory: 2g
+volumes:
+  framecraft-data:

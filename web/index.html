@@ -240,14 +240,8 @@
         </div>
         <form class="col settings" autocomplete="off">
           <div class="field">
-            <label>Preset</label>
-            <select name="preset">
-              <option value="mobile-tiny">Mobile tiny</option>
-              <option value="balanced" selected>Balanced</option>
-              <option value="high">High quality</option>
-              <option value="lossless">Lossless</option>
-              <option value="custom">Custom</option>
-            </select>
+            <span class="flabel">Preset</span>
+            <span class="seg seg-wide radio-seg preset-seg" role="radiogroup" aria-label="Preset"><label class="seg-btn"><input type="radio" name="preset" value="mobile-tiny"><span>Tiny</span></label><label class="seg-btn"><input type="radio" name="preset" value="balanced" checked><span>Balanced</span></label><label class="seg-btn"><input type="radio" name="preset" value="high"><span>High</span></label><label class="seg-btn"><input type="radio" name="preset" value="lossless"><span>Lossless</span></label><label class="seg-btn" data-only-when-active><input type="radio" name="preset" value="custom"><span>Custom</span></label></span>
           </div>
           <fieldset class="formats">
             <legend>Outputs</legend>
@@ -274,11 +268,11 @@
               <div class="field"><label>Scale</label>
                 <span class="unit-input">
                   <input type="number" name="scale" min="0.01" max="400" step="any" placeholder="100" inputmode="decimal">
-                  <select name="scale_unit" aria-label="Scale unit"><option value="pct">%</option><option value="x">×</option></select>
+                  <span class="seg seg-wide radio-seg unit-seg" role="radiogroup" aria-label="Scale unit"><label class="seg-btn"><input type="radio" name="scale_unit" value="pct" checked><span>%</span></label><label class="seg-btn"><input type="radio" name="scale_unit" value="x"><span>×</span></label></span>
                 </span>
               </div>
-              <div class="field"><label>Fit</label>
-                <select name="fit"><option value="contain">Contain</option><option value="cover">Cover</option><option value="stretch">Stretch</option></select>
+              <div class="field"><span class="flabel">Fit</span>
+                <span class="seg seg-wide radio-seg " role="radiogroup" aria-label="Fit"><label class="seg-btn"><input type="radio" name="fit" value="contain" checked><span>Contain</span></label><label class="seg-btn"><input type="radio" name="fit" value="cover"><span>Cover</span></label><label class="seg-btn"><input type="radio" name="fit" value="stretch"><span>Stretch</span></label></span>
               </div>
             </div>
             <div class="field">
@@ -316,8 +310,8 @@
                 </span>
                 <input type="number" name="loop_count" min="1" max="65535" value="1" inputmode="numeric" aria-label="Number of times to play" hidden>
               </div>
-              <div class="field"><label>Compression</label>
-                <select name="effort"><option value="1">Quick</option><option value="2" selected>Standard</option><option value="3">Maximum · slower</option></select>
+              <div class="field"><span class="flabel">Compression</span>
+                <span class="seg seg-wide radio-seg " role="radiogroup" aria-label="Compression: Max is smallest but slowest"><label class="seg-btn"><input type="radio" name="effort" value="1"><span>Quick</span></label><label class="seg-btn"><input type="radio" name="effort" value="2" checked><span>Standard</span></label><label class="seg-btn"><input type="radio" name="effort" value="3"><span>Max</span></label></span>
               </div>
               <div class="field"><label>Target size, KB</label><input type="number" name="target_kb" min="1" placeholder="none" inputmode="numeric"></div>
             </div>
@@ -338,8 +332,8 @@
               <span class="opt-ctl"><input type="color" name="background" value="#ffffff" aria-label="Fill colour"><input type="checkbox" class="switch" role="switch" name="flatten" aria-label="Fill see-through areas"></span></div>
             <label class="opt"><span class="opt-icon"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><circle cx="12" cy="16" r="3"/></svg></span><span class="opt-text"><strong>Colour limit</strong><small>Fewer colours, smaller files. Auto follows Quality.</small></span>
               <input type="number" name="max_colors" min="2" max="256" placeholder="Auto" inputmode="numeric" class="opt-num"></label>
-            <label class="opt"><span class="opt-icon"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 8h.01M12 8h.01M16 8h.01M10 12h.01M14 12h.01M8 16h.01M12 16h.01M16 16h.01"/></svg></span><span class="opt-text"><strong>Smooth gradients</strong><small>Fine dot pattern that hides colour banding.</small></span>
-              <select name="dither" class="opt-select"><option value="ordered">On</option><option value="none">Off</option></select></label>
+            <div class="opt"><span class="opt-icon"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 8h.01M12 8h.01M16 8h.01M10 12h.01M14 12h.01M8 16h.01M12 16h.01M16 16h.01"/></svg></span><span class="opt-text"><strong>Smooth gradients</strong><small>Fine dot pattern that hides colour banding.</small></span>
+              <span class="seg seg-wide radio-seg opt-seg" role="radiogroup" aria-label="Smooth gradients"><label class="seg-btn"><input type="radio" name="dither" value="ordered" checked><span>On</span></label><label class="seg-btn"><input type="radio" name="dither" value="none"><span>Off</span></label></span></div>
             </div>
 
             <p class="opt-group">File size tricks</p>
@@ -348,8 +342,8 @@
               <input type="checkbox" class="switch" role="switch" name="delta" checked></label>
             <label class="opt"><span class="opt-icon"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="13" height="13" rx="2.5"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/></svg></span><span class="opt-text"><strong>Merge repeated frames</strong><small>Identical frames are stored once and shown longer.</small></span>
               <input type="checkbox" class="switch" role="switch" name="dedupe" checked></label>
-            <label class="opt"><span class="opt-icon"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M20 16l-5-5-8 8.5"/></svg></span><span class="opt-text"><strong>Images inside Lottie</strong><small>Auto picks the smallest. Use PNG for very old players.</small></span>
-              <select name="lottie_image" class="opt-select"><option value="auto">Auto</option><option value="png">PNG</option><option value="webp">WebP</option><option value="jpeg">JPEG</option></select></label>
+            <div class="opt"><span class="opt-icon"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M20 16l-5-5-8 8.5"/></svg></span><span class="opt-text"><strong>Images inside Lottie</strong><small>Auto picks the smallest. Use PNG for very old players.</small></span>
+              <span class="seg seg-wide radio-seg opt-seg" role="radiogroup" aria-label="Images inside Lottie"><label class="seg-btn"><input type="radio" name="lottie_image" value="auto" checked><span>Auto</span></label><label class="seg-btn"><input type="radio" name="lottie_image" value="png"><span>PNG</span></label><label class="seg-btn"><input type="radio" name="lottie_image" value="webp"><span>WebP</span></label><label class="seg-btn"><input type="radio" name="lottie_image" value="jpeg"><span>JPEG</span></label></span></div>
             </div>
           </details>
           <button type="submit" class="btn primary generate">Generate</button>

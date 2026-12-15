@@ -51,6 +51,15 @@
 Auth: when `FRAMECRAFT_TOKEN` is set, every `/api/*` route except `/api/info` needs
 `Authorization: Bearer <token>` or `?token=<token>`.
 
+Accounts (`crates/server/src/accounts.rs`, on when `FRAMECRAFT_DATA_DIR` is set): users in `users.json`
+(Argon2id hashes, written atomically, re-read when the file changes so `framecraft user …` works while serving),
+sessions in memory behind an HttpOnly SameSite=Strict cookie `fc_session` (7 days). The `auth` middleware
+puts an `Identity` (Open / Token / User) on each request; jobs remember their owner and a member only sees
+their own (others get 404); admins and the shared token see all. Public: `/api/info`, `/api/me`, `/api/login`,
+`/api/logout`. Admin only: `/api/users*`. Guards: no one can disable, demote or delete themselves, and the
+last active admin cannot be removed. Five wrong passwords lock a username for 5 minutes.
+The UI part is `web/accounts.js` (sign-in view, account menu, Users dashboard).
+
 ## Settings (JSON, all optional)
 `name, fps, loop_count, quality (1–100, 100 = lossless), effort (1–3), formats [apng|webp|lottie|dotlottie],
 width, height, scale_pct, fit (contain|cover|stretch), background ("#rrggbb" = flatten), max_colors,

@@ -118,6 +118,9 @@ docker build -t framecraft . && docker run -p 8080:8080 framecraft
 - **Auth:** optional `FRAMECRAFT_TOKEN`; accepted as `Authorization: Bearer` or `?token=` (needed for
   `<img>`/download links). Compared in constant time. `/api/info` and `/healthz` stay public.
   Always use HTTPS in front (Caddy/nginx/Dokploy/Traefik) when a token is set: `?token=` can end up in logs.
+- **Accounts** (`FRAMECRAFT_DATA_DIR`): Argon2id hashes only (never log or return them), session token =
+  2× UUIDv4 in an HttpOnly SameSite=Strict cookie, `Secure` behind HTTPS. Members see only their own jobs
+  (404, not 403). Keep the last-admin and no-self-lockout guards. Test: `accounts_sign_in_roles_and_job_privacy`.
 - Responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`;
   download names are filtered to `[A-Za-z0-9._-]`.
 - Container runs as a non-root user; no shell-outs anywhere in the server.
@@ -132,7 +135,8 @@ docker build -t framecraft . && docker run -p 8080:8080 framecraft
 - One artefact: the `framecraft` binary with the UI embedded (`rust-embed`). Docker image = that binary on
   `debian:bookworm-slim`, user `framecraft`, port 8080, `HEALTHCHECK` on `/healthz`.
 - Config only via env: `FRAMECRAFT_ADDR`, `FRAMECRAFT_MAX_UPLOAD_MB`, `FRAMECRAFT_MAX_JOBS`,
-  `FRAMECRAFT_TTL_MIN`, `FRAMECRAFT_TOKEN`. Document any new variable in README + docs/DEPLOY.md.
+  `FRAMECRAFT_TTL_MIN`, `FRAMECRAFT_TOKEN`, `FRAMECRAFT_DATA_DIR`, `FRAMECRAFT_ADMIN_USER`,
+  `FRAMECRAFT_ADMIN_PASSWORD`, `FRAMECRAFT_SECURE_COOKIE`. Document any new variable in README + docs/DEPLOY.md.
 - Results live in memory: plan RAM ≈ max_jobs × (upload size × ~6 decoded) + stored outputs. Restarting
   loses jobs (by design).
 - Multi-arch images (amd64 + arm64) are built by `.github/workflows/docker.yml` and pushed to GHCR.
@@ -255,6 +259,15 @@ Update `docs/knowledge/benchmarks.md` (re-run `scripts/bench.py`) and note trade
 
 Auth: when `FRAMECRAFT_TOKEN` is set, every `/api/*` route except `/api/info` needs
 `Authorization: Bearer <token>` or `?token=<token>`.
+
+Accounts (`crates/server/src/accounts.rs`, on when `FRAMECRAFT_DATA_DIR` is set): users in `users.json`
+(Argon2id hashes, written atomically, re-read when the file changes so `framecraft user …` works while serving),
+sessions in memory behind an HttpOnly SameSite=Strict cookie `fc_session` (7 days). The `auth` middleware
+puts an `Identity` (Open / Token / User) on each request; jobs remember their owner and a member only sees
+their own (others get 404); admins and the shared token see all. Public: `/api/info`, `/api/me`, `/api/login`,
+`/api/logout`. Admin only: `/api/users*`. Guards: no one can disable, demote or delete themselves, and the
+last active admin cannot be removed. Five wrong passwords lock a username for 5 minutes.
+The UI part is `web/accounts.js` (sign-in view, account menu, Users dashboard).
 
 ### Settings (JSON, all optional)
 `name, fps, loop_count, quality (1–100, 100 = lossless), effort (1–3), formats [apng|webp|lottie|dotlottie],
@@ -556,6 +569,18 @@ FrameCraft only checks that the browser sends the same one.
   not on a public server).
 - The desktop apps (Option A) and "run from source" on your own computer need **no** token.
 - To change it, edit the value and restart FrameCraft; every browser is asked for the new one.
+
+#### Sign-in accounts instead (several people, each with their own password)
+Add these three lines to the environment and FrameCraft shows a sign-in page, an account menu (change
+password, sign out) and, for admins, a **Users** page to add or remove people:
+```
+FRAMECRAFT_DATA_DIR=/data
+FRAMECRAFT_ADMIN_USER=admin
+FRAMECRAFT_ADMIN_PASSWORD=<A_PASSWORD_YOU_MAKE_UP>
+```
+In Docker/Dokploy also mount a volume at `/data` (Dokploy: **Advanced → Volumes → Add volume**, mount path
+`/data`), or the accounts are lost when the container is replaced. The admin password is only used to create
+the first admin; change it afterwards from the account menu. You can keep `FRAMECRAFT_TOKEN` for scripts.
 
 > The repository is **private**. Downloading releases, cloning and pulling the Docker image all need a
 > GitHub account with access to `tolakang/json-apng-generator`.
@@ -896,7 +921,20 @@ For beginner step-by-step guides (fresh machine to working app) see **[INSTALL.m
 | `FRAMECRAFT_MAX_UPLOAD_MB` | `200` | max request body per job |
 | `FRAMECRAFT_MAX_JOBS` | `2` | jobs encoding at once (each job also uses all cores via rayon) |
 | `FRAMECRAFT_TTL_MIN` | `60` | finished jobs are deleted after this many minutes |
-| `FRAMECRAFT_TOKEN` | unset | a password you make up (e.g. `openssl rand -hex 24`); if set, the API needs `Authorization: Bearer <token>` or `?token=`, and the web page asks for it once per browser |
+| `FRAMECRAFT_TOKEN` | unset | a password you make up (e.g. `openssl rand -hex 24`); if set, the API needs `Authorization: Bearer <token>` or `?token=`, and the web page asks for it once per browser (with accounts on, the page asks for a sign-in instead and the token stays for scripts/CLI) |
+| `FRAMECRAFT_DATA_DIR` | unset | folder for `users.json`. Setting it turns on **user accounts**: a sign-in page, a Users dashboard for admins, and each person only sees their own jobs. In Docker use `/data` on a volume |
+| `FRAMECRAFT_ADMIN_USER` | `admin` | username of the first admin (only used when there are no users yet) |
+| `FRAMECRAFT_ADMIN_PASSWORD` | unset | password of the first admin, at least 8 characters. Only read when `users.json` has no users; change it later in the app |
+| `FRAMECRAFT_SECURE_COOKIE` | unset | `1` marks the sign-in cookie `Secure` even when the proxy does not send `X-Forwarded-Proto: https` |
+
+#### User accounts
+Set `FRAMECRAFT_DATA_DIR` (and `FRAMECRAFT_ADMIN_PASSWORD` for the first admin) to get sign-in, sign-out and a
+**Users** page (account menu → Manage users) where admins add people, make them admin, disable them, set a new
+password or delete them. Passwords are stored as Argon2id hashes in `users.json` (mode 600). Sessions are an
+HttpOnly, SameSite=Strict cookie valid for 7 days and kept in memory, so a restart signs everyone out.
+Five wrong passwords lock that username for 5 minutes. Locked out? On the server run
+`framecraft user passwd NAME` (or `framecraft user add NAME --admin`) with `FRAMECRAFT_DATA_DIR` set; the password
+is read from `FRAMECRAFT_NEW_PASSWORD` or stdin. `framecraft user list` shows accounts.
 
 RAM: results are kept in memory. Budget roughly `max_jobs × decoded frames` (W×H×4 bytes × frames × ~3) plus
 stored outputs. 2 GB is plenty for typical UI animations.

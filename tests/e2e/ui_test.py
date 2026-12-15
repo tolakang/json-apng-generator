@@ -77,7 +77,7 @@ def run_viewport(browser, base, label, viewport, mobile, results):
     # 2. Settings: all four formats, balanced preset, fast effort.
     for fmt in ["apng", "webp", "dotlottie", "lottie"]:
         card.locator(f"input[name=fmt][value={fmt}]").check()
-    card.locator("select[name=effort]").select_option("1")
+    card.locator("input[name=effort][value='1']").check()
     page.screenshot(path=os.path.join(SHOTS, f"{label}-1-loaded.png"), full_page=True)
 
     # 3. Generate and wait for the result rows.
@@ -133,7 +133,7 @@ def run_viewport(browser, base, label, viewport, mobile, results):
     card2 = page.locator(".card").nth(1)
     card2.locator(".file-input").set_input_files(SVG)
     expect(card2.locator(".thumb")).to_have_count(len(SVG))
-    card2.locator("select[name=effort]").select_option("1")
+    card2.locator("input[name=effort][value='1']").check()
     page.locator("#generate-all").click()
     expect(card2.locator(".pill")).to_have_text("Done", timeout=180_000)
     expect(card.locator(".pill")).to_have_text("Done")  # already done, so Generate all skipped it

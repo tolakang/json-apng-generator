@@ -22,6 +22,18 @@ FrameCraft only checks that the browser sends the same one.
 - The desktop apps (Option A) and "run from source" on your own computer need **no** token.
 - To change it, edit the value and restart FrameCraft; every browser is asked for the new one.
 
+### Sign-in accounts instead (several people, each with their own password)
+Add these three lines to the environment and FrameCraft shows a sign-in page, an account menu (change
+password, sign out) and, for admins, a **Users** page to add or remove people:
+```
+FRAMECRAFT_DATA_DIR=/data
+FRAMECRAFT_ADMIN_USER=admin
+FRAMECRAFT_ADMIN_PASSWORD=<A_PASSWORD_YOU_MAKE_UP>
+```
+In Docker/Dokploy also mount a volume at `/data` (Dokploy: **Advanced → Volumes → Add volume**, mount path
+`/data`), or the accounts are lost when the container is replaced. The admin password is only used to create
+the first admin; change it afterwards from the account menu. You can keep `FRAMECRAFT_TOKEN` for scripts.
+
 > The repository is **private**. Downloading releases, cloning and pulling the Docker image all need a
 > GitHub account with access to `tolakang/json-apng-generator`.
 

@@ -1,0 +1,260 @@
+// FrameCraft accounts UI: sign-in page, account menu (change password, sign out) and the Users dashboard.
+// Only active when the server runs with FRAMECRAFT_DATA_DIR (GET /api/me says `accounts: true`).
+// The session is an HttpOnly cookie, so no secret is ever stored in JavaScript or localStorage.
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const state = { accounts: false, user: null, onSignedIn: null, onSignedOut: null, users: [] };
+
+async function call(path, opts = {}) {
+  const headers = new Headers(opts.headers || {});
+  if (opts.json !== undefined) headers.set('Content-Type', 'application/json');
+  const res = await fetch(path, { ...opts, headers, body: opts.json !== undefined ? JSON.stringify(opts.json) : opts.body, credentials: 'same-origin' });
+  if (res.status === 401 && path !== '/api/login' && state.accounts) { showLogin('Your session ended. Please sign in again.'); }
+  if (!res.ok) throw new Error((await res.text()) || `HTTP ${res.status}`);
+  return res.status === 204 ? null : res.json();
+}
+
+const isAdmin = () => state.user?.role === 'admin';
+const initial = (name) => (name || '?').trim().charAt(0).toUpperCase();
+function ago(ts) {
+  if (!ts) return 'Never';
+  const s = Math.max(0, Date.now() / 1000 - ts);
+  if (s < 60) return 'Just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  if (s < 86400 * 30) return `${Math.round(s / 86400)} days ago`;
+  return new Date(ts * 1000).toLocaleDateString();
+}
+function showError(el, msg) { el.textContent = msg || ''; el.hidden = !msg; }
+
+/* ---------- views ---------- */
+function setView(view) {
+  document.body.dataset.view = view;
+  $('#login-view').hidden = view !== 'login';
+  $('#users-view').hidden = view !== 'users';
+  for (const el of document.querySelectorAll('.hero, #cards')) el.hidden = view !== 'convert';
+  $('#nav-convert').toggleAttribute('aria-current', view === 'convert');
+  if (view === 'convert') $('#nav-convert').setAttribute('aria-current', 'page');
+  $('#nav-users').toggleAttribute('aria-current', view === 'users');
+  if (view === 'users') $('#nav-users').setAttribute('aria-current', 'page');
+}
+
+function route() {
+  if (state.accounts && !state.user) return setView('login');
+  if (location.hash === '#users' && isAdmin()) { setView('users'); loadUsers(); return; }
+  setView('convert');
+}
+
+function showLogin(msg) {
+  state.user = null;
+  renderAccount();
+  setView('login');
+  showError($('#login-error'), msg || '');
+  setTimeout(() => $('#login-user').focus(), 0);
+}
+
+function renderAccount() {
+  const box = $('#account');
+  box.hidden = !state.user;
+  $('#nav-users').hidden = !isAdmin();
+  if (!state.user) return;
+  $('.avatar', box).textContent = initial(state.user.username);
+  $('.account-name', box).textContent = state.user.username;
+  $('#account-btn').setAttribute('aria-label', `Account: ${state.user.username}`);
+  $('.menu-user', box).textContent = state.user.username;
+  $('.menu-role', box).textContent = isAdmin() ? 'Admin' : 'Member';
+  $('.admin-only', box).hidden = !isAdmin();
+}
+
+/* ---------- account menu ---------- */
+function toggleMenu(open) {
+  const menu = $('#account-menu'); const btn = $('#account-btn');
+  const show = open ?? menu.hidden;
+  menu.hidden = !show; btn.setAttribute('aria-expanded', String(show));
+  if (show) menu.querySelector('.menu-item:not([hidden])')?.focus();
+}
+
+/* ---------- dialogs ---------- */
+function confirmDialog(title, text, okLabel) {
+  const dlg = $('#confirm-dialog');
+  $('#confirm-title').textContent = title; $('#confirm-text').textContent = text; $('#confirm-ok').textContent = okLabel;
+  return new Promise((resolve) => {
+    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true });
+    dlg.returnValue = ''; dlg.showModal();
+  });
+}
+
+/** Run `submit` when the dialog's OK button is pressed; keep the dialog open and show the error if it throws. */
+function formDialog(dlg, submit) {
+  const form = $('form', dlg); const errEl = $('.form-error', dlg);
+  showError(errEl, '');
+  return new Promise((resolve) => {
+    const onSubmit = async (e) => {
+      if (e.submitter?.value !== 'ok') return; // Cancel closes normally
+      e.preventDefault();
+      const btn = e.submitter; btn.disabled = true;
+      try { const out = await submit(new FormData(form)); cleanup(); dlg.close('ok'); resolve(out ?? true); }
+      catch (err) { showError(errEl, err.message); }
+      finally { btn.disabled = false; }
+    };
+    const onClose = () => { cleanup(); resolve(null); };
+    const cleanup = () => { form.removeEventListener('submit', onSubmit); dlg.removeEventListener('close', onClose); };
+    form.addEventListener('submit', onSubmit);
+    dlg.addEventListener('close', onClose, { once: true });
+    dlg.showModal();
+  });
+}
+
+function randomPassword() {
+  const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(14));
+  return [...bytes].map((b) => abc[b % abc.length]).join('').replace(/(.{5})(?=.)/g, '$1-');
+}
+
+function changePassword(forUser) {
+  const dlg = $('#password-dialog'); const form = $('form', dlg);
+  form.reset();
+  const own = !forUser;
+  $('#password-dialog-title').textContent = own ? 'Change password' : `New password for ${forUser.username}`;
+  $('.pw-for', dlg).textContent = own ? 'Your other devices will be signed out.' : 'They will be signed out everywhere and need this new password.';
+  $('.pw-current', dlg).hidden = !own;
+  $('#pw-current').required = own;
+  setTimeout(() => (own ? $('#pw-current') : $('#pw-new')).focus(), 0);
+  return formDialog(dlg, async (fd) => {
+    const next = String(fd.get('new') || '');
+    if (next.length < 8) throw new Error('The new password needs at least 8 characters.');
+    if (own) await call('/api/me/password', { method: 'POST', json: { current: String(fd.get('current') || ''), new: next } });
+    else await call(`/api/users/${forUser.id}`, { method: 'PATCH', json: { password: next } });
+  });
+}
+
+/* ---------- users dashboard ---------- */
+async function loadUsers() {
+  const errEl = $('#users-error');
+  try {
+    const data = await call('/api/users');
+    state.users = data.users;
+    renderUsers(data);
+    showError(errEl, '');
+  } catch (e) { showError(errEl, e.message); }
+}
+
+function renderUsers({ users, stats }) {
+  const tile = (label, value, note) => `<div class="tile"><span class="tile-label">${label}</span><strong class="tile-value">${value}</strong>${note ? `<span class="tile-note">${note}</span>` : ''}</div>`;
+  $('#user-stats').innerHTML = [
+    tile('People', stats.users, `${stats.disabled ? `${stats.disabled} disabled` : 'all active'}`),
+    tile('Admins', stats.admins, 'can manage users'),
+    tile('Signed in now', stats.signed_in, 'open sessions'),
+    tile('Jobs run', stats.jobs_total, `${stats.jobs_running} running now`),
+  ].join('');
+  const me = state.user?.id;
+  const rows = [...users].sort((a, b) => (a.role === b.role ? a.username.localeCompare(b.username) : a.role === 'admin' ? -1 : 1));
+  $('#user-rows').innerHTML = rows.map((u) => {
+    const self = u.id === me;
+    return `<tr data-id="${esc(u.id)}" class="${u.disabled ? 'is-disabled' : ''}">
+      <td data-label="Person"><span class="person"><span class="avatar" aria-hidden="true">${esc(initial(u.username))}</span><span><strong>${esc(u.username)}</strong>${self ? ' <span class="you">You</span>' : ''}<small>Joined ${esc(new Date(u.created * 1000).toLocaleDateString())}</small></span></span></td>
+      <td data-label="Role"><select class="role-select" aria-label="Role of ${esc(u.username)}" ${self ? 'disabled title="You cannot change your own role"' : ''}>
+        <option value="user" ${u.role === 'user' ? 'selected' : ''}>Member</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select></td>
+      <td data-label="Status"><span class="pill" data-state="${u.disabled ? 'error' : u.sessions ? 'done' : 'empty'}">${u.disabled ? 'Disabled' : u.sessions ? 'Signed in' : 'Active'}</span></td>
+      <td data-label="Last sign-in">${esc(ago(u.last_login))}</td>
+      <td data-label="Jobs" class="num">${u.jobs}</td>
+      <td class="row-actions">
+        <button type="button" class="btn small" data-act="password">Set password</button>
+        <button type="button" class="btn small" data-act="toggle" ${self ? 'disabled title="You cannot disable yourself"' : ''}>${u.disabled ? 'Enable' : 'Disable'}</button>
+        <button type="button" class="btn small icon-sm danger" data-act="delete" aria-label="Delete ${esc(u.username)}" title="Delete" ${self ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
+      </td></tr>`;
+  }).join('');
+}
+
+async function onUsersClick(e) {
+  const btn = e.target.closest('[data-act]'); if (!btn) return;
+  const id = btn.closest('tr').dataset.id; const u = state.users.find((x) => x.id === id); if (!u) return;
+  const errEl = $('#users-error');
+  try {
+    if (btn.dataset.act === 'password') { if (await changePassword(u)) await loadUsers(); return; }
+    if (btn.dataset.act === 'toggle') {
+      if (!u.disabled && !(await confirmDialog(`Disable ${u.username}?`, 'They are signed out at once and cannot sign in until you enable them again. Nothing is deleted.', 'Disable'))) return;
+      await call(`/api/users/${id}`, { method: 'PATCH', json: { disabled: !u.disabled } });
+    }
+    if (btn.dataset.act === 'delete') {
+      if (!(await confirmDialog(`Delete ${u.username}?`, 'Their account and any files they are still generating are removed. This cannot be undone.', 'Delete user'))) return;
+      await call(`/api/users/${id}`, { method: 'DELETE' });
+    }
+    await loadUsers();
+  } catch (err) { showError(errEl, err.message); await loadUsers(); }
+}
+
+async function onRoleChange(e) {
+  const sel = e.target.closest('.role-select'); if (!sel) return;
+  const id = sel.closest('tr').dataset.id;
+  try { await call(`/api/users/${id}`, { method: 'PATCH', json: { role: sel.value } }); await loadUsers(); }
+  catch (err) { showError($('#users-error'), err.message); await loadUsers(); }
+}
+
+async function addUser() {
+  const dlg = $('#user-dialog'); $('form', dlg).reset();
+  setTimeout(() => $('#nu-name').focus(), 0);
+  const ok = await formDialog(dlg, async (fd) => {
+    await call('/api/users', { method: 'POST', json: { username: String(fd.get('username') || ''), password: String(fd.get('password') || ''), role: fd.get('admin') ? 'admin' : 'user' } });
+  });
+  if (ok) await loadUsers();
+}
+
+/* ---------- start ---------- */
+async function signOut() {
+  toggleMenu(false);
+  try { await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }); } catch { /* offline: still sign out locally */ }
+  state.user = null;
+  state.onSignedOut?.();
+  if (location.hash) history.replaceState(null, '', location.pathname);
+  showLogin('');
+}
+
+/**
+ * Ask the server whether accounts are on. Resolves once the person may use the converter
+ * (immediately when accounts are off). `onSignedOut` clears the cards so the next person starts fresh.
+ */
+export async function initAccounts({ onSignedIn, onSignedOut } = {}) {
+  state.onSignedIn = onSignedIn; state.onSignedOut = onSignedOut;
+  try {
+    const me = await (await fetch('/api/me', { credentials: 'same-origin' })).json();
+    state.accounts = !!me.accounts; state.user = me.user || null;
+    if (me.setup_needed) $('#login-note').textContent = 'No accounts exist yet. The person who runs this server sets FRAMECRAFT_ADMIN_PASSWORD (or runs “framecraft user add NAME --admin”) to create the first admin.';
+  } catch { state.accounts = false; }
+  if (!state.accounts) return { accounts: false };
+
+  $('#login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('button[type="submit"]', e.target); btn.disabled = true;
+    try {
+      const out = await call('/api/login', { method: 'POST', json: { username: $('#login-user').value, password: $('#login-pass').value } });
+      state.user = out.user; $('#login-pass').value = '';
+      showError($('#login-error'), '');
+      renderAccount(); route(); state.onSignedIn?.(state.user);
+    } catch (err) {
+      showError($('#login-error'), err.message);
+      $('#login-pass').select();
+    } finally { btn.disabled = false; }
+  });
+  $('#account-btn').addEventListener('click', () => toggleMenu());
+  document.addEventListener('click', (e) => { if (!e.target.closest('#account')) toggleMenu(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#account-menu').hidden) { toggleMenu(false); $('#account-btn').focus(); } });
+  $('#account-menu').addEventListener('click', (e) => { if (e.target.closest('a')) toggleMenu(false); });
+  $('#change-password').addEventListener('click', () => { toggleMenu(false); changePassword(); });
+  $('#sign-out').addEventListener('click', signOut);
+  $('#add-user').addEventListener('click', addUser);
+  $('#nu-gen').addEventListener('click', () => { $('#nu-pass').value = randomPassword(); });
+  $('#user-rows').addEventListener('click', onUsersClick);
+  $('#user-rows').addEventListener('change', onRoleChange);
+  window.addEventListener('hashchange', route);
+
+  renderAccount(); route();
+  if (state.user) state.onSignedIn?.(state.user);
+  return { accounts: true, user: state.user };
+}
+
+/** Called by app.js when an API call answers 401 while accounts are on. */
+export function sessionEnded() { if (state.accounts) showLogin('Your session ended. Please sign in again.'); }
+export const accountsOn = () => state.accounts;
