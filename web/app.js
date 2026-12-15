@@ -727,13 +727,26 @@ class Card {
         down: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
         del: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
       };
-      let group = null;
-      const close = () => { if (group !== null) parts.push('</div>'); };
+      // One box per size. With several sizes each box folds; on phones only the first starts open.
+      const wide = matchMedia('(min-width: 641px)').matches;
+      const groups = new Map();
+      for (const o of r.outputs) {
+        const g = `${o.width}×${o.height}`;
+        if (!groups.has(g)) groups.set(g, { n: 0, bytes: 0 });
+        groups.get(g).n += 1; groups.get(g).bytes += o.size;
+      }
+      this.groupOpen ??= new Map();
+      let group = null; let gi = 0;
+      const close = () => { if (group !== null) parts.push(multi ? '</details>' : '</div>'); };
       for (const o of r.outputs) {
         const g = multi ? `${o.width}×${o.height}` : '';
         if (g !== group) {
           close(); group = g;
-          parts.push(`<div class="file-list">${multi ? `<p class="group-head">${g} px</p>` : ''}`);
+          if (multi) {
+            const open = this.groupOpen.get(g) ?? (wide || gi === 0); gi += 1;
+            const info = groups.get(g);
+            parts.push(`<details class="file-list" data-group="${g}"${open ? ' open' : ''}><summary class="group-head"><span>${g} px</span><span class="group-meta">${info.n} file${info.n === 1 ? '' : 's'} · ${fmtBytes(info.bytes)}</span></summary>`);
+          } else parts.push('<div class="file-list">');
         }
         const saved = src ? Math.round((1 - o.size / src) * 100) : 0;
         const fmt = FMT_LABEL[o.format] || o.format;
@@ -758,6 +771,7 @@ class Card {
       }
     }
     box.innerHTML = parts.join('');
+    $$('details.file-list', box).forEach((d) => d.addEventListener('toggle', () => this.groupOpen.set(d.dataset.group, d.open)));
     const cur = $('.tab[aria-selected="true"]', this.el)?.dataset.tab;
     $$('.result', box).forEach((row) => row.classList.toggle('current', row.dataset.name === cur));
     box.onclick = (e) => {
@@ -778,7 +792,7 @@ class Card {
 
   async clearResults() {
     if (this.job) api(`/api/jobs/${this.job}`, { method: 'DELETE' }).catch(() => {});
-    this.job = null; this.report = null; this.error = null; this.decoded.clear();
+    this.job = null; this.report = null; this.error = null; this.decoded.clear(); this.groupOpen = null;
     if (this.status === 'done' || this.status === 'error') this.status = this.frames.length ? 'ready' : 'empty';
     this.renderResults(); this.renderTabs(); this.showTab('source'); this.update(); updateGlobal();
   }
