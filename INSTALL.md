@@ -11,6 +11,17 @@ Step-by-step guides from a fresh machine. Pick the one that fits:
 Everything ends at the same place: the FrameCraft page in a browser or app window. Check it works by
 opening `http://<address>/healthz`: it should say `ok`.
 
+### The access token (your site's password)
+Wherever these guides say `<YOUR_ACCESS_TOKEN>`, put a password **you make up**. Nothing gives it to you;
+FrameCraft only checks that the browser sends the same one.
+- Make a long random one: `openssl rand -hex 24` in a Mac/Linux terminal, or a password manager on Windows.
+- Paste it without the `< >`, e.g. `FRAMECRAFT_TOKEN=3f9a1c7e…`, and keep a copy.
+- The first time you open the site, the page asks for it once; each browser remembers it.
+- Leave `FRAMECRAFT_TOKEN` out and the site is open to anyone with the link (fine on your own computer,
+  not on a public server).
+- The desktop apps (Option A) and "run from source" on your own computer need **no** token.
+- To change it, edit the value and restart FrameCraft; every browser is asked for the new one.
+
 > The repository is **private**. Downloading releases, cloning and pulling the Docker image all need a
 > GitHub account with access to `tolakang/json-apng-generator`.
 
@@ -20,11 +31,15 @@ opening `http://<address>/healthz`: it should say `ok`.
 
 Desktop installers are made by GitHub Actions; nothing is built until you ask once:
 
-1. Open the repo on GitHub → **Actions** → **Desktop installers (Tauri)** → **Run workflow** → `main` → **Run**.
-   *Or* create a version tag: `git tag v0.1.0 && git push origin v0.1.0`.
-2. Wait for the four jobs to finish (about 15–30 minutes).
-3. Open **Releases**. A **draft** release holds the files. Click **Edit → Publish release** when you are
-   happy (it stays private while the repo is private).
+- **Quick way (no release):** GitHub → **Actions** → **Desktop installers (Tauri)** → **Run workflow** →
+  `main` → **Run**. Wait for the four jobs (about 15–30 minutes), open the finished run and download the
+  **installers-…** zip for your system at the bottom of the page (kept 90 days).
+- **Release way:** create a version tag, `git tag v0.1.0 && git push origin v0.1.0`. When the jobs finish,
+  **Releases** has a **draft** release with the files; click **Edit → Publish release** when you are happy
+  (it stays private while the repo is private).
+
+These builds were checked on GitHub Actions on 2026-12-15 (all four jobs pass), but the installers have not
+yet been installed on a real Mac or Windows PC.
 
 Files you will see (names may differ slightly):
 
@@ -158,7 +173,8 @@ Tested image: Ubuntu 22.04/24.04, x86-64 or ARM64 (Oracle Cloud Ampere). 1 vCPU 
 1. A server with a public IP, and SSH access: `ssh ubuntu@<server-ip>` (Oracle) or `ssh root@<server-ip>`.
 2. A domain or sub-domain. At your DNS provider add an **A record**: `framecraft` → `<server-ip>`.
    Check it with `ping framecraft.example.com` (may take a few minutes).
-3. Pick a long random access token, e.g. run `openssl rand -hex 24` and keep the output.
+3. Make up your access token (see [The access token](#the-access-token-your-sites-password)):
+   run `openssl rand -hex 24` and keep the output.
 
 ### 4.2 Open the firewall
 - **Most providers (DigitalOcean, Hetzner, Vultr…):**
@@ -268,9 +284,8 @@ Dokploy is a self-hosted panel that builds and runs the app for you, with HTTPS.
    FRAMECRAFT_MAX_UPLOAD_MB=200
    FRAMECRAFT_TTL_MIN=60
    ```
-   `<YOUR_ACCESS_TOKEN>` is a password you make up; nothing gives it to you. Make a long random one with
-   `openssl rand -hex 24` (Mac/Linux terminal) or a password manager, replace the placeholder with it, and
-   keep a copy: the web page asks for it the first time you open FrameCraft. Remove the line for no password.
+   Replace `<YOUR_ACCESS_TOKEN>` with a password you make up (see
+   [The access token](#the-access-token-your-sites-password)), e.g. the output of `openssl rand -hex 24`.
 2. **Domains** tab → **Add Domain**: host `framecraft.example.com`, path `/`, **container port `8080`**,
    HTTPS **on**, certificate **Let's Encrypt** → **Create**.
 3. **General** tab → **Deploy**. Watch **Logs** until you see
@@ -287,6 +302,13 @@ Open your server's address (VPS or Dokploy) in the phone's browser:
 - **Android (Chrome):** ⋮ menu → **Install app** (or *Add to Home screen*).
 
 It then opens like an app. Encoding still happens on your server, so the phone needs internet.
+
+**Android app (test build):** GitHub → **Actions** → **Mobile apps** → **Run workflow**, then download the
+**android** zip from the finished run. Inside, `apk/universal/release/FrameCraft-test-signed.apk` is the one
+to install: copy it to the phone, open it, and allow installs from this source when Android asks. It is
+signed with a throwaway test key (fine for trying it, not for the Play Store) and has not been tried on a
+real phone yet. The `-unsigned.apk` and the `.aab` are for signing with your own key (see docs/DEPLOY.md). An iPhone app needs an Apple Developer account
+(see [docs/DEPLOY.md](docs/DEPLOY.md#5-mobile-apps-tauri-2-android--ios)).
 
 ---
 
@@ -308,6 +330,8 @@ Jobs live in memory, so an update/restart clears results that were not downloade
 |---|---|
 | `Address already in use` | Something uses port 8080. Use another: `--addr 127.0.0.1:8090` (or `-p 127.0.0.1:8090:8080` in Docker) |
 | Page asks for a token every time | The token is saved per browser; private/incognito windows forget it |
+| Token is refused | It must match `FRAMECRAFT_TOKEN` exactly (no `< >`, no spaces). After changing it, restart/redeploy FrameCraft |
+| "These frames are … this server accepts up to … MB" | One card is over `FRAMECRAFT_MAX_UPLOAD_MB`: remove frames, split them across cards, or raise the limit |
 | "Upload too large" / 413 | Raise `FRAMECRAFT_MAX_UPLOAD_MB`, and with nginx also `client_max_body_size` |
 | `denied` when pulling `ghcr.io/...` | Run `docker login ghcr.io` with a token that has `read:packages` (repo is private) |
 | HTTPS certificate not issued | DNS A record must point at the server and ports 80/443 must be open (Oracle: both places in 4.2) |

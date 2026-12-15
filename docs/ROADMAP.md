@@ -16,4 +16,4 @@
 - Accessibility audit with a screen reader (VoiceOver, TalkBack).
 
 ## Done (0.1.0)
-Engine, API, CLI, web UI/PWA, Docker, CI, release workflows (untested on CI here), benchmarks, e2e test.
+Engine, API, CLI, web UI/PWA, Docker, CI, desktop and mobile release workflows (all passing on GitHub Actions), benchmarks, smoke tests, e2e tests.

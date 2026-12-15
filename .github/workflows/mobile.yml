@@ -1,5 +1,5 @@
 name: Mobile apps (Tauri Android / iOS)
-# UNTESTED: written from the Tauri 2 docs; never run by the author. Expect to iterate.
+# Passed on GitHub Actions 2026-12-15 (Android build; iOS compile-only without APPLE_TEAM_ID). Not run on devices.
 on:
   workflow_dispatch:
   push:
@@ -49,6 +49,20 @@ jobs:
       - name: Build APK/AAB
         working-directory: src-tauri
         run: cargo tauri android build
+      # Without the keystore secrets the release APK is unsigned and Android refuses to install it.
+      # Sign a copy with a throwaway key so testers can sideload it (not for the Play Store).
+      - name: Test-sign APK (no keystore secrets)
+        if: env.HAS_KEYSTORE != 'true'
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          cd src-tauri/gen/android/app/build/outputs/apk/universal/release
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -storepass testtest -keypass testtest \
+            -alias test -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=FrameCraft test" > /dev/null
+          "$BT/zipalign" -f 4 app-universal-release-unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/test.jks" --ks-pass pass:testtest \
+            --out FrameCraft-test-signed.apk aligned.apk
+          rm aligned.apk
+          "$BT/apksigner" verify FrameCraft-test-signed.apk && echo "::notice::Test-signed APK: FrameCraft-test-signed.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: android

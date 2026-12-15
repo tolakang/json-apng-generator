@@ -544,6 +544,17 @@ Step-by-step guides from a fresh machine. Pick the one that fits:
 Everything ends at the same place: the FrameCraft page in a browser or app window. Check it works by
 opening `http://<address>/healthz`: it should say `ok`.
 
+#### The access token (your site's password)
+Wherever these guides say `<YOUR_ACCESS_TOKEN>`, put a password **you make up**. Nothing gives it to you;
+FrameCraft only checks that the browser sends the same one.
+- Make a long random one: `openssl rand -hex 24` in a Mac/Linux terminal, or a password manager on Windows.
+- Paste it without the `< >`, e.g. `FRAMECRAFT_TOKEN=3f9a1c7e…`, and keep a copy.
+- The first time you open the site, the page asks for it once; each browser remembers it.
+- Leave `FRAMECRAFT_TOKEN` out and the site is open to anyone with the link (fine on your own computer,
+  not on a public server).
+- The desktop apps (Option A) and "run from source" on your own computer need **no** token.
+- To change it, edit the value and restart FrameCraft; every browser is asked for the new one.
+
 > The repository is **private**. Downloading releases, cloning and pulling the Docker image all need a
 > GitHub account with access to `tolakang/json-apng-generator`.
 
@@ -553,11 +564,15 @@ opening `http://<address>/healthz`: it should say `ok`.
 
 Desktop installers are made by GitHub Actions; nothing is built until you ask once:
 
-1. Open the repo on GitHub → **Actions** → **Desktop installers (Tauri)** → **Run workflow** → `main` → **Run**.
-   *Or* create a version tag: `git tag v0.1.0 && git push origin v0.1.0`.
-2. Wait for the four jobs to finish (about 15–30 minutes).
-3. Open **Releases**. A **draft** release holds the files. Click **Edit → Publish release** when you are
-   happy (it stays private while the repo is private).
+- **Quick way (no release):** GitHub → **Actions** → **Desktop installers (Tauri)** → **Run workflow** →
+  `main` → **Run**. Wait for the four jobs (about 15–30 minutes), open the finished run and download the
+  **installers-…** zip for your system at the bottom of the page (kept 90 days).
+- **Release way:** create a version tag, `git tag v0.1.0 && git push origin v0.1.0`. When the jobs finish,
+  **Releases** has a **draft** release with the files; click **Edit → Publish release** when you are happy
+  (it stays private while the repo is private).
+
+These builds were checked on GitHub Actions on 2026-12-15 (all four jobs pass), but the installers have not
+yet been installed on a real Mac or Windows PC.
 
 Files you will see (names may differ slightly):
 
@@ -691,7 +706,8 @@ Tested image: Ubuntu 22.04/24.04, x86-64 or ARM64 (Oracle Cloud Ampere). 1 vCPU 
 1. A server with a public IP, and SSH access: `ssh ubuntu@<server-ip>` (Oracle) or `ssh root@<server-ip>`.
 2. A domain or sub-domain. At your DNS provider add an **A record**: `framecraft` → `<server-ip>`.
    Check it with `ping framecraft.example.com` (may take a few minutes).
-3. Pick a long random access token, e.g. run `openssl rand -hex 24` and keep the output.
+3. Make up your access token (see [The access token](#the-access-token-your-sites-password)):
+   run `openssl rand -hex 24` and keep the output.
 
 #### 4.2 Open the firewall
 - **Most providers (DigitalOcean, Hetzner, Vultr…):**
@@ -801,9 +817,8 @@ Dokploy is a self-hosted panel that builds and runs the app for you, with HTTPS.
    FRAMECRAFT_MAX_UPLOAD_MB=200
    FRAMECRAFT_TTL_MIN=60
    ```
-   `<YOUR_ACCESS_TOKEN>` is a password you make up; nothing gives it to you. Make a long random one with
-   `openssl rand -hex 24` (Mac/Linux terminal) or a password manager, replace the placeholder with it, and
-   keep a copy: the web page asks for it the first time you open FrameCraft. Remove the line for no password.
+   Replace `<YOUR_ACCESS_TOKEN>` with a password you make up (see
+   [The access token](#the-access-token-your-sites-password)), e.g. the output of `openssl rand -hex 24`.
 2. **Domains** tab → **Add Domain**: host `framecraft.example.com`, path `/`, **container port `8080`**,
    HTTPS **on**, certificate **Let's Encrypt** → **Create**.
 3. **General** tab → **Deploy**. Watch **Logs** until you see
@@ -820,6 +835,13 @@ Open your server's address (VPS or Dokploy) in the phone's browser:
 - **Android (Chrome):** ⋮ menu → **Install app** (or *Add to Home screen*).
 
 It then opens like an app. Encoding still happens on your server, so the phone needs internet.
+
+**Android app (test build):** GitHub → **Actions** → **Mobile apps** → **Run workflow**, then download the
+**android** zip from the finished run. Inside, `apk/universal/release/FrameCraft-test-signed.apk` is the one
+to install: copy it to the phone, open it, and allow installs from this source when Android asks. It is
+signed with a throwaway test key (fine for trying it, not for the Play Store) and has not been tried on a
+real phone yet. The `-unsigned.apk` and the `.aab` are for signing with your own key (see docs/DEPLOY.md). An iPhone app needs an Apple Developer account
+(see [docs/DEPLOY.md](docs/DEPLOY.md#5-mobile-apps-tauri-2-android--ios)).
 
 ---
 
@@ -841,6 +863,8 @@ Jobs live in memory, so an update/restart clears results that were not downloade
 |---|---|
 | `Address already in use` | Something uses port 8080. Use another: `--addr 127.0.0.1:8090` (or `-p 127.0.0.1:8090:8080` in Docker) |
 | Page asks for a token every time | The token is saved per browser; private/incognito windows forget it |
+| Token is refused | It must match `FRAMECRAFT_TOKEN` exactly (no `< >`, no spaces). After changing it, restart/redeploy FrameCraft |
+| "These frames are … this server accepts up to … MB" | One card is over `FRAMECRAFT_MAX_UPLOAD_MB`: remove frames, split them across cards, or raise the limit |
 | "Upload too large" / 413 | Raise `FRAMECRAFT_MAX_UPLOAD_MB`, and with nginx also `client_max_body_size` |
 | `denied` when pulling `ghcr.io/...` | Run `docker login ghcr.io` with a token that has `read:packages` (repo is private) |
 | HTTPS certificate not issued | DNS A record must point at the server and ports 80/443 must be open (Oracle: both places in 4.2) |
@@ -870,7 +894,7 @@ For beginner step-by-step guides (fresh machine to working app) see **[INSTALL.m
 | `FRAMECRAFT_MAX_UPLOAD_MB` | `200` | max request body per job |
 | `FRAMECRAFT_MAX_JOBS` | `2` | jobs encoding at once (each job also uses all cores via rayon) |
 | `FRAMECRAFT_TTL_MIN` | `60` | finished jobs are deleted after this many minutes |
-| `FRAMECRAFT_TOKEN` | unset | if set, the API needs `Authorization: Bearer <token>` or `?token=` |
+| `FRAMECRAFT_TOKEN` | unset | a password you make up (e.g. `openssl rand -hex 24`); if set, the API needs `Authorization: Bearer <token>` or `?token=`, and the web page asks for it once per browser |
 
 RAM: results are kept in memory. Budget roughly `max_jobs × decoded frames` (W×H×4 bytes × frames × ~3) plus
 stored outputs. 2 GB is plenty for typical UI animations.
@@ -909,7 +933,7 @@ body-size limit equal to `FRAMECRAFT_MAX_UPLOAD_MB`.
    `ghcr.io/tolakang/json-apng-generator:latest` (built for arm64 by CI), with GHCR credentials under Registry.
 4. Build type: **Dockerfile**, path `Dockerfile`, context `.`. (Building Rust on a 1-OCPU box takes a while;
    the 4-OCPU/24 GB Ampere free tier builds in a few minutes.)
-5. **Environment:** `FRAMECRAFT_TOKEN=<long random>`, `FRAMECRAFT_MAX_JOBS=2`, `FRAMECRAFT_MAX_UPLOAD_MB=200`.
+5. **Environment:** `FRAMECRAFT_TOKEN=<a password you make up, e.g. openssl rand -hex 24>`, `FRAMECRAFT_MAX_JOBS=2`, `FRAMECRAFT_MAX_UPLOAD_MB=200`.
 6. **Domains:** add your domain, container port **8080**, HTTPS on (Let's Encrypt). Point an `A` record at the VPS.
 7. Deploy. Check **Logs** for `FrameCraft … listening on http://0.0.0.0:8080`, then open the domain.
 8. Optional: enable auto-deploy on push (webhook) in the service's **Deployments** tab.
@@ -922,23 +946,31 @@ cd src-tauri && cargo tauri icon app-icon.png && cargo tauri build
 ```
 Linux needs `libwebkit2gtk-4.1-dev librsvg2-dev` (and `patchelf` for AppImage).
 CI: push a tag `v*` → `.github/workflows/release-desktop.yml` builds macOS arm64 + x64 (.app/.dmg),
-Windows (.msi + NSIS .exe) and Linux (.deb + .AppImage) into a **draft** GitHub release.
+Windows (.msi + NSIS .exe) and Linux (.deb + .AppImage) into a **draft** GitHub release. Running it by hand
+(**Run workflow**) uploads the same files as workflow artifacts instead. All four jobs passed on 2026-12-15;
+the installers have not been installed on real machines yet.
 
 Signing (optional, secrets in repo settings → Secrets → Actions):
 - macOS: `APPLE_CERTIFICATE` (base64 .p12), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`,
-  notarisation `APPLE_ID`, `APPLE_PASSWORD` (app-specific), `APPLE_TEAM_ID`. Unsigned builds work but
-  Gatekeeper warns.
+  notarisation `APPLE_ID`, `APPLE_PASSWORD` (app-specific), `APPLE_TEAM_ID`. Only the secrets that exist
+  are passed to the build, so with none set the app is built unsigned (Gatekeeper warns).
 - Windows: unsigned installers trigger SmartScreen; add a code-signing certificate via `tauri.conf.json`
   `bundle.windows.certificateThumbprint` or a signing command when you have one.
 
-### 5. Mobile apps (Tauri 2 Android / iOS) — untested
-`.github/workflows/mobile.yml` runs `cargo tauri android init/build` and `cargo tauri ios init/build`.
+### 5. Mobile apps (Tauri 2 Android / iOS)
+`.github/workflows/mobile.yml` (manual or on `v*` tags). Status on 2026-12-15: the Android job builds the
+APK/AAB (unsigned without the keystore secrets); the iOS job, without an `APPLE_TEAM_ID` secret, only
+compiles the Rust side for the simulator. Neither has been run on a real phone.
+- Android: the runner's preinstalled SDK installs NDK 27; `NDK_HOME` is exported in that step.
+  Without keystore secrets the job also uploads `FrameCraft-test-signed.apk`, signed with a throwaway key
+  so it can be sideloaded for testing.
 - Android signing: create an upload key (`keytool -genkey -v -keystore upload.jks -alias upload -keyalg RSA
   -keysize 2048 -validity 10000`) and set `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
   `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. You also need to wire `keystore.properties` into
   `gen/android/app/build.gradle.kts` once after `android init` (see Tauri's Android signing guide) and commit
   `src-tauri/gen/android`.
-- iOS: needs an Apple Developer account; set `APPLE_TEAM_ID` and an App Store Connect API key
+- iOS: needs an Apple Developer account; set `APPLE_TEAM_ID` (this switches the job to the full
+  `ios init` + `ios build`) and an App Store Connect API key
   (`APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_PATH`). Run `cargo tauri ios init` once on a Mac and
   commit `src-tauri/gen/apple` for repeatable CI builds.
 - The server runs inside the app process on 127.0.0.1; Android needs cleartext to localhost allowed
@@ -974,7 +1006,7 @@ Sources: [Tauri 2 distribution](https://v2.tauri.app/distribute/),
 - Accessibility audit with a screen reader (VoiceOver, TalkBack).
 
 ### Done (0.1.0)
-Engine, API, CLI, web UI/PWA, Docker, CI, release workflows (untested on CI here), benchmarks, e2e test.
+Engine, API, CLI, web UI/PWA, Docker, CI, desktop and mobile release workflows (all passing on GitHub Actions), benchmarks, smoke tests, e2e tests.
 
 ---
 

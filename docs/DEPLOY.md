@@ -10,7 +10,7 @@ For beginner step-by-step guides (fresh machine to working app) see **[INSTALL.m
 | `FRAMECRAFT_MAX_UPLOAD_MB` | `200` | max request body per job |
 | `FRAMECRAFT_MAX_JOBS` | `2` | jobs encoding at once (each job also uses all cores via rayon) |
 | `FRAMECRAFT_TTL_MIN` | `60` | finished jobs are deleted after this many minutes |
-| `FRAMECRAFT_TOKEN` | unset | if set, the API needs `Authorization: Bearer <token>` or `?token=` |
+| `FRAMECRAFT_TOKEN` | unset | a password you make up (e.g. `openssl rand -hex 24`); if set, the API needs `Authorization: Bearer <token>` or `?token=`, and the web page asks for it once per browser |
 
 RAM: results are kept in memory. Budget roughly `max_jobs × decoded frames` (W×H×4 bytes × frames × ~3) plus
 stored outputs. 2 GB is plenty for typical UI animations.
@@ -49,7 +49,7 @@ body-size limit equal to `FRAMECRAFT_MAX_UPLOAD_MB`.
    `ghcr.io/tolakang/json-apng-generator:latest` (built for arm64 by CI), with GHCR credentials under Registry.
 4. Build type: **Dockerfile**, path `Dockerfile`, context `.`. (Building Rust on a 1-OCPU box takes a while;
    the 4-OCPU/24 GB Ampere free tier builds in a few minutes.)
-5. **Environment:** `FRAMECRAFT_TOKEN=<long random>`, `FRAMECRAFT_MAX_JOBS=2`, `FRAMECRAFT_MAX_UPLOAD_MB=200`.
+5. **Environment:** `FRAMECRAFT_TOKEN=<a password you make up, e.g. openssl rand -hex 24>`, `FRAMECRAFT_MAX_JOBS=2`, `FRAMECRAFT_MAX_UPLOAD_MB=200`.
 6. **Domains:** add your domain, container port **8080**, HTTPS on (Let's Encrypt). Point an `A` record at the VPS.
 7. Deploy. Check **Logs** for `FrameCraft … listening on http://0.0.0.0:8080`, then open the domain.
 8. Optional: enable auto-deploy on push (webhook) in the service's **Deployments** tab.
@@ -62,23 +62,31 @@ cd src-tauri && cargo tauri icon app-icon.png && cargo tauri build
 ```
 Linux needs `libwebkit2gtk-4.1-dev librsvg2-dev` (and `patchelf` for AppImage).
 CI: push a tag `v*` → `.github/workflows/release-desktop.yml` builds macOS arm64 + x64 (.app/.dmg),
-Windows (.msi + NSIS .exe) and Linux (.deb + .AppImage) into a **draft** GitHub release.
+Windows (.msi + NSIS .exe) and Linux (.deb + .AppImage) into a **draft** GitHub release. Running it by hand
+(**Run workflow**) uploads the same files as workflow artifacts instead. All four jobs passed on 2026-12-15;
+the installers have not been installed on real machines yet.
 
 Signing (optional, secrets in repo settings → Secrets → Actions):
 - macOS: `APPLE_CERTIFICATE` (base64 .p12), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`,
-  notarisation `APPLE_ID`, `APPLE_PASSWORD` (app-specific), `APPLE_TEAM_ID`. Unsigned builds work but
-  Gatekeeper warns.
+  notarisation `APPLE_ID`, `APPLE_PASSWORD` (app-specific), `APPLE_TEAM_ID`. Only the secrets that exist
+  are passed to the build, so with none set the app is built unsigned (Gatekeeper warns).
 - Windows: unsigned installers trigger SmartScreen; add a code-signing certificate via `tauri.conf.json`
   `bundle.windows.certificateThumbprint` or a signing command when you have one.
 
-## 5. Mobile apps (Tauri 2 Android / iOS) — untested
-`.github/workflows/mobile.yml` runs `cargo tauri android init/build` and `cargo tauri ios init/build`.
+## 5. Mobile apps (Tauri 2 Android / iOS)
+`.github/workflows/mobile.yml` (manual or on `v*` tags). Status on 2026-12-15: the Android job builds the
+APK/AAB (unsigned without the keystore secrets); the iOS job, without an `APPLE_TEAM_ID` secret, only
+compiles the Rust side for the simulator. Neither has been run on a real phone.
+- Android: the runner's preinstalled SDK installs NDK 27; `NDK_HOME` is exported in that step.
+  Without keystore secrets the job also uploads `FrameCraft-test-signed.apk`, signed with a throwaway key
+  so it can be sideloaded for testing.
 - Android signing: create an upload key (`keytool -genkey -v -keystore upload.jks -alias upload -keyalg RSA
   -keysize 2048 -validity 10000`) and set `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
   `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. You also need to wire `keystore.properties` into
   `gen/android/app/build.gradle.kts` once after `android init` (see Tauri's Android signing guide) and commit
   `src-tauri/gen/android`.
-- iOS: needs an Apple Developer account; set `APPLE_TEAM_ID` and an App Store Connect API key
+- iOS: needs an Apple Developer account; set `APPLE_TEAM_ID` (this switches the job to the full
+  `ios init` + `ios build`) and an App Store Connect API key
   (`APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_PATH`). Run `cargo tauri ios init` once on a Mac and
   commit `src-tauri/gen/apple` for repeatable CI builds.
 - The server runs inside the app process on 127.0.0.1; Android needs cleartext to localhost allowed

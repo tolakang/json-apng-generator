@@ -2,7 +2,7 @@
 
 Turn an image sequence into small **APNG**, **animated WebP**, **Lottie JSON** and **dotLottie (.lottie)**
 files for mobile apps and the web. One Rust binary gives you a web app (installable PWA), an HTTP API and a
-CLI; a Tauri 2 shell packages the same thing as a desktop (and, untested, mobile) app.
+CLI; a Tauri 2 shell packages the same thing as a desktop and Android app (iOS needs an Apple Developer account).
 
 ![Desktop UI](docs/screenshots/desktop-1360-2-generated-dotlottie.png)
 
@@ -58,7 +58,8 @@ reason in the benchmarks file.
 `DELETE /api/jobs/{id}` · `GET /api/info` · `GET /healthz`. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Env: `FRAMECRAFT_ADDR` (0.0.0.0:8080), `FRAMECRAFT_MAX_UPLOAD_MB` (200), `FRAMECRAFT_MAX_JOBS` (2),
-`FRAMECRAFT_TTL_MIN` (60), `FRAMECRAFT_TOKEN` (unset = open; set = Bearer header or `?token=`).
+`FRAMECRAFT_TTL_MIN` (60), `FRAMECRAFT_TOKEN` (a password you make up; unset = open; set = Bearer header or `?token=`; see
+[INSTALL.md](INSTALL.md#the-access-token-your-sites-password)).
 
 ## Deploy
 Docker / compose, systemd + Caddy/nginx, Dokploy (incl. ARM64 Oracle Cloud), GHCR multi-arch images,
