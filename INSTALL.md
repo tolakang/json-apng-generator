@@ -268,6 +268,9 @@ Dokploy is a self-hosted panel that builds and runs the app for you, with HTTPS.
    FRAMECRAFT_MAX_UPLOAD_MB=200
    FRAMECRAFT_TTL_MIN=60
    ```
+   `<YOUR_ACCESS_TOKEN>` is a password you make up; nothing gives it to you. Make a long random one with
+   `openssl rand -hex 24` (Mac/Linux terminal) or a password manager, replace the placeholder with it, and
+   keep a copy: the web page asks for it the first time you open FrameCraft. Remove the line for no password.
 2. **Domains** tab → **Add Domain**: host `framecraft.example.com`, path `/`, **container port `8080`**,
    HTTPS **on**, certificate **Let's Encrypt** → **Create**.
 3. **General** tab → **Deploy**. Watch **Logs** until you see
