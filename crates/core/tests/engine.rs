@@ -396,3 +396,13 @@ fn extra_sizes_export_every_format_at_each_size() {
     assert_eq!(rep.outputs[0].name, "animation.png");
     assert_eq!((rep.outputs[0].width, rep.outputs[0].height), (60, 40));
 }
+
+#[test]
+fn density_names_when_base_density_is_set() {
+    let b = ball_frames(3, 90, 60);
+    let s =
+        Settings { sizes: vec![2.0 / 3.0, 1.0 / 3.0], base_density: Some(3.0), ..settings(80, 1, vec![Format::Apng]) };
+    let rep = render(&inputs(&b), &s, &noop).unwrap();
+    let names: Vec<_> = rep.outputs.iter().map(|o| (o.name.as_str(), o.width)).collect();
+    assert_eq!(names, vec![("animation@3x.png", 90), ("animation@2x.png", 60), ("animation@1x.png", 30)]);
+}

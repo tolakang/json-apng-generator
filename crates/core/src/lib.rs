@@ -324,21 +324,24 @@ pub fn render(files: &[InputFile], settings: &Settings, progress: Progress) -> R
     let t0 = Instant::now();
     let first = files.first().ok_or_else(|| Error::Invalid("no frames".into()))?;
     let (bw, bh) = resize::canvas_size(decode::probe_size(&first.name, &first.bytes)?, s.width, s.height, s.scale_pct);
-    let mut runs = vec![(bw, bh)];
+    let mut runs = vec![((bw, bh), 1.0f32)];
     for f in &s.sizes {
         let wh = (((bw as f32 * f).round() as u32).clamp(1, 4096), ((bh as f32 * f).round() as u32).clamp(1, 4096));
-        if !runs.contains(&wh) {
-            runs.push(wh);
+        if !runs.iter().any(|(r, _)| *r == wh) {
+            runs.push((wh, *f));
         }
     }
     let n = runs.len() as f32;
     let mut report = Report::default();
-    for (i, (w, h)) in runs.iter().enumerate() {
+    for (i, ((w, h), factor)) in runs.iter().enumerate() {
         let si = Settings { width: Some(*w), height: Some(*h), scale_pct: None, sizes: Vec::new(), ..s.clone() };
         let p = |f: f32, stage: &str| progress((i as f32 + f) / n, &format!("{w}×{h}: {stage}"));
         let mut r = render_one(files, &si, &p)?;
         for o in &mut r.outputs {
-            o.name = format!("{}-{w}x{h}.{}", s.name, o.format.ext());
+            o.name = match s.base_density {
+                Some(d) => format!("{}@{}x.{}", s.name, density_label(d * factor), o.format.ext()),
+                None => format!("{}-{w}x{h}.{}", s.name, o.format.ext()),
+            };
         }
         if i == 0 {
             report.stats = r.stats;
@@ -352,6 +355,13 @@ pub fn render(files: &[InputFile], settings: &Settings, progress: Progress) -> R
     }
     report.stats.total_ms = t0.elapsed().as_millis() as u64;
     Ok(report)
+}
+
+/// `3.0` → "3", `1.5` → "1.5", `0.6667` → "0.67": short, file-name-safe density labels.
+fn density_label(d: f32) -> String {
+    let r = (d * 100.0).round() / 100.0;
+    let t = format!("{r:.2}");
+    t.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
 fn render_one(files: &[InputFile], s: &Settings, progress: Progress) -> Result<Report> {

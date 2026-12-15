@@ -17,10 +17,10 @@ const DEFAULTS = {
   preset: 'balanced', formats: ['apng', 'webp', 'dotlottie'], quality: 80, fps: 24, loop_count: 0, effort: 2,
   width: null, height: null, scale_pct: null, fit: 'contain', target_kb: null, max_colors: null, dither: 'ordered',
   lottie_image: 'auto', delta: true, dedupe: true, reverse: false, pingpong: false, flatten: false, background: '#ffffff',
-  sizes: '', scale_unit: 'pct', lock_aspect: true, thumb: 'm',
+  sizes: '', scale_unit: 'pct', lock_aspect: true, thumb: 'm', base_density: 1, densities: [],
 };
 // Fields that do not change encoding quality, so editing them keeps the chosen preset.
-const NON_PRESET = ['preset', 'fmt', 'loop_count', 'fps', 'width', 'height', 'scale', 'scale_unit', 'sizes', 'fit', 'flatten', 'background', 'reverse', 'pingpong'];
+const NON_PRESET = ['base', 'density', 'preset', 'fmt', 'loop_count', 'fps', 'width', 'height', 'scale', 'scale_unit', 'sizes', 'fit', 'flatten', 'background', 'reverse', 'pingpong'];
 const FMT_LABEL = { apng: 'APNG', webp: 'WebP', dotlottie: 'dotLottie', lottie: 'Lottie JSON' };
 const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|ico|tga|qoi|pnm|ppm|pgm|pbm|pam|svg)$/i;
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -111,7 +111,8 @@ class Card {
     this.status = 'empty';
     this.job = null;
     this.report = null;
-    this.player = { i: 0, playing: false, imgs: [], last: 0, acc: 0, fpsCount: 0, fpsT: 0 };
+    this.player = { i: 0, playing: false, imgs: [], durs: null, last: 0, acc: 0 };
+    this.sourceImgs = []; this.view = { tab: 'source', mode: 'frames' }; this.zoom = 'fit'; this.decoded = new Map();
     this.el = $('#card-tpl').content.firstElementChild.cloneNode(true);
     this.el.id = this.id;
     $('.name', this.el).value = init.name || `animation-${seq}`;
@@ -178,17 +179,29 @@ class Card {
       this.settings.lock_aspect = !this.settings.lock_aspect; saveSettings(this.settings);
       this.applyLock(); if (this.settings.lock_aspect) this.syncAspect('width');
     };
-    // Size chips toggle a multiplier in the comma list kept in the "Other sizes" text field.
-    $$('.chip[data-size]', el).forEach((c) => {
-      c.onclick = () => {
-        const f = $('.settings', el); const v = Number(c.dataset.size);
-        const list = parseSizes(f.sizes.value);
-        const has = list.some((x) => Math.abs(x - v) < 0.002);
-        const next = has ? list.filter((x) => Math.abs(x - v) >= 0.002) : [...list, v];
-        f.sizes.value = next.sort((x, y) => y - x).map((x) => +x.toFixed(4)).join(', ');
-        this.readForm(f.sizes);
+    // Density: "Your frames are @3x" + export chips. The main size is always exported, so its chip stays on.
+    $$('[data-base]', el).forEach((btn) => {
+      btn.onclick = () => {
+        const st = this.settings; st.base_density = Number(btn.dataset.base);
+        st.densities = (st.densities || []).filter((d) => d !== st.base_density);
+        this.readForm({ name: 'base' });
       };
     });
+    $$('[data-density]', el).forEach((c) => {
+      c.onclick = () => {
+        const st = this.settings; const d = Number(c.dataset.density);
+        if (d === st.base_density) return;
+        const set = new Set(st.densities || []);
+        if (set.has(d)) set.delete(d); else set.add(d);
+        st.densities = [...set].sort((x, y) => y - x);
+        this.readForm({ name: 'density' });
+      };
+    });
+    // Phone frame bar: acts on the selected frame through the same per-frame buttons.
+    $('.frame-bar', el).onclick = (e) => {
+      const b = e.target.closest('[data-fop]'); if (!b) return;
+      $(`.thumb[data-i="${this.player.i}"] [data-op="${b.dataset.fop}"]`, el)?.click();
+    };
     $('.clear-results', el).onclick = () => this.clearResults();
 
     // strip: per-frame ops + desktop drag reorder (event delegation)
@@ -199,7 +212,7 @@ class Card {
       if (!btn) return;
       const i = Number(btn.closest('.thumb').dataset.i);
       const op = btn.dataset.op;
-      if (op === 'show') { this.togglePlay(false); this.showTab('source'); this.player.i = i; this.draw(); return; }
+      if (op === 'show') { this.player.i = i; if (this.view.tab !== 'source') this.showTab('source'); this.togglePlay(false); this.draw(); return; }
       if (op === 'del') { URL.revokeObjectURL(this.frames[i].url); this.frames.splice(i, 1); }
       else if (op === 'left' && i > 0) [this.frames[i - 1], this.frames[i]] = [this.frames[i], this.frames[i - 1]];
       else if (op === 'right' && i < this.frames.length - 1) [this.frames[i + 1], this.frames[i]] = [this.frames[i], this.frames[i + 1]];
@@ -225,7 +238,19 @@ class Card {
 
     // player
     $('.play', el).onclick = () => this.togglePlay();
-    $('.scrub', el).oninput = (e) => { this.player.playing && this.togglePlay(false); this.player.i = Number(e.target.value); this.draw(); };
+    $('.scrub', el).oninput = (e) => {
+      const v = Number(e.target.value);
+      if (this.view.mode === 'lottie') { this.dotLottie?.pause(); this.setPlaying(false); this.dotLottie?.setFrame(v); this.counter(v, Number(e.target.max) + 1); return; }
+      this.player.playing && this.togglePlay(false); this.player.i = v; this.draw();
+    };
+    $('.zoom-in', el).onclick = () => this.stepZoom(1);
+    $('.zoom-out', el).onclick = () => this.stepZoom(-1);
+    $('.zoom-fit', el).onclick = () => { this.zoom = this.zoom === 'fit' ? 1 : 'fit'; this.applyZoom(); };
+    $('.bg-toggle', el).onclick = () => {
+      const st = $('.stage', el); const order = ['checker', 'light', 'dark'];
+      st.dataset.bg = order[(order.indexOf(st.dataset.bg) + 1) % order.length];
+      $('.bg-toggle', el).setAttribute('aria-label', `Preview background: ${{ checker: 'checkerboard', light: 'white', dark: 'black' }[st.dataset.bg]}`);
+    };
 
     // settings
     const form = $('.settings', el);
@@ -299,7 +324,7 @@ class Card {
   }
 
   /** Natural size of the first frame, once it has loaded. */
-  srcSize() { const im = this.player.imgs[0]; return im ? [im.naturalWidth, im.naturalHeight] : null; }
+  srcSize() { const im = this.sourceImgs[0]; return im ? [im.naturalWidth, im.naturalHeight] : null; }
 
   /** Main output size as the server computes it (width/height win over scale). */
   outSize() {
@@ -314,24 +339,37 @@ class Card {
     return [c(w), c(h)];
   }
 
+  /** Every extra size as a multiplier of the main size: density chips first, then "Other sizes". */
+  extraFactors() {
+    const st = this.settings; const base = st.base_density || 1;
+    return [...(st.densities || []).filter((d) => d !== base).map((d) => d / base), ...parseSizes(st.sizes)];
+  }
+
   applySizeChips() {
-    const list = parseSizes(this.settings.sizes);
-    $$('.chip[data-size]', this.el).forEach((c) => c.setAttribute('aria-pressed', String(list.some((x) => Math.abs(x - Number(c.dataset.size)) < 0.002))));
-    const custom = list.filter((x) => !$$('.chip[data-size]', this.el).some((c) => Math.abs(x - Number(c.dataset.size)) < 0.002));
-    if (custom.length) $('.custom-sizes', this.el).open = true;
+    const st = this.settings; const base = st.base_density || 1;
+    $$('[data-base]', this.el).forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.base) === base)));
+    $$('[data-density]', this.el).forEach((c) => {
+      const d = Number(c.dataset.density); const main = d === base;
+      c.setAttribute('aria-pressed', String(main || (st.densities || []).includes(d)));
+      c.classList.toggle('main', main);
+      c.title = main ? 'Your frames: always exported' : d > base ? 'Bigger than your frames (upscaled, may look soft)' : '';
+    });
+    if (parseSizes(st.sizes).length) $('.custom-sizes', this.el).open = true;
   }
 
   sizeCaption() {
     this.applySizeChips();
     const el = $('.size-caption', this.el); const out = this.outSize();
-    const extra = parseSizes(this.settings.sizes).filter((k) => Math.abs(k - 1) > 1e-4);
+    const extra = this.extraFactors().filter((k) => Math.abs(k - 1) > 1e-4);
     const f = $('.settings', this.el);
     const bad = this.settings.sizes && !parseSizes(this.settings.sizes).length;
     f.sizes.setAttribute('aria-invalid', String(!!bad));
     if (!out) { el.textContent = extra.length ? `Saves ${extra.length + 1} sizes. Add frames to see the pixel sizes.` : ''; return; }
-    const list = [out, ...extra.map((k) => [Math.round(out[0] * k), Math.round(out[1] * k)])];
+    const base = this.settings.base_density || 1;
+    const label = (k) => (this.settings.densities?.length && !parseSizes(this.settings.sizes).length ? `@${+(base * k).toFixed(2)}x ` : '');
+    const list = [[...out, 1], ...extra.map((k) => [Math.round(out[0] * k), Math.round(out[1] * k), k])];
     el.textContent = bad ? 'Use numbers like 0.5, 0.25 or 50%.'
-      : `${list.length > 1 ? 'Sizes' : 'Size'}: ${list.map(([w, h]) => `${w}×${h}`).join(' · ')} px${this.srcSize() ? `  (frames are ${this.srcSize().join('×')})` : ''}`;
+      : `${list.length > 1 ? 'Sizes' : 'Size'}: ${list.map(([w, h, k]) => `${label(k)}${w}×${h}`).join(' · ')} px`;
   }
 
   /** With the link on, typing one side fills the other from the source (or current) aspect ratio. */
@@ -413,8 +451,14 @@ class Card {
   }
 
   markCurrent() {
-    const cur = $('.thumb.current', this.el); const next = $(`.thumb[data-i="${this.player.i}"]`, this.el);
+    const cur = $('.thumb.current', this.el); const next = this.view.tab === 'source' ? $(`.thumb[data-i="${this.player.i}"]`, this.el) : null;
     if (cur !== next) { cur?.classList.remove('current'); next?.classList.add('current'); }
+    const f = this.frames[this.player.i]; const n = this.frames.length;
+    if (f) {
+      $('.fb-info', this.el).textContent = `Frame ${this.player.i + 1} of ${n} · ${f.w ? `${f.w}×${f.h} · ` : ''}${fmtBytes(f.file.size)}`;
+      $('[data-fop="left"]', this.el).disabled = this.player.i === 0;
+      $('[data-fop="right"]', this.el).disabled = this.player.i >= n - 1;
+    }
   }
 
   /* --- preview player (source frames) --- */
@@ -424,7 +468,7 @@ class Card {
       const im = new Image(); im.decoding = 'async'; im.onload = () => res(im); im.onerror = () => res(null); im.src = f.url;
     })));
     if (token !== this.playerToken) return;
-    this.player.imgs = imgs;
+    this.sourceImgs = imgs;
     imgs.forEach((im, k) => { if (im && this.frames[k]) { this.frames[k].w = im.naturalWidth; this.frames[k].h = im.naturalHeight; } });
     const first = imgs.find(Boolean);
     $('.strip', this.el).style.setProperty('--ar', first ? `${first.naturalWidth} / ${first.naturalHeight}` : '1');
@@ -435,51 +479,107 @@ class Card {
     }
     this.sizeCaption();
     this.player.i = Math.min(this.player.i, Math.max(0, imgs.length - 1));
-    const scrub = $('.scrub', this.el);
-    scrub.max = Math.max(0, imgs.length - 1);
     this.showTab('source');
-    this.draw();
-    if (imgs.length > 1 && !this.player.playing && !reducedMotion) this.togglePlay(true);
   }
 
+  /** Draw the current frame of whatever the player holds: source images or decoded output frames. */
   draw() {
     const { imgs, i } = this.player; const c = $('.canvas', this.el);
     const im = imgs[i];
     const ctx = c.getContext('2d');
     if (!im) { ctx.clearRect(0, 0, c.width, c.height); return; }
-    const w = im.naturalWidth || 320; const h = im.naturalHeight || 200;
-    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const w = im.naturalWidth || im.width || 320; const h = im.naturalHeight || im.height || 200;
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; if (this.zoom !== 'fit') this.applyZoom(); }
     ctx.clearRect(0, 0, w, h);
-    if (this.settings.flatten) { ctx.fillStyle = this.settings.background; ctx.fillRect(0, 0, w, h); }
+    if (this.view.tab === 'source' && this.settings.flatten) { ctx.fillStyle = this.settings.background; ctx.fillRect(0, 0, w, h); }
     ctx.drawImage(im, 0, 0, w, h);
     $('.scrub', this.el).value = i;
+    this.counter(i, imgs.length);
     this.markCurrent();
+  }
+
+  counter(i, n) { $('.live-fps', this.el).textContent = `${Math.min(i + 1, n || 1)} / ${n || 1}`; }
+
+  setPlaying(on) {
+    this.player.playing = on;
+    const btn = $('.play', this.el);
+    btn.classList.toggle('playing', on);
+    btn.setAttribute('aria-label', on ? 'Pause' : 'Play');
   }
 
   togglePlay(force) {
     const p = this.player;
-    p.playing = force ?? !p.playing;
-    const btn = $('.play', this.el);
-    btn.textContent = p.playing ? '❚❚' : '▶';
-    btn.setAttribute('aria-label', p.playing ? 'Pause' : 'Play');
-    if (!p.playing) { $('.live-fps', this.el).textContent = `${this.settings.fps || 24} fps`; return; }
-    p.last = performance.now(); p.acc = 0; p.fpsCount = 0; p.fpsT = p.last;
+    const on = force ?? !p.playing;
+    if (this.view.mode === 'lottie') { if (on) this.dotLottie?.play(); else this.dotLottie?.pause(); this.setPlaying(on); return; }
+    if (this.view.mode === 'img') return;
+    this.setPlaying(on);
+    if (!on) return;
+    p.last = performance.now(); p.acc = 0;
+    const loop = Symbol('loop'); p.loop = loop;
     const step = (now) => {
-      if (!p.playing || !this.el.isConnected) return;
-      const fps = Math.max(0.1, this.settings.fps || 24);
+      if (!p.playing || p.loop !== loop || !this.el.isConnected || !p.imgs.length) return;
       p.acc += now - p.last; p.last = now;
-      const frameMs = 1000 / fps;
-      if (p.acc >= frameMs && p.imgs.length) {
-        const n = Math.floor(p.acc / frameMs); p.acc -= n * frameMs;
-        p.i = (p.i + n) % p.imgs.length; this.draw(); p.fpsCount += n;
-      }
-      if (now - p.fpsT >= 1000) {
-        $('.live-fps', this.el).textContent = `${(p.fpsCount * 1000 / (now - p.fpsT)).toFixed(1)} fps`;
-        p.fpsCount = 0; p.fpsT = now;
-      }
+      // per-frame durations for decoded outputs, the card's fps for source frames
+      const dur = () => (p.durs ? Math.max(10, p.durs[p.i] || 100) : 1000 / Math.max(0.1, this.settings.fps || 24));
+      let moved = false;
+      for (let guard = 0; p.acc >= dur() && guard < 1000; guard++) { p.acc -= dur(); p.i = (p.i + 1) % p.imgs.length; moved = true; }
+      if (moved) this.draw();
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
+  }
+
+  /* --- zoom --- */
+  activeView() {
+    const el = this.el;
+    return [$('.canvas', el), $('.out-img', el), $('.lottie-canvas', el)].find((x) => !x.hidden);
+  }
+
+  applyZoom() {
+    const v = this.activeView(); const stage = $('.stage', this.el); const label = $('.zoom-fit', this.el);
+    if (!v) return;
+    const nat = v.naturalWidth || v.width || 1;
+    if (this.zoom === 'fit') {
+      v.style.width = v === $('.lottie-canvas', this.el) ? `min(100%, ${nat}px)` : ''; v.style.maxWidth = ''; v.style.maxHeight = '';
+      stage.classList.remove('zoomed'); label.textContent = 'Fit';
+    } else {
+      v.style.width = `${Math.round(nat * this.zoom)}px`; v.style.maxWidth = 'none'; v.style.maxHeight = 'none';
+      stage.classList.add('zoomed'); label.textContent = `${Math.round(this.zoom * 100)}%`;
+    }
+    label.setAttribute('aria-label', this.zoom === 'fit' ? 'Zoom: fit to box, click for actual size' : `Zoom ${label.textContent}, click to fit`);
+  }
+
+  stepZoom(dir) {
+    const steps = [0.125, 0.25, 0.5, 1, 2, 4, 8];
+    const v = this.activeView(); if (!v) return;
+    const nat = v.naturalWidth || v.width || 1;
+    const cur = this.zoom === 'fit' ? (v.getBoundingClientRect().width || nat) / nat : this.zoom;
+    const next = dir > 0 ? steps.find((z) => z > cur + 1e-3) : [...steps].reverse().find((z) => z < cur - 1e-3);
+    this.zoom = next ?? (dir > 0 ? steps[steps.length - 1] : steps[0]);
+    this.applyZoom();
+  }
+
+  /** Decode an animated PNG/WebP into frames + durations so it can be paused and scrubbed (ImageDecoder). */
+  async decodeOutput(o, url) {
+    if (this.decoded.has(o.name)) return this.decoded.get(o.name);
+    if (!('ImageDecoder' in window)) return null;
+    try {
+      const data = await (await fetch(url)).arrayBuffer();
+      const type = o.format === 'webp' ? 'image/webp' : 'image/png';
+      if (!(await ImageDecoder.isTypeSupported(type))) return null;
+      const dec = new ImageDecoder({ data, type });
+      await dec.tracks.ready;
+      const n = dec.tracks.selectedTrack?.frameCount || 1;
+      const imgs = []; const durs = [];
+      for (let k = 0; k < n; k++) {
+        const { image } = await dec.decode({ frameIndex: k });
+        imgs.push(await createImageBitmap(image)); durs.push((image.duration || 100000) / 1000); image.close();
+      }
+      dec.close();
+      const res = { imgs, durs };
+      this.decoded.set(o.name, res);
+      return res;
+    } catch { return null; }
   }
 
   /* --- output tabs --- */
@@ -493,29 +593,61 @@ class Card {
   }
 
   async showTab(name) {
-    const el = this.el;
+    const el = this.el; const p = this.player;
+    const token = (this.tabToken = Symbol('tab'));
     $$('.tab', el).forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
     const canvas = $('.canvas', el); const img = $('.out-img', el); const lc = $('.lottie-canvas', el); const msg = $('.stage-msg', el);
-    const controls = $('.controls', el);
+    const play = $('.play', el); const scrub = $('.scrub', el);
+    this.togglePlay(false);
     this.dotLottie?.destroy?.(); this.dotLottie = null;
-    canvas.hidden = name !== 'source'; img.hidden = true; lc.hidden = true; msg.hidden = true;
-    controls.hidden = name !== 'source';
-    if (name === 'source') { if (!this.frames.length) { msg.hidden = false; msg.textContent = 'Add frames to preview them here.'; } return; }
+    canvas.hidden = true; img.hidden = true; lc.hidden = true; msg.hidden = true;
+    play.disabled = false; scrub.disabled = false;
+    this.view = { tab: name, mode: 'frames' };
+    const autoplay = () => { if (p.imgs.length > 1 && !reducedMotion) this.togglePlay(true); };
+
+    if (name === 'source') {
+      if (!this.frames.length) { msg.hidden = false; msg.textContent = 'Add frames to preview them here.'; return; }
+      p.imgs = this.sourceImgs; p.durs = null; p.i = Math.min(p.i, Math.max(0, p.imgs.length - 1));
+      canvas.hidden = false; scrub.max = Math.max(0, p.imgs.length - 1);
+      this.draw(); this.applyZoom(); autoplay();
+      return;
+    }
     const o = this.report?.outputs.find((x) => x.name === name);
     if (!o) return;
     const url = withToken(`${o.url}`);
-    if (o.format === 'apng' || o.format === 'webp') { img.src = url; img.hidden = false; return; }
+    if (o.format === 'apng' || o.format === 'webp') {
+      msg.hidden = false; msg.textContent = 'Loading…';
+      const d = await this.decodeOutput(o, url);
+      if (token !== this.tabToken) return;
+      msg.hidden = true;
+      if (d) {
+        p.imgs = d.imgs; p.durs = d.durs; p.i = 0; canvas.hidden = false; scrub.max = Math.max(0, d.imgs.length - 1);
+        this.draw(); this.applyZoom(); autoplay();
+      } else {
+        // No ImageDecoder (older browsers): show the file itself; it plays but cannot be paused.
+        this.view.mode = 'img'; img.src = url; img.hidden = false; play.disabled = true; scrub.disabled = true;
+        $('.live-fps', el).textContent = 'playing';
+        img.onload = () => this.applyZoom();
+      }
+      return;
+    }
+    this.view.mode = 'lottie';
     msg.hidden = false; msg.textContent = 'Loading Lottie player…';
     try {
       const { DotLottie } = await import(DOTLOTTIE_URL);
+      if (token !== this.tabToken) return;
       DotLottie.setWasmUrl(DOTLOTTIE_WASM);
       const st = o.width ? o : this.report.stats;
-      lc.width = st.width; lc.height = st.height; lc.style.width = `min(100%, ${st.width}px)`;
-      lc.hidden = false; msg.hidden = true;
-      this.dotLottie = new DotLottie({ canvas: lc, src: url, autoplay: !reducedMotion, loop: true });
-      this.dotLottie.addEventListener?.('loadError', () => { msg.hidden = false; msg.textContent = 'The Lottie player could not load this file.'; });
+      lc.width = st.width; lc.height = st.height;
+      lc.hidden = false; msg.hidden = true; this.applyZoom();
+      const dl = new DotLottie({ canvas: lc, src: url, autoplay: !reducedMotion, loop: true });
+      this.dotLottie = dl;
+      this.setPlaying(!reducedMotion);
+      dl.addEventListener?.('load', () => { const n = Math.round(dl.totalFrames || 1); scrub.max = Math.max(0, n - 1); this.counter(0, n); });
+      dl.addEventListener?.('frame', (e) => { const f = Math.floor(e.currentFrame ?? dl.currentFrame ?? 0); scrub.value = f; this.counter(f, Number(scrub.max) + 1); });
+      dl.addEventListener?.('loadError', () => { msg.hidden = false; msg.textContent = 'The Lottie player could not load this file.'; });
     } catch {
-      msg.textContent = 'The Lottie player could not start in this browser. Download the file to view it.';
+      msg.hidden = false; msg.textContent = 'The Lottie player could not start in this browser. Download the file to view it.';
     }
   }
 
@@ -526,7 +658,9 @@ class Card {
       name: this.name, fps: s.fps, loop_count: s.loop_count, quality: s.quality, effort: s.effort, formats: s.formats,
       width: s.width, height: s.height, scale_pct: s.scale_pct, fit: s.fit, background: s.flatten ? s.background : null,
       max_colors: s.max_colors, dither: s.dither, delta: s.delta, dedupe: s.dedupe, reverse: s.reverse, pingpong: s.pingpong,
-      target_kb: s.target_kb, lottie_image: s.lottie_image, sizes: parseSizes(s.sizes),
+      target_kb: s.target_kb, lottie_image: s.lottie_image, sizes: this.extraFactors(),
+      // name files @2x/@3x when sizes come only from the density chips
+      base_density: s.densities?.length && !parseSizes(s.sizes).length ? (s.base_density || 1) : null,
     };
   }
 
@@ -542,6 +676,7 @@ class Card {
       this.showError(`These frames are ${fmtBytes(total)}; this server accepts up to ${info.max_upload_mb} MB per card. Remove frames or split them across cards.`);
       return;
     }
+    this.decoded.clear();
     this.status = 'queued'; this.report = null; this.error = null; this.update(); this.renderResults();
     const progress = $('.progress', this.el); progress.hidden = false;
     this.setProgress(0, 'uploading');
@@ -626,7 +761,7 @@ class Card {
 
   async clearResults() {
     if (this.job) api(`/api/jobs/${this.job}`, { method: 'DELETE' }).catch(() => {});
-    this.job = null; this.report = null; this.error = null;
+    this.job = null; this.report = null; this.error = null; this.decoded.clear();
     if (this.status === 'done' || this.status === 'error') this.status = this.frames.length ? 'ready' : 'empty';
     this.renderResults(); this.renderTabs(); this.showTab('source'); this.update(); updateGlobal();
   }

@@ -94,6 +94,9 @@ pub struct Settings {
     /// from a @3x source). Every format is produced at each size; files get a `-{w}x{h}` suffix.
     /// Empty = main size only. At most 8, each 0.01..=4.
     pub sizes: Vec<f32>,
+    /// Screen density of the main size (1 = @1x, 3 = @3x …). When set together with `sizes`, files are
+    /// named `name@2x.png` etc. instead of `name-750x1624.png`, which is what app developers expect.
+    pub base_density: Option<f32>,
 }
 
 impl Default for Settings {
@@ -119,6 +122,7 @@ impl Default for Settings {
             target_kb: None,
             lottie_image: LottieImage::Auto,
             sizes: Vec::new(),
+            base_density: None,
         }
     }
 }
@@ -161,6 +165,7 @@ impl Settings {
         sizes.retain(|f| (*f - 1.0).abs() >= 1e-4);
         sizes.truncate(8);
         self.sizes = sizes;
+        self.base_density = self.base_density.filter(|d| d.is_finite() && *d > 0.0).map(|d| d.clamp(0.25, 8.0));
         let clean: String = self
             .name
             .chars()

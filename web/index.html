@@ -105,18 +105,33 @@
             <button type="button" class="btn small clear">Clear</button>
           </div>
           <ol class="strip" aria-label="Frames"></ol>
+          <div class="frame-bar" role="toolbar" aria-label="Selected frame">
+            <span class="fb-info"></span>
+            <span class="fb-btns">
+              <button type="button" class="btn small icon-sm" data-fop="left" aria-label="Move selected frame earlier">◀</button>
+              <button type="button" class="btn small icon-sm" data-fop="replace" aria-label="Replace selected frame">⇄</button>
+              <button type="button" class="btn small icon-sm danger" data-fop="del" aria-label="Delete selected frame">✕</button>
+              <button type="button" class="btn small icon-sm" data-fop="right" aria-label="Move selected frame later">▶</button>
+            </span>
+          </div>
           <div class="player">
             <div class="tabs" role="tablist" aria-label="Preview"></div>
-            <div class="stage checker">
+            <div class="stage checker" data-bg="checker">
               <canvas class="canvas" width="320" height="200" aria-label="Animation preview"></canvas>
               <img class="out-img" alt="Generated output preview" hidden>
               <canvas class="lottie-canvas" hidden aria-label="Lottie preview"></canvas>
               <p class="stage-msg" hidden></p>
             </div>
             <div class="controls">
-              <button class="btn icon play" aria-label="Play">▶</button>
+              <button type="button" class="btn icon play" aria-label="Play"><svg class="i-play" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg><svg class="i-pause" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="1.5" fill="currentColor"/></svg></button>
               <input type="range" class="scrub" min="0" max="0" value="0" aria-label="Frame">
-              <span class="live-fps" aria-live="off">24 fps</span>
+              <span class="live-fps" aria-live="off">1 / 1</span>
+              <span class="zoom" role="group" aria-label="Zoom">
+                <button type="button" class="btn ghost icon-sm zoom-out" aria-label="Zoom out" title="Zoom out"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+                <button type="button" class="btn ghost small zoom-fit" title="Fit to the box / actual size">Fit</button>
+                <button type="button" class="btn ghost icon-sm zoom-in" aria-label="Zoom in" title="Zoom in"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button>
+              </span>
+              <button type="button" class="btn ghost icon-sm bg-toggle" aria-label="Preview background: checkerboard" title="Preview background"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h9V3M12 21v-9h9" fill="currentColor" opacity=".35"/><rect x="3" y="3" width="9" height="9" rx="2" fill="currentColor" opacity=".7"/><rect x="12" y="12" width="9" height="9" rx="2" fill="currentColor" opacity=".7"/></svg></button>
             </div>
           </div>
         </div>
@@ -164,18 +179,25 @@
               </div>
             </div>
             <div class="field">
-              <span class="flabel">Also save smaller copies</span>
-              <span class="chips" role="group" aria-label="Extra sizes">
-                <button type="button" class="chip toggle" data-size="0.75" aria-pressed="false">75%</button>
-                <button type="button" class="chip toggle" data-size="0.6667" aria-pressed="false">2/3</button>
-                <button type="button" class="chip toggle" data-size="0.5" aria-pressed="false">Half</button>
-                <button type="button" class="chip toggle" data-size="0.3333" aria-pressed="false">1/3</button>
-                <button type="button" class="chip toggle" data-size="0.25" aria-pressed="false">Quarter</button>
+              <span class="flabel">Your frames are</span>
+              <span class="seg seg-wide" role="group" aria-label="Density of your frames">
+                <button type="button" class="seg-btn" data-base="1" aria-pressed="true">@1x</button>
+                <button type="button" class="seg-btn" data-base="2" aria-pressed="false">@2x</button>
+                <button type="button" class="seg-btn" data-base="3" aria-pressed="false">@3x</button>
+                <button type="button" class="seg-btn" data-base="4" aria-pressed="false">@4x</button>
               </span>
-              <small class="hint">Each copy gets every format. Made for @3x screens? Pick 2/3 and 1/3 for @2x and @1x.</small>
+            </div>
+            <div class="field">
+              <span class="flabel">Export sizes</span>
+              <span class="chips" role="group" aria-label="Export sizes">
+                <button type="button" class="chip toggle" data-density="1" aria-pressed="false">@1x</button>
+                <button type="button" class="chip toggle" data-density="2" aria-pressed="false">@2x</button>
+                <button type="button" class="chip toggle" data-density="3" aria-pressed="false">@3x</button>
+                <button type="button" class="chip toggle" data-density="4" aria-pressed="false">@4x</button>
+              </span>
               <details class="custom-sizes">
                 <summary>Other sizes</summary>
-                <input type="text" name="sizes" placeholder="e.g. 40%, 0.2" autocomplete="off" spellcheck="false" aria-label="Extra sizes, comma separated">
+                <input type="text" name="sizes" placeholder="e.g. 40%, 0.2" autocomplete="off" spellcheck="false" aria-label="Other sizes, comma separated">
               </details>
             </div>
             <small class="size-caption" aria-live="polite"></small>
@@ -198,25 +220,28 @@
             </div>
           </fieldset>
           <details class="advanced">
-            <summary>Advanced</summary>
-            <div class="grid2">
-              <div class="field"><label>Max colours</label><input type="number" name="max_colors" min="2" max="256" placeholder="auto"></div>
-              <div class="field"><label>Dither</label>
-                <select name="dither"><option value="ordered">Ordered</option><option value="none">None</option></select>
-              </div>
-              <div class="field"><label>Lottie images</label>
-                <select name="lottie_image"><option value="auto">Auto (smallest)</option><option value="png">PNG</option><option value="webp">WebP</option><option value="jpeg">JPEG</option></select>
-              </div>
-              <div class="field"><span class="flabel">Background</span>
-                <span class="row"><label class="inline"><input type="checkbox" name="flatten"> Fill with</label><input type="color" name="background" value="#ffffff" aria-label="Background colour"></span>
-              </div>
-            </div>
-            <div class="checks">
-              <label><input type="checkbox" name="delta" checked> Delta frames</label>
-              <label><input type="checkbox" name="dedupe" checked> Merge duplicates</label>
-              <label><input type="checkbox" name="reverse"> Reverse</label>
-              <label><input type="checkbox" name="pingpong"> Ping-pong</label>
-            </div>
+            <summary>More options</summary>
+            <p class="opt-group">Playback</p>
+            <label class="opt"><span class="opt-text"><strong>Play backwards</strong><small>Reverse the order of the frames.</small></span>
+              <input type="checkbox" class="switch" role="switch" name="reverse"></label>
+            <label class="opt"><span class="opt-text"><strong>Bounce</strong><small>Play forward, then back again (ping-pong).</small></span>
+              <input type="checkbox" class="switch" role="switch" name="pingpong"></label>
+
+            <p class="opt-group">Look</p>
+            <div class="opt"><span class="opt-text"><strong>Fill see-through areas</strong><small>Put a solid colour behind transparent pixels.</small></span>
+              <span class="opt-ctl"><input type="color" name="background" value="#ffffff" aria-label="Fill colour"><input type="checkbox" class="switch" role="switch" name="flatten" aria-label="Fill see-through areas"></span></div>
+            <label class="opt"><span class="opt-text"><strong>Colour limit</strong><small>Fewer colours, smaller files. Auto follows Quality.</small></span>
+              <input type="number" name="max_colors" min="2" max="256" placeholder="Auto" inputmode="numeric" class="opt-num"></label>
+            <label class="opt"><span class="opt-text"><strong>Smooth gradients</strong><small>Fine dot pattern that hides colour banding.</small></span>
+              <select name="dither" class="opt-select"><option value="ordered">On</option><option value="none">Off</option></select></label>
+
+            <p class="opt-group">File size tricks</p>
+            <label class="opt"><span class="opt-text"><strong>Store only what changes</strong><small>Each frame saves just the part that moved.</small></span>
+              <input type="checkbox" class="switch" role="switch" name="delta" checked></label>
+            <label class="opt"><span class="opt-text"><strong>Merge repeated frames</strong><small>Identical frames are stored once and shown longer.</small></span>
+              <input type="checkbox" class="switch" role="switch" name="dedupe" checked></label>
+            <label class="opt"><span class="opt-text"><strong>Images inside Lottie</strong><small>Auto picks the smallest. Use PNG for very old players.</small></span>
+              <select name="lottie_image" class="opt-select"><option value="auto">Auto</option><option value="png">PNG</option><option value="webp">WebP</option><option value="jpeg">JPEG</option></select></label>
           </details>
           <button type="submit" class="btn primary generate">Generate</button>
           <small class="gen-hint hint" aria-live="polite"></small>

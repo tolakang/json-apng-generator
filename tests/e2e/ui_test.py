@@ -63,7 +63,13 @@ def run_viewport(browser, base, label, viewport, mobile, results):
     expect(card.locator(".thumb")).to_have_count(len(BALL))
     expect(card.locator(".pill")).to_have_text("Ready")
     # reorder + delete + re-sort through the UI controls
-    card.locator(".thumb").nth(1).locator("[data-op=left]").click()
+    if mobile:
+        # phones: tap a tile to select it, then use the frame bar
+        card.locator(".thumb").nth(1).locator(".pic").click()
+        expect(card.locator(".fb-info")).to_contain_text("Frame 2 of")
+        card.locator(".frame-bar [data-fop=left]").click()
+    else:
+        card.locator(".thumb").nth(1).locator("[data-op=left]").click()
     expect(card.locator(".thumb").first.locator(".meta").first).to_have_text(os.path.basename(BALL[1]))
     card.locator(".sort").click()
     expect(card.locator(".thumb").first.locator(".meta").first).to_have_text(os.path.basename(BALL[0]))
@@ -82,12 +88,26 @@ def run_viewport(browser, base, label, viewport, mobile, results):
     expect(card.locator(".result")).to_have_count(4)
 
     # 4. Preview each output tab; the dotLottie player must paint pixels.
-    card.locator(".tab", has_text="APNG").click()
-    expect(card.locator(".out-img")).to_be_visible()
-    page.wait_for_function("img => img.complete && img.naturalWidth > 0", arg=card.locator(".out-img").element_handle())
-    card.locator(".tab", has_text="WEBP").click()
-    page.wait_for_function("img => img.complete && img.naturalWidth > 0 && img.src.includes('.webp')", arg=card.locator(".out-img").element_handle())
-    card.locator(".tab", has_text="DOTLOTTIE").click()
+    # APNG / WebP are decoded into frames so they can be paused, scrubbed and zoomed.
+    for tab in ("APNG", "WebP"):
+        card.locator(".tab", has_text=tab).click()
+        expect(card.locator(".canvas")).to_be_visible(timeout=30_000)
+        page.wait_for_function("s => Number(s.max) > 0", arg=card.locator(".scrub").element_handle(), timeout=30_000)
+        frames = int(card.locator(".scrub").get_attribute("max")) + 1
+        assert frames > 1, f"{tab}: output frames not decoded"
+        card.locator(".play").click()  # pause
+        assert card.locator(".play").get_attribute("aria-label") == "Play", f"{tab}: pause failed"
+        card.locator(".scrub").fill("1")
+        assert card.locator(".live-fps").inner_text().startswith("2 /"), card.locator(".live-fps").inner_text()
+        w0 = card.locator(".canvas").bounding_box()["width"]
+        card.locator(".zoom-fit").click()  # actual size
+        card.locator(".zoom-in").click()
+        w1 = card.locator(".canvas").bounding_box()["width"]
+        assert w1 > w0 * 1.2, f"{tab}: zoom did not enlarge ({w0} -> {w1})"
+        card.locator(".zoom-fit").click()
+        card.locator(".zoom-fit").click() if card.locator(".zoom-fit").inner_text() != "Fit" else None
+        print(f"{label}: {tab} preview {frames} frames, pause/scrub/zoom ok")
+    card.locator(".tab", has_text="dotLottie").click()
     lc = card.locator(".lottie-canvas")
     expect(lc).to_be_visible(timeout=30_000)
     painted = page.wait_for_function(

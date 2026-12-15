@@ -467,3 +467,91 @@ dialog .row { margin-top: var(--s5); }
 .custom-sizes summary { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); font-weight: var(--fw-semi); width: fit-content; }
 .custom-sizes summary:hover { color: var(--text); }
 .custom-sizes[open] summary { margin-bottom: 6px; }
+
+/* The density chip of your own frames is always on and cannot be turned off. */
+.chip.toggle.main { cursor: default; } /* same 'on' look: your own size is always exported */
+.chip.toggle { font-family: var(--mono); font-weight: 600; }
+
+/* Player: play/pause icon swap, frame counter, zoom and background controls. */
+.play .i-pause { display: none; }
+.play.playing .i-pause { display: block; }
+.play.playing .i-play { display: none; }
+.live-fps { min-width: 64px; }
+.zoom { display: inline-flex; align-items: center; gap: 2px; padding-left: var(--s2); border-left: 1px solid var(--border); }
+.zoom-fit { min-width: 52px; font-family: var(--mono); font-size: var(--fs-xs); }
+.stage.zoomed { place-items: safe center; overflow: auto; }
+.stage[data-bg="light"] { background: #ffffff; }
+.stage[data-bg="dark"] { background: #0b0b0c; }
+.stage .canvas, .stage .out-img { image-rendering: auto; }
+.stage.zoomed .canvas, .stage.zoomed .out-img { image-rendering: pixelated; }
+@media (max-width: 520px) {
+  /* Phones: play + scrub on the first row, counter and view tools on the second. */
+  .controls { flex-wrap: wrap; row-gap: var(--s1); }
+  .controls .scrub { flex: 1 1 calc(100% - 60px); }
+  .live-fps { min-width: 0; text-align: left; margin-right: auto; }
+  .zoom { border-left: 0; padding-left: 0; }
+}
+
+/* "More options": one row per option, plain title + one-line explanation, control on the right. */
+.opt-group { margin: var(--s4) 0 var(--s1); font-size: var(--fs-xs); font-weight: var(--fw-semi); color: var(--muted); }
+.advanced .opt-group:first-of-type { margin-top: 0; }
+.opt {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s4);
+  padding: var(--s3) 0; border-bottom: 1px solid var(--border); cursor: pointer;
+}
+.opt:last-child { border-bottom: 0; }
+div.opt { cursor: default; }
+.opt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.opt-text strong { font-size: var(--fs-md); font-weight: var(--fw-semi); color: var(--text); }
+.opt-text small { font-size: var(--fs-xs); color: var(--muted); line-height: 1.4; }
+.opt-ctl { display: inline-flex; align-items: center; gap: var(--s2); flex: none; }
+.opt .opt-num { width: 96px; flex: none; }
+.opt .opt-select { width: auto; min-width: 104px; flex: none; }
+
+/* Switch: a checkbox drawn as a track and knob. */
+input[type="checkbox"].switch {
+  width: 38px; height: 22px; border-radius: var(--r-pill); border: 0; background: var(--surface-3);
+  position: relative; display: inline-block; flex: none; transition: background var(--t) var(--ease);
+}
+input[type="checkbox"].switch::before {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .25); transform: none; -webkit-mask: none; mask: none;
+  transition: transform var(--t) var(--ease);
+}
+input[type="checkbox"].switch:checked { background: var(--primary); }
+input[type="checkbox"].switch:checked::before { transform: translateX(16px); background: var(--primary-ink); }
+input[type="checkbox"].switch:hover { background: color-mix(in srgb, var(--surface-3) 70%, var(--muted)); }
+input[type="checkbox"].switch:checked:hover { background: var(--primary-hover); }
+
+/* Desktop: the frames + preview column stays in view while the settings scroll. */
+@media (min-width: 960px) {
+  .card-body > .media { position: sticky; top: 72px; align-self: start; max-height: calc(100vh - 88px); overflow: auto; scrollbar-width: thin; }
+}
+
+/* Phones: a dense grid of small tiles (number only); tap a tile to pick it, then act on it in the bar. */
+.frame-bar { display: none; }
+@media (max-width: 640px) {
+  .topbar { position: static; }
+  .strip { --th: 64px; grid-template-columns: repeat(auto-fill, minmax(max(52px, calc(var(--th) * var(--ar, 1))), 1fr)); gap: 6px; max-height: 236px; }
+  .strip[data-size="s"] { --th: 48px; }
+  .strip[data-size="l"] { --th: 96px; }
+  .thumb { padding: 3px; border-radius: var(--r-sm); }
+  .thumb .meta, .thumb .ops { display: none; }
+  .thumb .idx { top: 2px; left: 2px; font-size: 10px; line-height: 15px; padding: 0 4px; min-width: 16px; }
+  .thumb.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .card:not(.no-frames) .frame-bar {
+    display: flex; align-items: center; gap: var(--s2); padding: 6px 6px 6px var(--s3);
+    border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-subtle);
+  }
+  .fb-info { flex: 1; min-width: 0; font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fb-btns { display: flex; gap: 4px; }
+  .fb-btns .btn { width: 36px; min-height: 36px; }
+}
+
+/* Once frames are in, the drop zone shrinks to one line on phones. */
+@media (max-width: 640px) {
+  .card:not(.no-frames) .drop { padding: var(--s3); flex-direction: row; flex-wrap: wrap; justify-content: center; gap: var(--s2); }
+  .card:not(.no-frames) .drop :is(.drop-icon, strong, span:not(.row)) { display: none; }
+  .card:not(.no-frames) .drop .row { margin: 0; }
+  .toolbar .count { flex-basis: 100%; }
+}
