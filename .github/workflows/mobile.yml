@@ -21,6 +21,8 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" > /dev/null
+          # ANDROID_HOME is a runner variable, not part of the `env` expression context, so export it here
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
@@ -30,8 +32,6 @@ jobs:
       - run: cargo install tauri-cli --version "^2" --locked
       - name: Init + icons
         working-directory: src-tauri
-        env:
-          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
         run: |
           cargo tauri icon app-icon.png
           cargo tauri android init
@@ -48,8 +48,6 @@ jobs:
           PROPS
       - name: Build APK/AAB
         working-directory: src-tauri
-        env:
-          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
         run: cargo tauri android build
       - uses: actions/upload-artifact@v4
         with:

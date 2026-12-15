@@ -63,7 +63,9 @@ def main():
             page.fill("#token-input", TOKEN)
             page.locator("#token-dialog button[value=ok]").click()
             expect(dlg).to_be_hidden()
-            check("token dialog saves token", page.evaluate("localStorage.getItem('framecraft:token')") == TOKEN)
+            # the dialog's close event (which stores the token) fires a task after the dialog hides
+            page.wait_for_function(f"localStorage.getItem('framecraft:token') === '{TOKEN}'", timeout=5_000)
+            check("token dialog saves token", True)
 
             card = page.locator(".card").first
             expect(card).to_be_visible()
