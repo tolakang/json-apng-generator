@@ -23,7 +23,7 @@ docker compose up -d
 ```
 The image is `debian:bookworm-slim`, runs as UID 10001, and has a `HEALTHCHECK` (`framecraft health`).
 Prebuilt multi-arch images (amd64 + arm64) are pushed by `.github/workflows/docker.yml` to
-`ghcr.io/tolakang/framecraft:latest` on every push to `main`. The package is private when the repo is
+`ghcr.io/tolakang/json-apng-generator:latest` on every push to `main`. The package is private when the repo is
 private: `docker login ghcr.io` with a PAT that has `read:packages`, or make the package public.
 
 ## 2. Plain VPS with systemd
@@ -42,10 +42,10 @@ body-size limit equal to `FRAMECRAFT_MAX_UPLOAD_MB`.
    On Oracle Cloud also open ports 80/443 in the VCN security list **and** in the instance firewall
    (`sudo iptables -I INPUT -p tcp --dport 80 -j ACCEPT`, same for 443, then persist).
 2. **Create Project → Create Service → Application.**
-3. Source: GitHub → `tolakang/framecraft`, branch `main` (connect the GitHub App in Dokploy settings first;
+3. Source: GitHub → `tolakang/json-apng-generator`, branch `main` (connect the GitHub App in Dokploy settings first;
    private repo is fine).
    *Faster on small ARM boxes:* instead choose **Docker** source and image
-   `ghcr.io/tolakang/framecraft:latest` (built for arm64 by CI), with GHCR credentials under Registry.
+   `ghcr.io/tolakang/json-apng-generator:latest` (built for arm64 by CI), with GHCR credentials under Registry.
 4. Build type: **Dockerfile**, path `Dockerfile`, context `.`. (Building Rust on a 1-OCPU box takes a while;
    the 4-OCPU/24 GB Ampere free tier builds in a few minutes.)
 5. **Environment:** `FRAMECRAFT_TOKEN=<long random>`, `FRAMECRAFT_MAX_JOBS=2`, `FRAMECRAFT_MAX_UPLOAD_MB=200`.

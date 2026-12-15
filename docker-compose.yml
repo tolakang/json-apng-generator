@@ -1,6 +1,6 @@
 services:
   framecraft:
-    image: ghcr.io/tolakang/framecraft:latest
+    image: ghcr.io/tolakang/json-apng-generator:latest
     build: .
     restart: unless-stopped
     ports:
