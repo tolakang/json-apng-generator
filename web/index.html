@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>FrameCraft</title>
+  <meta name="description" content="Turn image sequences into small APNG, animated WebP, Lottie and dotLottie files.">
+  <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    // Apply the saved theme before first paint to avoid a flash.
+    try { const t = localStorage.getItem('framecraft:theme'); if (t) document.documentElement.dataset.theme = t; } catch (_) {}
+  </script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#cards">Skip to projects</a>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icons/icon.svg" alt="" width="28" height="28">
+      <span>FrameCraft</span>
+    </div>
+    <nav class="actions" aria-label="Global actions">
+      <button id="new-card" class="btn">+ New card</button>
+      <button id="generate-all" class="btn primary">Generate all</button>
+      <button id="download-all" class="btn" disabled>Download all</button>
+      <button id="theme-toggle" class="btn icon" aria-label="Toggle dark or light theme" title="Theme"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+    </nav>
+  </header>
+
+  <main id="cards" class="cards" aria-live="polite"></main>
+
+  <p class="foot">
+    <span id="server-info">Connecting…</span> ·
+    Output stays on your server and expires automatically.
+  </p>
+
+  <dialog id="token-dialog" aria-labelledby="token-title">
+    <form method="dialog">
+      <h2 id="token-title">Access token</h2>
+      <p>This server needs a token. Ask the person who runs it.</p>
+      <label for="token-input">Token</label>
+      <input id="token-input" type="password" autocomplete="current-password" required>
+      <div class="row end">
+        <button value="cancel" class="btn" formnovalidate>Cancel</button>
+        <button value="ok" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="card-tpl">
+    <section class="card" aria-label="Project">
+      <header class="card-head">
+        <button class="btn icon collapse" aria-expanded="true" aria-label="Collapse card">▾</button>
+        <label class="sr-only">Project name</label>
+        <input class="name" value="animation" maxlength="64" aria-label="Project name" spellcheck="false">
+        <span class="pill" data-state="empty">Empty</span>
+        <span class="spacer"></span>
+        <button class="btn icon dup" aria-label="Duplicate card" title="Duplicate">⧉</button>
+        <button class="btn icon remove" aria-label="Remove card" title="Remove">✕</button>
+      </header>
+      <div class="card-body">
+        <div class="col media">
+          <div class="drop" tabindex="0" role="button" aria-label="Add frames: drop images or folders here, or press Enter to choose files">
+            <strong>Drop frames or a folder</strong>
+            <span>PNG, JPG, GIF, WebP, BMP, TIFF, ICO, TGA, QOI, PNM, SVG</span>
+            <span class="row">
+              <button type="button" class="btn small pick-files">Choose files</button>
+              <button type="button" class="btn small pick-folder">Choose folder</button>
+            </span>
+            <input type="file" class="file-input" multiple accept="image/*,.svg,.qoi,.tga,.pnm,.ppm,.pgm,.pbm,.pam" hidden>
+            <input type="file" class="folder-input" webkitdirectory multiple hidden>
+            <input type="file" class="replace-input" accept="image/*,.svg,.qoi,.tga,.pnm,.ppm,.pgm,.pbm,.pam" hidden>
+          </div>
+          <div class="toolbar" role="toolbar" aria-label="Frame tools">
+            <span class="count">0 frames</span>
+            <span class="spacer"></span>
+            <button class="btn small sort" title="Natural sort by file name">A→Z</button>
+            <button class="btn small rev">Reverse</button>
+            <button class="btn small clear">Clear</button>
+          </div>
+          <ol class="strip" aria-label="Frames"></ol>
+          <div class="player">
+            <div class="tabs" role="tablist" aria-label="Preview"></div>
+            <div class="stage checker">
+              <canvas class="canvas" width="320" height="200" aria-label="Animation preview"></canvas>
+              <img class="out-img" alt="Generated output preview" hidden>
+              <canvas class="lottie-canvas" hidden aria-label="Lottie preview"></canvas>
+              <p class="stage-msg" hidden></p>
+            </div>
+            <div class="controls">
+              <button class="btn icon play" aria-label="Play">▶</button>
+              <input type="range" class="scrub" min="0" max="0" value="0" aria-label="Frame">
+              <span class="live-fps" aria-live="off">0 fps</span>
+            </div>
+          </div>
+        </div>
+        <form class="col settings" autocomplete="off">
+          <div class="field">
+            <label>Preset</label>
+            <select name="preset">
+              <option value="mobile-tiny">Mobile tiny</option>
+              <option value="balanced" selected>Balanced</option>
+              <option value="high">High quality</option>
+              <option value="lossless">Lossless</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+          <fieldset class="formats">
+            <legend>Outputs</legend>
+            <label><input type="checkbox" name="fmt" value="apng"> APNG</label>
+            <label><input type="checkbox" name="fmt" value="webp"> WebP</label>
+            <label><input type="checkbox" name="fmt" value="dotlottie"> dotLottie</label>
+            <label><input type="checkbox" name="fmt" value="lottie"> Lottie JSON</label>
+          </fieldset>
+          <div class="field">
+            <label>Quality <output name="qout">80</output></label>
+            <input type="range" name="quality" min="1" max="100" value="80">
+            <small class="caption"></small>
+          </div>
+          <div class="grid2">
+            <div class="field"><label>FPS</label><input type="number" name="fps" min="0.1" max="240" step="any" value="24"></div>
+            <div class="field"><label>Loops <small>(0 = forever)</small></label><input type="number" name="loop_count" min="0" max="65535" value="0"></div>
+            <div class="field"><label>Effort</label>
+              <select name="effort"><option value="1">1 · fast</option><option value="2" selected>2 · balanced</option><option value="3">3 · max (slow)</option></select>
+            </div>
+            <div class="field"><label>Target size, KB</label><input type="number" name="target_kb" min="1" placeholder="none"></div>
+            <div class="field"><label>Width</label><input type="number" name="width" min="1" max="4096" placeholder="auto"></div>
+            <div class="field"><label>Height</label><input type="number" name="height" min="1" max="4096" placeholder="auto"></div>
+            <div class="field"><label>Scale %</label><input type="number" name="scale_pct" min="1" max="400" placeholder="100"></div>
+            <div class="field"><label>Fit</label>
+              <select name="fit"><option value="contain">Contain</option><option value="cover">Cover</option><option value="stretch">Stretch</option></select>
+            </div>
+          </div>
+          <details class="advanced">
+            <summary>Advanced</summary>
+            <div class="grid2">
+              <div class="field"><label>Max colours</label><input type="number" name="max_colors" min="2" max="256" placeholder="auto"></div>
+              <div class="field"><label>Dither</label>
+                <select name="dither"><option value="ordered">Ordered</option><option value="none">None</option></select>
+              </div>
+              <div class="field"><label>Lottie images</label>
+                <select name="lottie_image"><option value="auto">Auto (smallest)</option><option value="png">PNG</option><option value="webp">WebP</option><option value="jpeg">JPEG</option></select>
+              </div>
+              <div class="field"><label>Flatten onto</label>
+                <span class="row"><input type="checkbox" name="flatten" aria-label="Flatten onto a colour"><input type="color" name="background" value="#ffffff" aria-label="Background colour"></span>
+              </div>
+            </div>
+            <div class="checks">
+              <label><input type="checkbox" name="delta" checked> Delta frames</label>
+              <label><input type="checkbox" name="dedupe" checked> Merge duplicates</label>
+              <label><input type="checkbox" name="reverse"> Reverse</label>
+              <label><input type="checkbox" name="pingpong"> Ping-pong</label>
+            </div>
+          </details>
+          <button type="submit" class="btn primary generate">Generate</button>
+          <div class="progress" hidden><div class="bar"></div><span class="stage-label"></span></div>
+          <div class="results" aria-live="polite"></div>
+        </form>
+      </div>
+    </section>
+  </template>
+</body>
+</html>

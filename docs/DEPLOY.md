@@ -1,0 +1,92 @@
+# Deploy
+
+FrameCraft is one binary (`framecraft`) with the web UI embedded. Pick one way to run it.
+
+## Configuration (environment)
+| Variable | Default | Meaning |
+|---|---|---|
+| `FRAMECRAFT_ADDR` | `0.0.0.0:8080` | listen address |
+| `FRAMECRAFT_MAX_UPLOAD_MB` | `200` | max request body per job |
+| `FRAMECRAFT_MAX_JOBS` | `2` | jobs encoding at once (each job also uses all cores via rayon) |
+| `FRAMECRAFT_TTL_MIN` | `60` | finished jobs are deleted after this many minutes |
+| `FRAMECRAFT_TOKEN` | unset | if set, the API needs `Authorization: Bearer <token>` or `?token=` |
+
+RAM: results are kept in memory. Budget roughly `max_jobs × decoded frames` (W×H×4 bytes × frames × ~3) plus
+stored outputs. 2 GB is plenty for typical UI animations.
+
+## 1. Docker / docker compose
+```bash
+docker build -t framecraft .
+docker run -d --name framecraft -p 8080:8080 -e FRAMECRAFT_TOKEN=change-me framecraft
+# or
+docker compose up -d
+```
+The image is `debian:bookworm-slim`, runs as UID 10001, and has a `HEALTHCHECK` (`framecraft health`).
+Prebuilt multi-arch images (amd64 + arm64) are pushed by `.github/workflows/docker.yml` to
+`ghcr.io/tolakang/framecraft:latest` on every push to `main`. The package is private when the repo is
+private: `docker login ghcr.io` with a PAT that has `read:packages`, or make the package public.
+
+## 2. Plain VPS with systemd
+```bash
+cargo build --release -p framecraft-server
+sudo install -m755 target/release/framecraft /usr/local/bin/
+sudo useradd --system --no-create-home framecraft
+sudo cp deploy/framecraft.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now framecraft
+```
+Reverse proxy with TLS: `deploy/Caddyfile` (automatic HTTPS) or `deploy/nginx.conf` + certbot. Keep the
+body-size limit equal to `FRAMECRAFT_MAX_UPLOAD_MB`.
+
+## 3. Dokploy (works on an ARM64 Oracle Cloud VPS)
+1. Install Dokploy on the VPS (`curl -sSL https://dokploy.com/install.sh | sh`), open `http://<ip>:3000`.
+   On Oracle Cloud also open ports 80/443 in the VCN security list **and** in the instance firewall
+   (`sudo iptables -I INPUT -p tcp --dport 80 -j ACCEPT`, same for 443, then persist).
+2. **Create Project → Create Service → Application.**
+3. Source: GitHub → `tolakang/framecraft`, branch `main` (connect the GitHub App in Dokploy settings first;
+   private repo is fine).
+   *Faster on small ARM boxes:* instead choose **Docker** source and image
+   `ghcr.io/tolakang/framecraft:latest` (built for arm64 by CI), with GHCR credentials under Registry.
+4. Build type: **Dockerfile**, path `Dockerfile`, context `.`. (Building Rust on a 1-OCPU box takes a while;
+   the 4-OCPU/24 GB Ampere free tier builds in a few minutes.)
+5. **Environment:** `FRAMECRAFT_TOKEN=<long random>`, `FRAMECRAFT_MAX_JOBS=2`, `FRAMECRAFT_MAX_UPLOAD_MB=200`.
+6. **Domains:** add your domain, container port **8080**, HTTPS on (Let's Encrypt). Point an `A` record at the VPS.
+7. Deploy. Check **Logs** for `FrameCraft … listening on http://0.0.0.0:8080`, then open the domain.
+8. Optional: enable auto-deploy on push (webhook) in the service's **Deployments** tab.
+
+## 4. Desktop installers (Tauri 2)
+`src-tauri/` starts the embedded server on `127.0.0.1:<random port>` and opens a webview to it.
+```bash
+cargo install tauri-cli --version "^2" --locked
+cd src-tauri && cargo tauri icon app-icon.png && cargo tauri build
+```
+Linux needs `libwebkit2gtk-4.1-dev librsvg2-dev` (and `patchelf` for AppImage).
+CI: push a tag `v*` → `.github/workflows/release-desktop.yml` builds macOS arm64 + x64 (.app/.dmg),
+Windows (.msi + NSIS .exe) and Linux (.deb + .AppImage) into a **draft** GitHub release.
+
+Signing (optional, secrets in repo settings → Secrets → Actions):
+- macOS: `APPLE_CERTIFICATE` (base64 .p12), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`,
+  notarisation `APPLE_ID`, `APPLE_PASSWORD` (app-specific), `APPLE_TEAM_ID`. Unsigned builds work but
+  Gatekeeper warns.
+- Windows: unsigned installers trigger SmartScreen; add a code-signing certificate via `tauri.conf.json`
+  `bundle.windows.certificateThumbprint` or a signing command when you have one.
+
+## 5. Mobile apps (Tauri 2 Android / iOS) — untested
+`.github/workflows/mobile.yml` runs `cargo tauri android init/build` and `cargo tauri ios init/build`.
+- Android signing: create an upload key (`keytool -genkey -v -keystore upload.jks -alias upload -keyalg RSA
+  -keysize 2048 -validity 10000`) and set `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+  `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. You also need to wire `keystore.properties` into
+  `gen/android/app/build.gradle.kts` once after `android init` (see Tauri's Android signing guide) and commit
+  `src-tauri/gen/android`.
+- iOS: needs an Apple Developer account; set `APPLE_TEAM_ID` and an App Store Connect API key
+  (`APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_PATH`). Run `cargo tauri ios init` once on a Mac and
+  commit `src-tauri/gen/apple` for repeatable CI builds.
+- The server runs inside the app process on 127.0.0.1; Android needs cleartext to localhost allowed
+  (Tauri's generated network security config usually permits it; verify on a device).
+
+## 6. PWA fallback
+Open the web app on a phone and use **Add to Home Screen** / **Install app**. The service worker caches only
+the shell (HTML/CSS/JS/icons); encoding still happens on the server, so the phone needs to reach it.
+
+Sources: [Tauri 2 distribution](https://v2.tauri.app/distribute/),
+[Tauri GitHub pipeline](https://v2.tauri.app/distribute/pipelines/github/),
+[tauri-action](https://github.com/tauri-apps/tauri-action), [Dokploy docs](https://docs.dokploy.com/).

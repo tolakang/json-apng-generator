@@ -1,0 +1,7 @@
+target
+samples
+docs
+tests
+src-tauri
+.git
+*.zip

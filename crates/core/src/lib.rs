@@ -1,0 +1,383 @@
+//! FrameCraft core: image sequence → APNG, Lottie JSON, dotLottie v2 and animated WebP.
+//!
+//! Entry point: [`render`]. Pure engine, no web code.
+
+pub mod apng;
+pub mod decode;
+pub mod lottie;
+pub mod quant;
+pub mod resize;
+pub mod settings;
+pub mod webp;
+
+pub use decode::InputFile;
+pub use settings::{Dither, Fit, Format, LottieImage, Settings};
+
+use image::RgbaImage;
+use rayon::prelude::*;
+use serde::Serialize;
+use settings::{quality_to_colors, quality_to_tolerance};
+use std::time::Instant;
+
+pub const MAX_FRAMES: usize = 3000;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("could not decode {0}: {1}")]
+    Decode(String, String),
+    #[error("invalid input: {0}")]
+    Invalid(String),
+    #[error("encode failed: {0}")]
+    Encode(String),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Zip(#[from] zip::result::ZipError),
+}
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Output {
+    pub name: String,
+    pub format: Format,
+    pub mime: &'static str,
+    pub size: usize,
+    /// Quality actually used (differs from the request when a target size was searched).
+    pub quality: u8,
+    pub encode_ms: u64,
+    pub note: Option<String>,
+    #[serde(skip)]
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Stats {
+    pub frames_in: usize,
+    /// Frames after reverse/ping-pong, before merging.
+    pub frames_timeline: usize,
+    /// Distinct consecutive frames actually encoded.
+    pub frames_unique: usize,
+    pub width: u32,
+    pub height: u32,
+    pub source_bytes: usize,
+    pub decode_ms: u64,
+    pub total_ms: u64,
+    pub duration_ms: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Report {
+    pub outputs: Vec<Output>,
+    pub warnings: Vec<String>,
+    pub stats: Stats,
+}
+
+/// Progress callback: fraction 0..=1 and a short stage label.
+pub type Progress<'a> = &'a (dyn Fn(f32, &str) + Sync);
+
+/// Decoded, fitted, ordered frames plus their durations in ticks (1 tick = 1/fps s).
+pub struct Timeline {
+    pub frames: Vec<RgbaImage>,
+    pub durations: Vec<u32>,
+}
+
+/// Decode, resize/fit, flatten, reverse/ping-pong and merge identical consecutive frames.
+pub fn prepare(files: &[InputFile], s: &Settings, progress: Progress) -> Result<(Timeline, Stats)> {
+    if files.is_empty() {
+        return Err(Error::Invalid("no frames".into()));
+    }
+    if files.len() > MAX_FRAMES {
+        return Err(Error::Invalid(format!("too many frames ({} > {MAX_FRAMES})", files.len())));
+    }
+    let t0 = Instant::now();
+    let first = &files[0];
+    let src_size = decode::probe_size(&first.name, &first.bytes)?;
+    let (w, h) = resize::canvas_size(src_size, s.width, s.height, s.scale_pct);
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    let n = files.len();
+    let bg = s.background_rgb();
+    let mut frames: Vec<RgbaImage> = files
+        .par_iter()
+        .map(|f| {
+            let mut img = if decode::is_svg(&f.name, &f.bytes) {
+                decode::render_svg(&f.bytes, w, h, s.fit)?
+            } else {
+                resize::fit_into(&decode::decode_raster(&f.name, &f.bytes)?, w, h, s.fit)
+            };
+            if let Some(bg) = bg {
+                resize::flatten(&mut img, bg);
+            }
+            resize::clean_transparent(&mut img);
+            let k = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            progress(0.3 * k as f32 / n as f32, "decoding");
+            Ok(img)
+        })
+        .collect::<Result<_>>()?;
+    if s.reverse {
+        frames.reverse();
+    }
+    if s.pingpong && frames.len() > 2 {
+        let back: Vec<RgbaImage> = frames[1..frames.len() - 1].iter().rev().cloned().collect();
+        frames.extend(back);
+    }
+    let frames_timeline = frames.len();
+    let mut out = Timeline { frames: Vec::with_capacity(frames.len()), durations: Vec::new() };
+    for f in frames {
+        if s.dedupe && out.frames.last() == Some(&f) {
+            *out.durations.last_mut().unwrap() += 1;
+        } else {
+            out.frames.push(f);
+            out.durations.push(1);
+        }
+    }
+    let stats = Stats {
+        frames_in: n,
+        frames_timeline,
+        frames_unique: out.frames.len(),
+        width: w,
+        height: h,
+        source_bytes: files.iter().map(|f| f.bytes.len()).sum(),
+        decode_ms: t0.elapsed().as_millis() as u64,
+        total_ms: 0,
+        duration_ms: (frames_timeline as f64 * 1000.0 / s.fps as f64).round() as u64,
+    };
+    Ok((out, stats))
+}
+
+/// Encode APNG at a given quality. Returns bytes and an optional note for the user.
+pub fn encode_apng(tl: &Timeline, s: &Settings, quality: u8, effort: u8) -> (Vec<u8>, Option<String>) {
+    let enc = |frames: &[RgbaImage], pal: Option<&quant::Palette>, tol: u8, effort: u8| {
+        apng::encode(&apng::ApngParams {
+            frames,
+            durations: &tl.durations,
+            fps: s.fps,
+            loops: s.loop_count,
+            palette: pal,
+            tolerance: tol,
+            delta: s.delta,
+            effort,
+            zopfli_iters: None,
+            deadline: None,
+        })
+        .0
+    };
+    // Few colours: an exact palette is lossless and almost always smallest.
+    if let Some(pal) = quant::exact_palette(&tl.frames, 256) {
+        let note = Some(format!("exact {}-colour palette (lossless colours)", pal.len()));
+        let lossless = enc(&tl.frames, Some(&pal), 0, effort);
+        if quality >= 100 {
+            return (lossless, note);
+        }
+        // Tolerance can still drop near-identical pixels, but never ship it if it is larger.
+        let lossy = enc(&tl.frames, Some(&pal), quality_to_tolerance(quality), effort);
+        return (if lossy.len() < lossless.len() { lossy } else { lossless }, note);
+    }
+    if quality >= 100 {
+        return (enc(&tl.frames, None, 0, effort), None);
+    }
+    let tol = quality_to_tolerance(quality);
+    let colors = quality_to_colors(quality).min(s.max_colors.unwrap_or(256) as usize);
+    let probe_effort = effort.min(2);
+    let pal = quant::build_palette(&tl.frames, colors, s.effort);
+    let qframes = quant::remap(&tl.frames, &pal, s.dither);
+    // Compare palette vs true-colour (with tolerance) vs lossless at the same effort.
+    let ((pal_probe, tc_probe), lossless_probe) = rayon::join(
+        || rayon::join(|| enc(&qframes, Some(&pal), tol, probe_effort), || enc(&tl.frames, None, tol, probe_effort)),
+        || enc(&tl.frames, None, 0, probe_effort),
+    );
+    let use_palette = pal_probe.len() <= tc_probe.len();
+    let mut note = (!use_palette).then(|| {
+        format!(
+            "true-colour delta APNG was smaller than a {}-colour palette ({} vs {} bytes), so it was used",
+            pal.len(),
+            tc_probe.len(),
+            pal_probe.len()
+        )
+    });
+    let lossy = if effort == probe_effort {
+        if use_palette {
+            pal_probe
+        } else {
+            tc_probe
+        }
+    } else if use_palette {
+        enc(&qframes, Some(&pal), tol, effort)
+    } else {
+        enc(&tl.frames, None, tol, effort)
+    };
+    // Hard rule: never ship a lossy file larger than the lossless one.
+    if lossy.len() > lossless_probe.len() {
+        let ll = if effort == probe_effort { lossless_probe } else { enc(&tl.frames, None, 0, effort) };
+        note = Some("lossless was not larger than lossy, so the lossless APNG was shipped".into());
+        return (ll, note);
+    }
+    (lossy, note)
+}
+
+fn encode_webp(tl: &Timeline, s: &Settings, quality: u8, effort: u8) -> Result<(Vec<u8>, Option<String>)> {
+    let lossy = webp::encode_anim(&tl.frames, &tl.durations, s.fps, s.loop_count, quality, effort)?;
+    if quality >= 100 {
+        return Ok((lossy, None));
+    }
+    let lossless = webp::encode_anim(&tl.frames, &tl.durations, s.fps, s.loop_count, 100, effort.min(2))?;
+    if lossless.len() <= lossy.len() {
+        return Ok((lossless, Some("lossless WebP was not larger than lossy, so it was shipped".into())));
+    }
+    Ok((lossy, None))
+}
+
+type EncFn<'a> = dyn Fn(u8, u8) -> Result<(Vec<u8>, Option<String>)> + Sync + 'a;
+
+/// Encode at `quality`; if a target size is set and missed, binary-search quality downwards.
+fn with_target(
+    s: &Settings,
+    warnings: &mut Vec<String>,
+    label: &str,
+    f: &EncFn,
+    measure: &dyn Fn(&[u8]) -> usize,
+) -> Result<(Vec<u8>, Option<String>, u8)> {
+    let (bytes, note) = f(s.quality, s.effort)?;
+    let Some(target) = s.target_kb.map(|k| k as usize * 1024) else {
+        return Ok((bytes, note, s.quality));
+    };
+    if measure(&bytes) <= target {
+        return Ok((bytes, note, s.quality));
+    }
+    let search_effort = s.effort.min(2);
+    let (mut lo, mut hi) = (1u8, s.quality.min(99));
+    let mut best: Option<(Vec<u8>, Option<String>, u8)> = None;
+    let mut smallest: (Vec<u8>, Option<String>, u8) = (bytes, note, s.quality);
+    while lo <= hi {
+        let mid = lo + (hi - lo) / 2;
+        let (b, n) = f(mid, search_effort)?;
+        if measure(&b) < measure(&smallest.0) {
+            smallest = (b.clone(), n.clone(), mid);
+        }
+        if measure(&b) <= target {
+            best = Some((b, n, mid));
+            lo = mid + 1;
+        } else {
+            if mid == 1 {
+                break;
+            }
+            hi = mid - 1;
+        }
+    }
+    match best {
+        Some((b, n, q)) => {
+            if search_effort < s.effort {
+                let (b2, n2) = f(q, s.effort)?;
+                if measure(&b2) <= measure(&b) {
+                    return Ok((b2, n2, q));
+                }
+            }
+            Ok((b, n, q))
+        }
+        None => {
+            warnings.push(format!(
+                "{label}: could not reach {} KB even at quality 1; shipped the smallest result",
+                target / 1024
+            ));
+            Ok(smallest)
+        }
+    }
+}
+
+/// Run the whole pipeline.
+pub fn render(files: &[InputFile], settings: &Settings, progress: Progress) -> Result<Report> {
+    let t0 = Instant::now();
+    let s = settings.clone().normalized();
+    let mut warnings = Vec::new();
+    if s.fps > 100.0 {
+        warnings.push(format!(
+            "{} fps means frame delays under 10 ms; browsers clamp these, so playback will be slower",
+            s.fps
+        ));
+    }
+    let (tl, mut stats) = prepare(files, &s, progress)?;
+    if s.formats.contains(&Format::Lottie) || s.formats.contains(&Format::Dotlottie) {
+        let px = stats.width as usize * stats.height as usize * tl.frames.len();
+        if px > 60_000_000 {
+            warnings.push("very large Lottie: image-sequence Lottie files decode every frame as a bitmap; consider fewer frames or a smaller size".into());
+        }
+    }
+    let mut outputs = Vec::new();
+    let nfmt = s.formats.len() as f32;
+    let mut lottie_done = false;
+    for (i, fmt) in s.formats.iter().enumerate() {
+        progress(0.3 + 0.7 * i as f32 / nfmt, &format!("encoding {fmt:?}").to_lowercase());
+        let te = Instant::now();
+        match fmt {
+            Format::Apng => {
+                let f = |q: u8, e: u8| Ok(encode_apng(&tl, &s, q, e));
+                let (bytes, note, q) = with_target(&s, &mut warnings, "apng", &f, &|b| b.len())?;
+                outputs.push(out(&s, *fmt, bytes, q, te, note));
+            }
+            Format::Webp => {
+                let f = |q: u8, e: u8| encode_webp(&tl, &s, q, e);
+                let (bytes, note, q) = with_target(&s, &mut warnings, "webp", &f, &|b| b.len())?;
+                outputs.push(out(&s, *fmt, bytes, q, te, note));
+            }
+            Format::Lottie | Format::Dotlottie => {
+                if lottie_done {
+                    continue;
+                }
+                lottie_done = true;
+                let want_json = s.formats.contains(&Format::Lottie);
+                let want_zip = s.formats.contains(&Format::Dotlottie);
+                let notes = std::sync::Mutex::new(Vec::new());
+                let f = |q: u8, e: u8| {
+                    let s2 = Settings { effort: e, ..s.clone() };
+                    let o = lottie::build(&tl.frames, &tl.durations, &s2, want_json, want_zip, q)?;
+                    *notes.lock().unwrap() = o.notes.clone();
+                    let note = format!("{} layout, {} layers, {} image assets", o.layout, o.layers, o.assets);
+                    // Pack both outputs into one buffer for the size search: [len_json u64][json][zip]
+                    let j = o.json.unwrap_or_default();
+                    let z = o.dotlottie.unwrap_or_default();
+                    let mut packed = (j.len() as u64).to_le_bytes().to_vec();
+                    packed.extend(j);
+                    packed.extend(z);
+                    Ok((packed, Some(note)))
+                };
+                // Size target applies to the dotLottie when requested, else to the JSON.
+                let measure = |b: &[u8]| {
+                    let jl = u64::from_le_bytes(b[..8].try_into().unwrap()) as usize;
+                    if want_zip {
+                        b.len() - 8 - jl
+                    } else {
+                        jl
+                    }
+                };
+                let (packed, note, q) = with_target(&s, &mut warnings, "lottie", &f, &measure)?;
+                let jl = u64::from_le_bytes(packed[..8].try_into().unwrap()) as usize;
+                let (j, z) = (packed[8..8 + jl].to_vec(), packed[8 + jl..].to_vec());
+                warnings.extend(notes.into_inner().unwrap());
+                if want_json {
+                    outputs.push(out(&s, Format::Lottie, j, q, te, note.clone()));
+                }
+                if want_zip {
+                    outputs.push(out(&s, Format::Dotlottie, z, q, te, note));
+                }
+            }
+        }
+    }
+    warnings.dedup();
+    progress(1.0, "done");
+    stats.total_ms = t0.elapsed().as_millis() as u64;
+    Ok(Report { outputs, warnings, stats })
+}
+
+fn out(s: &Settings, format: Format, bytes: Vec<u8>, quality: u8, t: Instant, note: Option<String>) -> Output {
+    Output {
+        name: format!("{}.{}", s.name, format.ext()),
+        format,
+        mime: format.mime(),
+        size: bytes.len(),
+        quality,
+        encode_ms: t.elapsed().as_millis() as u64,
+        note,
+        bytes,
+    }
+}

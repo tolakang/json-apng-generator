@@ -1,0 +1,191 @@
+//! Job settings (serde). Every field has a default so partial JSON is accepted.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Format {
+    Apng,
+    Lottie,
+    #[serde(alias = "lottie_zip", alias = "dotlottie_v2")]
+    Dotlottie,
+    Webp,
+}
+
+impl Format {
+    pub fn ext(self) -> &'static str {
+        match self {
+            Format::Apng => "png",
+            Format::Lottie => "json",
+            Format::Dotlottie => "lottie",
+            Format::Webp => "webp",
+        }
+    }
+    pub fn mime(self) -> &'static str {
+        match self {
+            Format::Apng => "image/apng",
+            Format::Lottie => "application/json",
+            Format::Dotlottie => "application/zip+dotlottie",
+            Format::Webp => "image/webp",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Fit {
+    #[default]
+    Contain,
+    Cover,
+    Stretch,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Dither {
+    None,
+    #[default]
+    Ordered,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LottieImage {
+    #[default]
+    Auto,
+    Png,
+    Jpeg,
+    Webp,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// Base file name for outputs (sanitised).
+    pub name: String,
+    /// Frames per second, 0.1 ..= 240.
+    pub fps: f32,
+    /// 0 = loop forever.
+    pub loop_count: u32,
+    /// 1..=100, 100 = lossless.
+    pub quality: u8,
+    /// 1 = fast, 2 = balanced, 3 = max (Zopfli, slow).
+    pub effort: u8,
+    pub formats: Vec<Format>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub scale_pct: Option<f32>,
+    pub fit: Fit,
+    /// Flatten onto this colour (`#rrggbb`). `None` keeps transparency.
+    pub background: Option<String>,
+    /// Upper bound for the lossy palette (2..=256).
+    pub max_colors: Option<u16>,
+    pub dither: Dither,
+    /// Inter-frame delta encoding (changed rectangles / Lottie patches).
+    pub delta: bool,
+    /// Merge identical frames and reuse identical assets.
+    pub dedupe: bool,
+    pub reverse: bool,
+    pub pingpong: bool,
+    /// Per-output size target in KiB. Quality is searched downwards to meet it.
+    pub target_kb: Option<u32>,
+    pub lottie_image: LottieImage,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            name: "animation".into(),
+            fps: 24.0,
+            loop_count: 0,
+            quality: 80,
+            effort: 2,
+            formats: vec![Format::Apng, Format::Webp, Format::Dotlottie],
+            width: None,
+            height: None,
+            scale_pct: None,
+            fit: Fit::Contain,
+            background: None,
+            max_colors: None,
+            dither: Dither::Ordered,
+            delta: true,
+            dedupe: true,
+            reverse: false,
+            pingpong: false,
+            target_kb: None,
+            lottie_image: LottieImage::Auto,
+        }
+    }
+}
+
+impl Settings {
+    /// Named presets shared by the CLI and the web UI.
+    pub fn preset(name: &str) -> Option<Settings> {
+        let base = Settings::default();
+        Some(match name.to_ascii_lowercase().replace([' ', '_'], "-").as_str() {
+            "mobile-tiny" | "tiny" => Settings { quality: 55, effort: 3, max_colors: Some(96), ..base },
+            "balanced" => Settings { quality: 80, effort: 2, ..base },
+            "high" | "high-quality" => Settings { quality: 92, effort: 3, ..base },
+            "lossless" => Settings { quality: 100, effort: 3, ..base },
+            _ => return None,
+        })
+    }
+
+    pub fn is_lossless(&self) -> bool {
+        self.quality >= 100
+    }
+
+    /// Clamp everything into a safe range and sanitise the name.
+    pub fn normalized(mut self) -> Settings {
+        self.fps = if self.fps.is_finite() { self.fps.clamp(0.1, 240.0) } else { 24.0 };
+        self.quality = self.quality.clamp(1, 100);
+        self.effort = self.effort.clamp(1, 3);
+        self.max_colors = self.max_colors.map(|c| c.clamp(2, 256));
+        self.scale_pct = self.scale_pct.filter(|s| s.is_finite() && *s > 0.0).map(|s| s.min(400.0));
+        self.width = self.width.filter(|w| *w > 0).map(|w| w.min(4096));
+        self.height = self.height.filter(|h| *h > 0).map(|h| h.min(4096));
+        self.target_kb = self.target_kb.filter(|t| *t > 0);
+        if self.formats.is_empty() {
+            self.formats = vec![Format::Apng];
+        }
+        self.formats.dedup();
+        let clean: String = self
+            .name
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+            .take(64)
+            .collect();
+        self.name = if clean.trim_matches('_').is_empty() { "animation".into() } else { clean };
+        self
+    }
+
+    pub fn background_rgb(&self) -> Option<[u8; 3]> {
+        parse_hex_color(self.background.as_deref()?)
+    }
+}
+
+pub fn parse_hex_color(s: &str) -> Option<[u8; 3]> {
+    let s = s.trim().trim_start_matches('#');
+    let full = match s.len() {
+        3 => s.chars().flat_map(|c| [c, c]).collect::<String>(),
+        6 => s.to_string(),
+        _ => return None,
+    };
+    let v = u32::from_str_radix(&full, 16).ok()?;
+    Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])
+}
+
+/// Quality (1..=99) to lossy palette size. Quadratic so the top of the slider stays fine-grained.
+pub fn quality_to_colors(q: u8) -> usize {
+    let t = q.min(99) as f32 / 100.0;
+    (16.0 + t * t * 240.0).round().clamp(16.0, 256.0) as usize
+}
+
+/// Quality to the per-channel tolerance used by the "unchanged pixel" test.
+pub fn quality_to_tolerance(q: u8) -> u8 {
+    if q >= 100 {
+        0
+    } else {
+        ((100 - q as u32) * 24 / 100).clamp(1, 24) as u8
+    }
+}

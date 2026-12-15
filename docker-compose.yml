@@ -1,0 +1,16 @@
+services:
+  framecraft:
+    image: ghcr.io/tolakang/framecraft:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      FRAMECRAFT_MAX_UPLOAD_MB: "200"
+      FRAMECRAFT_MAX_JOBS: "2"
+      FRAMECRAFT_TTL_MIN: "60"
+      # FRAMECRAFT_TOKEN: "change-me"   # require a token for the API
+    deploy:
+      resources:
+        limits:
+          memory: 2g

@@ -1,0 +1,36 @@
+# /etc/systemd/system/framecraft.service
+# Install: sudo cp target/release/framecraft /usr/local/bin/ && sudo useradd --system --no-create-home framecraft
+#          sudo systemctl daemon-reload && sudo systemctl enable --now framecraft
+[Unit]
+Description=FrameCraft (image sequence to APNG / WebP / Lottie)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=framecraft
+Group=framecraft
+ExecStart=/usr/local/bin/framecraft serve
+Environment=FRAMECRAFT_ADDR=127.0.0.1:8080
+Environment=FRAMECRAFT_MAX_UPLOAD_MB=200
+Environment=FRAMECRAFT_MAX_JOBS=2
+Environment=FRAMECRAFT_TTL_MIN=60
+# EnvironmentFile=/etc/framecraft.env   # put FRAMECRAFT_TOKEN=... here (chmod 600)
+Restart=on-failure
+RestartSec=2
+MemoryMax=2G
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

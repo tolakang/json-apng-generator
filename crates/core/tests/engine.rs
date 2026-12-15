@@ -1,0 +1,298 @@
+use framecraft_core::{apng, quant, render, Format, InputFile, LottieImage, Settings};
+use image::{AnimationDecoder, ImageEncoder, RgbaImage};
+use std::io::{Cursor, Read};
+
+fn png_bytes(img: &RgbaImage) -> Vec<u8> {
+    let mut v = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut v)
+        .write_image(img.as_raw(), img.width(), img.height(), image::ExtendedColorType::Rgba8)
+        .unwrap();
+    v
+}
+
+/// Transparent bouncing ball with a soft alpha shadow.
+fn ball_frames(n: usize, w: u32, h: u32) -> Vec<RgbaImage> {
+    (0..n)
+        .map(|i| {
+            let t = i as f32 / n as f32;
+            let cy = h as f32 * (0.25 + 0.45 * (t * std::f32::consts::PI).sin().abs());
+            let cx = w as f32 * 0.5;
+            let r = w as f32 * 0.15;
+            RgbaImage::from_fn(w, h, |x, y| {
+                let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+                let d = ((fx - cx).powi(2) + (fy - cy).powi(2)).sqrt();
+                if d < r {
+                    let shade = (1.0 - (fx - cx + fy - cy) / (3.0 * r)).clamp(0.3, 1.0);
+                    image::Rgba([(230.0 * shade) as u8, (60.0 * shade) as u8, (50.0 * shade) as u8, 255])
+                } else {
+                    let sy = h as f32 * 0.85;
+                    let sd = (((fx - cx) / (r * 1.4)).powi(2) + ((fy - sy) / (r * 0.35)).powi(2)).sqrt();
+                    if sd < 1.0 {
+                        image::Rgba([0, 0, 0, ((1.0 - sd) * 110.0) as u8])
+                    } else {
+                        image::Rgba([0, 0, 0, 0])
+                    }
+                }
+            })
+        })
+        .collect()
+}
+
+/// Opaque, photo-like noisy gradient with a moving square.
+fn noisy_frames(n: usize, w: u32, h: u32) -> Vec<RgbaImage> {
+    let mut seed = 12345u32;
+    let mut rnd = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        (seed % 9) as i32 - 4
+    };
+    let base = RgbaImage::from_fn(w, h, |x, y| {
+        let r = (x * 255 / w) as i32 + rnd();
+        let g = (y * 255 / h) as i32 + rnd();
+        image::Rgba([r.clamp(0, 255) as u8, g.clamp(0, 255) as u8, 128, 255])
+    });
+    (0..n)
+        .map(|i| {
+            let mut f = base.clone();
+            let ox = (i as u32 * 4) % (w - 16);
+            for y in 10..26 {
+                for x in ox..ox + 16 {
+                    f.put_pixel(x, y, image::Rgba([255, 255, 255, 255]));
+                }
+            }
+            f
+        })
+        .collect()
+}
+
+fn inputs(frames: &[RgbaImage]) -> Vec<InputFile> {
+    frames.iter().enumerate().map(|(i, f)| InputFile::new(format!("f{i:03}.png"), png_bytes(f))).collect()
+}
+
+fn decode_apng(bytes: &[u8]) -> Vec<(RgbaImage, f64)> {
+    let dec = image::codecs::png::PngDecoder::new(Cursor::new(bytes)).unwrap();
+    assert!(dec.is_apng().unwrap(), "not an APNG");
+    dec.apng()
+        .unwrap()
+        .into_frames()
+        .map(|f| {
+            let f = f.unwrap();
+            let (n, d) = f.delay().numer_denom_ms();
+            (f.into_buffer(), n as f64 / d as f64)
+        })
+        .collect()
+}
+
+fn settings(q: u8, effort: u8, formats: Vec<Format>) -> Settings {
+    Settings { quality: q, effort, formats, ..Settings::default() }
+}
+
+fn noop(_: f32, _: &str) {}
+
+fn output(rep: &framecraft_core::Report, f: Format) -> &framecraft_core::Output {
+    rep.outputs.iter().find(|o| o.format == f).unwrap()
+}
+
+#[test]
+fn lossless_apng_is_pixel_exact() {
+    for frames in [ball_frames(12, 96, 96), noisy_frames(8, 80, 48)] {
+        let rep = render(&inputs(&frames), &settings(100, 2, vec![Format::Apng]), &noop).unwrap();
+        let dec = decode_apng(&output(&rep, Format::Apng).bytes);
+        assert_eq!(dec.len(), frames.len());
+        for (i, (got, _)) in dec.iter().enumerate() {
+            let want = &frames[i];
+            for (a, b) in got.pixels().zip(want.pixels()) {
+                if a.0[3] == 0 && b.0[3] == 0 {
+                    continue;
+                }
+                assert_eq!(a.0, b.0, "frame {i} differs");
+            }
+        }
+    }
+}
+
+#[test]
+fn lossy_psnr_above_threshold_and_alpha_preserved() {
+    let frames = ball_frames(16, 120, 120);
+    let rep = render(&inputs(&frames), &settings(70, 2, vec![Format::Apng]), &noop).unwrap();
+    let out = output(&rep, Format::Apng);
+    let dec = decode_apng(&out.bytes);
+    assert_eq!(dec.len(), frames.len());
+    let mut min_psnr = f64::INFINITY;
+    for (i, (got, _)) in dec.iter().enumerate() {
+        min_psnr = min_psnr.min(quant::psnr(got, &frames[i]));
+        // transparent corners stay transparent, ball centre stays opaque
+        assert_eq!(got.get_pixel(0, 0).0[3], 0);
+        let semi = got.pixels().filter(|p| p.0[3] > 0 && p.0[3] < 255).count();
+        assert!(semi > 0, "soft shadow alpha lost");
+    }
+    assert!(min_psnr > 30.0, "psnr {min_psnr}");
+}
+
+#[test]
+fn lossy_never_larger_than_lossless() {
+    for frames in [ball_frames(10, 100, 100), noisy_frames(6, 96, 64)] {
+        let ll = render(&inputs(&frames), &settings(100, 2, vec![Format::Apng, Format::Webp]), &noop).unwrap();
+        for q in [40, 75, 95] {
+            let ly = render(&inputs(&frames), &settings(q, 2, vec![Format::Apng, Format::Webp]), &noop).unwrap();
+            for f in [Format::Apng, Format::Webp] {
+                assert!(
+                    output(&ly, f).size <= output(&ll, f).size,
+                    "{f:?} q{q}: lossy {} > lossless {}",
+                    output(&ly, f).size,
+                    output(&ll, f).size
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn zopfli_not_larger_than_fast_path() {
+    let frames = noisy_frames(4, 64, 48);
+    let sizes: Vec<usize> = [1u8, 2, 3]
+        .iter()
+        .map(|e| {
+            output(&render(&inputs(&frames), &settings(100, *e, vec![Format::Apng]), &noop).unwrap(), Format::Apng).size
+        })
+        .collect();
+    assert!(sizes[2] <= sizes[1] && sizes[1] <= sizes[0], "{sizes:?}");
+    assert!(apng::zopfli_iterations(100_000_000) >= 1);
+    assert!(apng::zopfli_iterations(1_000) == 15);
+    assert!(apng::zopfli_iterations(10_000_000) < 15);
+}
+
+#[test]
+fn identical_frames_are_merged() {
+    let b = ball_frames(3, 64, 64);
+    let seq = vec![b[0].clone(), b[0].clone(), b[1].clone(), b[1].clone(), b[1].clone(), b[0].clone()];
+    let s = Settings { fps: 10.0, ..settings(100, 1, vec![Format::Apng, Format::Lottie, Format::Dotlottie]) };
+    let rep = render(&inputs(&seq), &s, &noop).unwrap();
+    assert_eq!(rep.stats.frames_unique, 3);
+    let dec = decode_apng(&output(&rep, Format::Apng).bytes);
+    assert_eq!(dec.len(), 3);
+    let delays: Vec<f64> = dec.iter().map(|d| d.1).collect();
+    assert_eq!(delays, vec![200.0, 300.0, 100.0]);
+    let j: serde_json::Value = serde_json::from_slice(&output(&rep, Format::Lottie).bytes).unwrap();
+    assert_eq!(j["layers"].as_array().unwrap().len(), 3);
+    assert_eq!(j["assets"].as_array().unwrap().len(), 2, "first and last frame share one asset");
+}
+
+#[test]
+fn lottie_and_dotlottie_structure() {
+    let frames = ball_frames(6, 64, 64);
+    let s = Settings { name: "ball".into(), ..settings(90, 1, vec![Format::Lottie, Format::Dotlottie]) };
+    let rep = render(&inputs(&frames), &s, &noop).unwrap();
+    let j: serde_json::Value = serde_json::from_slice(&output(&rep, Format::Lottie).bytes).unwrap();
+    for k in ["v", "fr", "ip", "op", "w", "h", "layers", "assets"] {
+        assert!(j.get(k).is_some(), "missing {k}");
+    }
+    assert_eq!(j["op"], 6);
+    for a in j["assets"].as_array().unwrap() {
+        assert_eq!(a["e"], 1);
+        assert!(a["p"].as_str().unwrap().starts_with("data:image/"));
+    }
+    for l in j["layers"].as_array().unwrap() {
+        assert_eq!(l["ty"], 2);
+    }
+    let zip_bytes = &output(&rep, Format::Dotlottie).bytes;
+    let mut z = zip::ZipArchive::new(Cursor::new(zip_bytes)).unwrap();
+    let mut m = String::new();
+    z.by_name("manifest.json").unwrap().read_to_string(&mut m).unwrap();
+    let m: serde_json::Value = serde_json::from_str(&m).unwrap();
+    assert_eq!(m["version"], "2");
+    assert_eq!(m["animations"][0]["id"], "ball");
+    let mut a = String::new();
+    z.by_name("a/ball.json").unwrap().read_to_string(&mut a).unwrap();
+    let a: serde_json::Value = serde_json::from_str(&a).unwrap();
+    for asset in a["assets"].as_array().unwrap() {
+        assert_eq!(asset["u"], "/i/");
+        assert_eq!(asset["e"], 0);
+        let p = format!("i/{}", asset["p"].as_str().unwrap());
+        assert!(z.by_name(&p).is_ok(), "missing {p}");
+    }
+}
+
+#[test]
+fn lottie_patch_layers_for_opaque_sequences() {
+    let frames = noisy_frames(10, 96, 64);
+    let s = Settings { lottie_image: LottieImage::Png, ..settings(100, 1, vec![Format::Lottie]) };
+    let rep = render(&inputs(&frames), &s, &noop).unwrap();
+    let o = output(&rep, Format::Lottie);
+    assert!(o.note.as_deref().unwrap().starts_with("patch"), "{:?}", o.note);
+    let off = render(&inputs(&frames), &Settings { delta: false, ..s }, &noop).unwrap();
+    assert!(o.size < output(&off, Format::Lottie).size);
+}
+
+#[test]
+fn target_size_is_honoured() {
+    let frames = noisy_frames(8, 128, 96);
+    for f in [Format::Apng, Format::Webp] {
+        let free = render(&inputs(&frames), &settings(95, 1, vec![f]), &noop).unwrap();
+        let target_kb = (output(&free, f).size / 1024 / 2).max(2) as u32;
+        let s = Settings { target_kb: Some(target_kb), ..settings(95, 1, vec![f]) };
+        let rep = render(&inputs(&frames), &s, &noop).unwrap();
+        let o = output(&rep, f);
+        assert!(o.size <= target_kb as usize * 1024 || !rep.warnings.is_empty(), "{f:?} {} > {} KB", o.size, target_kb);
+        assert!(o.quality < 95);
+    }
+}
+
+#[test]
+fn webp_animation_decodes() {
+    let frames = ball_frames(8, 64, 64);
+    let rep = render(&inputs(&frames), &settings(100, 1, vec![Format::Webp]), &noop).unwrap();
+    let bytes = &output(&rep, Format::Webp).bytes;
+    let dec = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).unwrap();
+    let got: Vec<_> = dec.into_frames().collect::<Result<_, _>>().unwrap();
+    assert_eq!(got.len(), 8);
+    assert_eq!(got[3].buffer().get_pixel(0, 0).0[3], 0);
+}
+
+#[test]
+fn svg_input_works_and_files_are_blocked() {
+    let svg = |i: u32| {
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="{}" cy="20" r="8" fill="#08f"/></svg>"##,
+            10 + i * 5
+        )
+    };
+    let files: Vec<InputFile> = (0..4).map(|i| InputFile::new(format!("s{i}.svg"), svg(i).into_bytes())).collect();
+    let s = Settings { width: Some(160), ..settings(100, 1, vec![Format::Apng]) };
+    let rep = render(&files, &s, &noop).unwrap();
+    assert_eq!((rep.stats.width, rep.stats.height), (160, 160));
+    let dec = decode_apng(&output(&rep, Format::Apng).bytes);
+    // rendered at target size: crisp opaque centre of the circle at 4x scale
+    assert_eq!(dec[0].0.get_pixel(40, 80).0[3], 255);
+
+    let evil = r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="10" height="10"><image width="10" height="10" xlink:href="/etc/passwd"/><image width="10" height="10" href="https://example.com/x.png"/></svg>"#;
+    let img = framecraft_core::decode::render_svg(evil.as_bytes(), 10, 10, framecraft_core::Fit::Contain).unwrap();
+    assert!(img.pixels().all(|p| p.0[3] == 0), "external hrefs must not load");
+}
+
+#[test]
+fn garbage_input_is_rejected() {
+    let files = vec![InputFile::new("x.png", b"definitely not an image".to_vec())];
+    assert!(render(&files, &Settings::default(), &noop).is_err());
+    assert!(render(&[], &Settings::default(), &noop).is_err());
+}
+
+#[test]
+fn fractional_fps_does_not_drift() {
+    let total: u32 = (0..300).map(|i| apng::delay(i, 1, 29.97).0 as u32).sum();
+    assert_eq!(total, (300.0f64 * 1000.0 / 29.97).round() as u32);
+    assert_eq!(apng::delay(0, 3, 24.0), (3, 24));
+}
+
+#[test]
+fn reverse_and_pingpong() {
+    let b = ball_frames(4, 32, 32);
+    let s = Settings { pingpong: true, ..settings(100, 1, vec![Format::Apng]) };
+    let rep = render(&inputs(&b), &s, &noop).unwrap();
+    assert_eq!(rep.stats.frames_timeline, 6);
+    let s = Settings { reverse: true, ..settings(100, 1, vec![Format::Apng]) };
+    let rep = render(&inputs(&b), &s, &noop).unwrap();
+    let dec = decode_apng(&output(&rep, Format::Apng).bytes);
+    assert_eq!(dec[0].0, b[3]);
+}

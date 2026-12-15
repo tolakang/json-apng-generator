@@ -1,0 +1,26 @@
+[package]
+name = "framecraft-app"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "FrameCraft desktop/mobile shell (Tauri 2) around the embedded axum server"
+
+# Kept outside the main workspace so `cargo test` at the root does not need WebKit/Tauri system deps.
+[workspace]
+
+[lib]
+name = "framecraft_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+framecraft-server = { path = "../crates/server" }
+tokio = { version = "1", features = ["rt-multi-thread", "net"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
