@@ -102,7 +102,7 @@ def main():
 
             # role change and disable/enable
             row = page.locator("#user-rows tr", has_text="cy")
-            row.locator(".role-select").select_option("admin")
+            row.locator("[data-role=admin]").click()
             expect(page.locator(".tile", has_text="Admins")).to_contain_text("2")
             row = page.locator("#user-rows tr", has_text="cy")
             row.locator("[data-act=toggle]").click()

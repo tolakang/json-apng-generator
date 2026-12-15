@@ -245,10 +245,6 @@ a.btn { text-decoration: none; }
 .thumb .meta.dim { color: var(--muted); margin-top: 0; font-weight: 400; font-variant-numeric: tabular-nums; white-space: normal; }
 .thumb .ops { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
 .thumb .ops .btn { min-height: 30px; padding: 0; }
-@media (pointer: fine) {
-  .thumb .ops { opacity: 0; transition: opacity var(--t) var(--ease); }
-  .thumb:hover .ops, .thumb:focus-within .ops { opacity: 1; }
-}
 @media (pointer: coarse) { .thumb .ops .btn { min-height: 40px; } }
 
 /* ---------- preview player ---------- */
@@ -306,7 +302,7 @@ a.btn { text-decoration: none; }
 /* In format chips the tick is a small round badge; the selected chip itself carries the emphasis. */
 
 
-input[type="number"], input[type="text"], input[type="password"], select {
+input[type="number"], input[type="text"], input:not([type]), input[type="password"], select {
   font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
   padding: 0 var(--s3); min-height: var(--control-h); width: 100%; box-shadow: var(--shadow-sm);
   transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease);
@@ -475,17 +471,10 @@ dialog .row { margin-top: var(--s5); }
 .field:has([data-loop]) .flabel { grid-column: 1 / -1; }
 .field:has([data-loop]) input[name="loop_count"] { width: 72px; min-height: 38px; }
 
-/* Frame tools float over the bottom of the picture on desktop, so no empty space is reserved. */
-.thumb { position: relative; }
-@media (pointer: fine) {
-  .thumb .ops {
-    position: absolute; left: 10px; right: 10px; top: calc(6px + var(--th) - 36px); margin: 0; padding: 3px;
-    border-radius: var(--r-sm); background: color-mix(in srgb, var(--surface) 92%, transparent); box-shadow: var(--shadow-md);
-    border: 1px solid var(--border);
-  }
-  .thumb .ops .btn { min-height: 26px; border: 0; background: transparent; }
-  .thumb .ops .btn:hover:not(:disabled) { background: var(--surface-2); }
-}
+/* Frame tools: a row of small icon buttons under each picture (grid) or at the end of the row (list). */
+.thumb .ops .btn { min-height: 28px; border-color: transparent; background: transparent; color: var(--text-2); }
+.thumb .ops .btn:hover:not(:disabled) { background: var(--surface-2); border-color: var(--border); color: var(--text); }
+.thumb .ops .btn.danger:hover:not(:disabled) { color: var(--err); }
 
 /* Size chips are toggles: pressed = included. */
 .chip.toggle { background: var(--surface); border-color: var(--border); min-height: 32px; padding: 0 12px; font-size: var(--fs-sm); }
@@ -657,7 +646,9 @@ body[data-view="login"] .foot { display: none; }
 .person strong { font-weight: var(--fw-semi); }
 .person small { display: block; color: var(--muted); font-size: var(--fs-xs); }
 .you { font-size: 11px; font-weight: var(--fw-semi); padding: 1px 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
-.role-select { width: auto; min-width: 110px; }
+.role-seg .seg-btn { padding-inline: 10px; min-height: 28px; }
+.role-seg .seg-btn:disabled { cursor: default; }
+.role-seg .seg-btn:disabled:not([aria-pressed="true"]) { opacity: .45; }
 .row-actions { white-space: nowrap; text-align: right; }
 .row-actions .btn + .btn { margin-left: 4px; }
 .btn.danger-fill { background: var(--err); border-color: var(--err); color: #fff; }
@@ -693,3 +684,38 @@ body[data-view="login"] .foot { display: none; }
 .opt-seg { flex: none; }
 .opt-seg .seg-btn { min-height: 30px; padding-inline: 10px; font-size: var(--fs-xs); }
 .preset-seg .seg-btn { padding-inline: 6px; }
+
+/* Frames as a list: one row per frame (small picture, name, size, actions always visible). */
+.view-seg .seg-btn { display: inline-grid; place-items: center; min-width: 32px; }
+.strip[data-view="list"] {
+  grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0;
+  border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface);
+}
+.strip[data-view="list"] .thumb {
+  display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: var(--s3); align-items: center;
+  border: 0; border-radius: 0; padding: 6px var(--s2) 6px 6px;
+}
+.strip[data-view="list"] .thumb + .thumb { border-top: 1px solid var(--border); }
+.strip[data-view="list"] .thumb:hover { background: var(--surface-2); }
+.strip[data-view="list"] .thumb.current { box-shadow: inset 2px 0 0 var(--accent); }
+.strip[data-view="list"] .thumb .pic { grid-row: 1 / span 2; width: 56px; height: 56px; }
+.strip[data-view="list"] .thumb .meta { margin: 0; align-self: end; }
+.strip[data-view="list"] .thumb .meta.dim { align-self: start; }
+.strip[data-view="list"] .thumb .meta.dim br { display: none; }
+.strip[data-view="list"] .thumb .meta.dim br + * { margin-left: 0; }
+.strip[data-view="list"] .thumb .ops { grid-column: 3; grid-row: 1 / span 2; grid-template-columns: repeat(4, 32px); margin: 0; opacity: 1; }
+@media (max-width: 640px) {
+  .strip[data-view="list"] { max-height: 320px; }
+  .strip[data-view="list"] .thumb { grid-template-columns: 44px minmax(0, 1fr); padding: 4px var(--s2) 4px 4px; }
+  .strip[data-view="list"] .thumb .pic { width: 44px; height: 44px; }
+  .strip[data-view="list"] .thumb .meta { display: block; }
+  .strip[data-view="list"] .thumb .ops { display: none; }
+}
+
+/* Grid: under each picture, actions instead of the file name (name and size are in the tooltip and the list view). */
+.strip:not([data-view="list"]) .thumb .meta { display: none; }
+.strip:not([data-view="list"]) .thumb .ops { opacity: 1; margin-top: 6px; }
+.thumb .ops .btn { display: inline-grid; place-items: center; }
+.thumb .ops .btn:disabled { opacity: .35; }
+/* The sign-in page shows only the brand: no sections to navigate to yet. */
+body[data-view="login"] :is(.nav, #server-dot) { visibility: hidden; }

@@ -19,7 +19,7 @@ const DEFAULTS = {
   preset: 'balanced', formats: ['apng', 'webp', 'dotlottie'], quality: 80, fps: 24, loop_count: 0, effort: 2,
   width: null, height: null, scale_pct: null, fit: 'contain', target_kb: null, max_colors: null, dither: 'ordered',
   lottie_image: 'auto', delta: true, dedupe: true, reverse: false, pingpong: false, flatten: false, background: '#ffffff',
-  sizes: '', scale_unit: 'pct', lock_aspect: true, thumb: 'm', base_density: 1, densities: [],
+  sizes: '', scale_unit: 'pct', lock_aspect: true, thumb: 'm', frames_view: 'grid', base_density: 1, densities: [],
 };
 // Fields that do not change encoding quality, so editing them keeps the chosen preset.
 const NON_PRESET = ['base', 'density', 'preset', 'fmt', 'loop_count', 'fps', 'width', 'height', 'scale', 'scale_unit', 'sizes', 'fit', 'flatten', 'background', 'reverse', 'pingpong'];
@@ -178,6 +178,7 @@ class Card {
       };
     });
     $$('.seg-btn[data-thumb]', el).forEach((b) => { b.onclick = () => { this.settings.thumb = b.dataset.thumb; saveSettings(this.settings); this.applyThumb(); }; });
+    $$('.seg-btn[data-fview]', el).forEach((b) => { b.onclick = () => { this.settings.frames_view = b.dataset.fview; saveSettings(this.settings); this.applyThumb(); }; });
     $('.link', el).onclick = () => {
       this.settings.lock_aspect = !this.settings.lock_aspect; saveSettings(this.settings);
       this.applyLock(); if (this.settings.lock_aspect) this.syncAspect('width');
@@ -403,8 +404,12 @@ class Card {
 
   applyThumb() {
     const t = this.settings.thumb || 'm';
+    const v = this.settings.frames_view === 'list' ? 'list' : 'grid';
     $('.strip', this.el).dataset.size = t;
+    $('.strip', this.el).dataset.view = v;
     $$('.seg-btn[data-thumb]', this.el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.thumb === t)));
+    $$('.seg-btn[data-fview]', this.el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fview === v)));
+    $('.size-seg', this.el).hidden = v === 'list'; // thumbnail size only matters in the grid
   }
 
   addFiles(files, sort = true) {
@@ -435,17 +440,17 @@ class Card {
     const n = this.frames.length;
     strip.innerHTML = this.frames.map((f, i) => `
       <li class="thumb" data-i="${i}" draggable="${desktop}">
-        <button type="button" class="pic checker" data-op="show" aria-label="Show frame ${i + 1} in the preview">
+        <button type="button" class="pic checker" data-op="show" aria-label="Show frame ${i + 1} in the preview" title="${esc(f.file.name)}${f.w ? ` · ${f.w}×${f.h}` : ''} · ${fmtBytes(f.file.size)}">
           <img src="${f.url}" alt="" loading="lazy" decoding="async">
           <span class="idx">${i + 1}</span>
         </button>
         <span class="meta" title="${esc(f.file.name)}">${esc(f.file.name)}</span>
-        <span class="meta dim">${f.w ? `${f.w}×${f.h}<br>` : ''}${fmtBytes(f.file.size)}</span>
+        <span class="meta dim">${f.w ? `${f.w}×${f.h} · ` : ''}${fmtBytes(f.file.size)}</span>
         <span class="ops">
-          <button type="button" class="btn tiny" data-op="left" aria-label="Move frame ${i + 1} earlier" title="Move earlier" ${i === 0 ? 'disabled' : ''}>◀</button>
-          <button type="button" class="btn tiny" data-op="replace" aria-label="Replace frame ${i + 1}" title="Replace">⇄</button>
-          <button type="button" class="btn tiny danger" data-op="del" aria-label="Delete frame ${i + 1}" title="Delete">✕</button>
-          <button type="button" class="btn tiny" data-op="right" aria-label="Move frame ${i + 1} later" title="Move later" ${i === n - 1 ? 'disabled' : ''}>▶</button>
+          <button type="button" class="btn tiny" data-op="left" aria-label="Move frame ${i + 1} earlier" title="Move earlier" ${i === 0 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <button type="button" class="btn tiny" data-op="replace" aria-label="Replace frame ${i + 1}" title="Replace this frame"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2"/><path d="M20 4v4h-4"/><path d="M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M4 20v-4h4"/></svg></button>
+          <button type="button" class="btn tiny danger" data-op="del" aria-label="Delete frame ${i + 1}" title="Delete this frame"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
+          <button type="button" class="btn tiny" data-op="right" aria-label="Move frame ${i + 1} later" title="Move later" ${i === n - 1 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
         </span>
       </li>`).join('');
     const total = this.frames.reduce((a, f) => a + f.file.size, 0);

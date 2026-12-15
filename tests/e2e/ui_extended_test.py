@@ -205,6 +205,16 @@ def main():
                 card.locator(f"input[name=fmt][value={f}]").check()
             card.locator("input[name=fps]").fill("12")
 
+            # --- frames as a list, then back to the grid ---
+            card.locator("[data-fview=list]").click()
+            check("list view shows names", card.locator(".strip[data-view=list] .thumb .meta").first.is_visible()
+                  and card.locator(".size-seg").is_hidden())
+            check("list view keeps frame actions", card.locator(".thumb [data-op=del]").first.is_visible())
+            card.screenshot(path=os.path.join(SHOTS, "frames-list.png"))
+            card.locator("[data-fview=grid]").click()
+            check("grid view shows actions, not names", card.locator(".thumb [data-op=replace]").first.is_visible()
+                  and card.locator(".thumb .meta").first.is_hidden())
+
             # --- duplicate, collapse, remove ---
             card.locator(".dup").click()
             expect(page.locator(".card")).to_have_count(2)

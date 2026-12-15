@@ -54,7 +54,7 @@
       <h1 id="login-title">Sign in</h1>
       <p class="auth-sub">to FrameCraft on this server</p>
       <label for="login-user">Username</label>
-      <input id="login-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <input id="login-user" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
       <label for="login-pass">Password</label>
       <input id="login-pass" name="password" type="password" autocomplete="current-password" required>
       <p class="form-error" id="login-error" role="alert" hidden></p>
@@ -119,7 +119,7 @@
       <h2 id="user-dialog-title">Add user</h2>
       <p>They sign in with this username and password. Share the password with them privately.</p>
       <label for="nu-name">Username</label>
-      <input id="nu-name" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      <input id="nu-name" type="text" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" required>
       <label for="nu-pass">Password</label>
       <div class="pw-row"><input id="nu-pass" name="password" type="text" autocomplete="new-password" minlength="8" required><button type="button" class="btn small" id="nu-gen">Generate</button></div>
       <label class="opt"><span class="opt-icon"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/></svg></span><span class="opt-text"><strong>Admin</strong><small>Can add, change and remove users.</small></span><input type="checkbox" class="switch" role="switch" name="admin"></label>
@@ -190,7 +190,11 @@
           <div class="toolbar" role="toolbar" aria-label="Frame tools">
             <span class="count">No frames yet</span>
             <span class="spacer"></span>
-            <span class="seg" role="group" aria-label="Thumbnail size">
+            <span class="seg view-seg" role="group" aria-label="Show frames as">
+              <button type="button" class="seg-btn" data-fview="grid" aria-pressed="true" aria-label="Grid" title="Grid"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></button>
+              <button type="button" class="seg-btn" data-fview="list" aria-pressed="false" aria-label="List" title="List"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="4" height="4" rx="1"/><rect x="3.5" y="15" width="4" height="4" rx="1"/><path d="M11 7h9.5M11 17h9.5"/></svg></button>
+            </span>
+            <span class="seg size-seg" role="group" aria-label="Thumbnail size">
               <button type="button" class="seg-btn" data-thumb="s" aria-pressed="false" title="Small thumbnails">S</button>
               <button type="button" class="seg-btn" data-thumb="m" aria-pressed="true" title="Medium thumbnails">M</button>
               <button type="button" class="seg-btn" data-thumb="l" aria-pressed="false" title="Large thumbnails">L</button>

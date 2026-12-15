@@ -155,8 +155,8 @@ function renderUsers({ users, stats }) {
     const self = u.id === me;
     return `<tr data-id="${esc(u.id)}" class="${u.disabled ? 'is-disabled' : ''}">
       <td data-label="Person"><span class="person"><span class="avatar" aria-hidden="true">${esc(initial(u.username))}</span><span><strong>${esc(u.username)}</strong>${self ? ' <span class="you">You</span>' : ''}<small>Joined ${esc(new Date(u.created * 1000).toLocaleDateString())}</small></span></span></td>
-      <td data-label="Role"><select class="role-select" aria-label="Role of ${esc(u.username)}" ${self ? 'disabled title="You cannot change your own role"' : ''}>
-        <option value="user" ${u.role === 'user' ? 'selected' : ''}>Member</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select></td>
+      <td data-label="Role"><span class="seg role-seg" role="group" aria-label="Role of ${esc(u.username)}" ${self ? 'title="You cannot change your own role"' : ''}>
+        ${['user', 'admin'].map((r) => `<button type="button" class="seg-btn" data-role="${r}" aria-pressed="${u.role === r}" ${self ? 'disabled' : ''}>${r === 'admin' ? 'Admin' : 'Member'}</button>`).join('')}</span></td>
       <td data-label="Status"><span class="pill" data-state="${u.disabled ? 'error' : u.sessions ? 'done' : 'empty'}">${u.disabled ? 'Disabled' : u.sessions ? 'Signed in' : 'Active'}</span></td>
       <td data-label="Last sign-in">${esc(ago(u.last_login))}</td>
       <td data-label="Jobs" class="num">${u.jobs}</td>
@@ -169,6 +169,13 @@ function renderUsers({ users, stats }) {
 }
 
 async function onUsersClick(e) {
+  const roleBtn = e.target.closest('[data-role]');
+  if (roleBtn && roleBtn.getAttribute('aria-pressed') !== 'true') {
+    const id = roleBtn.closest('tr').dataset.id;
+    try { await call(`/api/users/${id}`, { method: 'PATCH', json: { role: roleBtn.dataset.role } }); }
+    catch (err) { showError($('#users-error'), err.message); }
+    await loadUsers(); return;
+  }
   const btn = e.target.closest('[data-act]'); if (!btn) return;
   const id = btn.closest('tr').dataset.id; const u = state.users.find((x) => x.id === id); if (!u) return;
   const errEl = $('#users-error');
@@ -184,13 +191,6 @@ async function onUsersClick(e) {
     }
     await loadUsers();
   } catch (err) { showError(errEl, err.message); await loadUsers(); }
-}
-
-async function onRoleChange(e) {
-  const sel = e.target.closest('.role-select'); if (!sel) return;
-  const id = sel.closest('tr').dataset.id;
-  try { await call(`/api/users/${id}`, { method: 'PATCH', json: { role: sel.value } }); await loadUsers(); }
-  catch (err) { showError($('#users-error'), err.message); await loadUsers(); }
 }
 
 async function addUser() {
@@ -247,7 +247,6 @@ export async function initAccounts({ onSignedIn, onSignedOut } = {}) {
   $('#add-user').addEventListener('click', addUser);
   $('#nu-gen').addEventListener('click', () => { $('#nu-pass').value = randomPassword(); });
   $('#user-rows').addEventListener('click', onUsersClick);
-  $('#user-rows').addEventListener('change', onRoleChange);
   window.addEventListener('hashchange', route);
 
   renderAccount(); route();
