@@ -26,6 +26,7 @@ clap = { version = "4", features = ["derive", "env"] }
 natord = "1"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 anyhow = "1"
+argon2 = "0.6"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

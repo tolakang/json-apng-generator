@@ -179,6 +179,9 @@ a.btn { text-decoration: none; }
 .card.collapsed .card-body { display: none; }
 .card.collapsed .collapse svg { transform: rotate(-90deg); }
 .card.collapsed .card-head { border-bottom: 0; }
+.head-btn { gap: 6px; }
+.head-btn svg { width: 15px; height: 15px; flex: none; }
+@media (max-width: 520px) { .head-btn span { display: none; } .head-btn { width: var(--control-h-sm); padding: 0; } }
 
 .card-body { display: grid; gap: var(--s6); padding: var(--s5); }
 @media (min-width: 960px) { .card-body { grid-template-columns: minmax(0, 1.3fr) minmax(320px, 1fr); gap: var(--s8); } }
@@ -534,7 +537,13 @@ dialog .row { margin-top: var(--s5); }
 .opt + .opt { border-top: 1px solid var(--border); }
 label.opt:hover { background: var(--surface-2); }
 div.opt { cursor: default; }
-.opt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.opt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin-right: auto; }
+.opt-icon {
+  flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-right: calc(-1 * var(--s1));
+  border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+  transition: color var(--t) var(--ease), background var(--t) var(--ease);
+}
+.opt:has(.switch:checked) .opt-icon { color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 25%, var(--border)); }
 .opt-text strong { font-size: var(--fs-sm); font-weight: var(--fw-semi); color: var(--text); }
 .opt-text small { font-size: var(--fs-xs); color: var(--muted); line-height: 1.35; }
 .opt-ctl { display: inline-flex; align-items: center; gap: var(--s2); flex: none; }

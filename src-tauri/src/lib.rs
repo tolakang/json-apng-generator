@@ -14,6 +14,7 @@ fn start_server() -> std::net::SocketAddr {
         max_upload_mb: 2048,
         ttl_min: 24 * 60,
         token: None,
+        ..Default::default()
     };
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");

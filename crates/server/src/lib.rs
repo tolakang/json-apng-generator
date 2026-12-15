@@ -1,12 +1,15 @@
 //! FrameCraft HTTP server: axum API + embedded web UI. Also used by the Tauri shell.
 
+pub mod accounts;
+
+use accounts::{AccountError, Accounts, Role, UserPatch, UserView, SESSION_COOKIE};
 use axum::{
     body::Body,
-    extract::{DefaultBodyLimit, Multipart, Path, Query, Request, State},
+    extract::{DefaultBodyLimit, Extension, Multipart, Path, Query, Request, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{get, patch, post},
     Json, Router,
 };
 use framecraft_core::{InputFile, Report, Settings};
@@ -32,16 +35,32 @@ pub struct Config {
     pub max_jobs: usize,
     pub ttl_min: u64,
     pub token: Option<String>,
+    /// Folder for `users.json`. Setting it turns on user accounts (sign-in page, Users dashboard).
+    pub data_dir: Option<std::path::PathBuf>,
+    /// First admin, created only when there are no users yet: (username, password).
+    pub admin: Option<(String, String)>,
+    /// Always mark the session cookie `Secure` (it is also set when the proxy sends `X-Forwarded-Proto: https`).
+    pub secure_cookie: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { addr: "0.0.0.0:8080".into(), max_upload_mb: 200, max_jobs: 2, ttl_min: 60, token: None }
+        Config {
+            addr: "0.0.0.0:8080".into(),
+            max_upload_mb: 200,
+            max_jobs: 2,
+            ttl_min: 60,
+            token: None,
+            data_dir: None,
+            admin: None,
+            secure_cookie: false,
+        }
     }
 }
 
 impl Config {
-    /// Read `FRAMECRAFT_ADDR`, `_MAX_UPLOAD_MB`, `_MAX_JOBS`, `_TTL_MIN`, `_TOKEN`.
+    /// Read `FRAMECRAFT_ADDR`, `_MAX_UPLOAD_MB`, `_MAX_JOBS`, `_TTL_MIN`, `_TOKEN`, `_DATA_DIR`,
+    /// `_ADMIN_USER`, `_ADMIN_PASSWORD`, `_SECURE_COOKIE`.
     pub fn from_env() -> Config {
         let d = Config::default();
         let num = |k: &str, def: usize| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(def);
@@ -51,6 +70,15 @@ impl Config {
             max_jobs: num("FRAMECRAFT_MAX_JOBS", d.max_jobs).max(1),
             ttl_min: num("FRAMECRAFT_TTL_MIN", d.ttl_min as usize).max(1) as u64,
             token: std::env::var("FRAMECRAFT_TOKEN").ok().filter(|t| !t.trim().is_empty()),
+            data_dir: std::env::var("FRAMECRAFT_DATA_DIR").ok().filter(|t| !t.trim().is_empty()).map(Into::into),
+            admin: std::env::var("FRAMECRAFT_ADMIN_PASSWORD").ok().filter(|t| !t.is_empty()).map(|pw| {
+                let user = std::env::var("FRAMECRAFT_ADMIN_USER").ok().filter(|t| !t.trim().is_empty());
+                (user.unwrap_or_else(|| "admin".into()), pw)
+            }),
+            secure_cookie: matches!(
+                std::env::var("FRAMECRAFT_SECURE_COOKIE").as_deref(),
+                Ok("1") | Ok("true") | Ok("yes")
+            ),
         }
     }
 }
@@ -66,6 +94,8 @@ enum Status {
 
 struct Job {
     name: String,
+    /// User id of the person who started it (accounts mode); `None` for token/open access.
+    owner: Option<String>,
     created: Instant,
     status: Mutex<Status>,
     progress: AtomicU32,
@@ -76,6 +106,7 @@ struct Job {
 
 pub struct AppState {
     cfg: Config,
+    accounts: Option<Accounts>,
     jobs: Mutex<HashMap<String, Arc<Job>>>,
     sem: Arc<Semaphore>,
 }
@@ -89,9 +120,28 @@ fn err(code: StatusCode, msg: impl Into<String>) -> (StatusCode, String) {
     (code, msg.into())
 }
 
+/// Build the app. Panics if the user store in `data_dir` cannot be opened; use [`try_router`] to handle that.
 pub fn router(cfg: Config) -> Router {
-    let state =
-        Arc::new(AppState { sem: Arc::new(Semaphore::new(cfg.max_jobs)), cfg, jobs: Mutex::new(HashMap::new()) });
+    try_router(cfg).expect("open the user store")
+}
+
+pub fn try_router(cfg: Config) -> anyhow::Result<Router> {
+    let accounts = match &cfg.data_dir {
+        Some(dir) => Some(Accounts::open(dir.clone(), cfg.admin.clone()).map_err(|e| anyhow::anyhow!("{e}"))?),
+        None => None,
+    };
+    if accounts.as_ref().is_some_and(|a| a.is_empty()) {
+        eprintln!(
+            "FrameCraft: user accounts are on but there are no users yet. Set FRAMECRAFT_ADMIN_PASSWORD \
+             (and optionally FRAMECRAFT_ADMIN_USER) or run `framecraft user add NAME --admin`."
+        );
+    }
+    let state = Arc::new(AppState {
+        sem: Arc::new(Semaphore::new(cfg.max_jobs)),
+        cfg,
+        accounts,
+        jobs: Mutex::new(HashMap::new()),
+    });
     spawn_reaper(state.clone());
     let limit = state.cfg.max_upload_mb * 1024 * 1024;
     let api = Router::new()
@@ -100,20 +150,26 @@ pub fn router(cfg: Config) -> Router {
         .route("/jobs/{id}/files/{name}", get(job_file).delete(delete_file))
         .route("/jobs/{id}/zip", get(job_zip))
         .route("/zip", get(multi_zip))
+        .route("/me/password", post(change_password))
+        .route("/users", get(list_users).post(create_user))
+        .route("/users/{id}", patch(update_user).delete(delete_user))
         .route_layer(middleware::from_fn_with_state(state.clone(), auth))
         .route("/info", get(info))
+        .route("/me", get(me))
+        .route("/login", post(login))
+        .route("/logout", post(logout))
         .layer(DefaultBodyLimit::max(limit));
-    Router::new()
+    Ok(Router::new()
         .nest("/api", api)
         .route("/healthz", get(|| async { "ok" }))
         .fallback(static_file)
         .layer(middleware::from_fn(security_headers))
-        .with_state(state)
+        .with_state(state))
 }
 
 /// Bind and serve until ctrl-c. Returns the bound address via `on_bound`.
 pub async fn serve(cfg: Config, listener: tokio::net::TcpListener) -> anyhow::Result<()> {
-    axum::serve(listener, router(cfg))
+    axum::serve(listener, try_router(cfg)?)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })
@@ -151,7 +207,48 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-async fn auth(State(st): State<Arc<AppState>>, req: Request, next: Next) -> Response {
+/// Who is calling. Set by the `auth` middleware on every protected route.
+#[derive(Clone, Debug)]
+pub enum Identity {
+    /// No protection configured (local/desktop use).
+    Open,
+    /// The shared `FRAMECRAFT_TOKEN` (CLI, scripts).
+    Token,
+    /// A signed-in person.
+    User(UserView),
+}
+
+impl Identity {
+    /// May this caller see a job started by `owner`? Admins and the shared token see everything.
+    fn can_see(&self, owner: &Option<String>) -> bool {
+        match self {
+            Identity::Open | Identity::Token => true,
+            Identity::User(u) => u.role == Role::Admin || owner.as_deref() == Some(u.id.as_str()),
+        }
+    }
+    fn user_id(&self) -> Option<&str> {
+        match self {
+            Identity::User(u) => Some(u.id.as_str()),
+            _ => None,
+        }
+    }
+}
+
+fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';')).find_map(|kv| {
+        let (k, v) = kv.trim().split_once('=')?;
+        (k == name && !v.is_empty()).then(|| v.to_string())
+    })
+}
+
+fn session_identity(st: &AppState, headers: &HeaderMap) -> Option<(String, UserView)> {
+    let acc = st.accounts.as_ref()?;
+    let token = cookie_value(headers, SESSION_COOKIE)?;
+    acc.session_user(&token).map(|u| (token, u))
+}
+
+async fn auth(State(st): State<Arc<AppState>>, mut req: Request, next: Next) -> Response {
+    let mut who = None;
     if let Some(token) = &st.cfg.token {
         let bearer = req
             .headers()
@@ -161,12 +258,195 @@ async fn auth(State(st): State<Arc<AppState>>, req: Request, next: Next) -> Resp
             .map(str::to_owned);
         let query =
             req.uri().query().and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("token=")).map(|v| v.to_owned()));
-        let ok = [bearer, query].into_iter().flatten().any(|t| ct_eq(t.as_bytes(), token.as_bytes()));
-        if !ok {
-            return (StatusCode::UNAUTHORIZED, "missing or wrong token").into_response();
+        if [bearer, query].into_iter().flatten().any(|t| ct_eq(t.as_bytes(), token.as_bytes())) {
+            who = Some(Identity::Token);
         }
     }
+    if who.is_none() {
+        who = session_identity(&st, req.headers()).map(|(_, u)| Identity::User(u));
+    }
+    let who = match who {
+        Some(w) => w,
+        None if st.cfg.token.is_none() && st.accounts.is_none() => Identity::Open,
+        None => {
+            let msg = if st.accounts.is_some() { "please sign in" } else { "missing or wrong token" };
+            return (StatusCode::UNAUTHORIZED, msg).into_response();
+        }
+    };
+    req.extensions_mut().insert(who);
     next.run(req).await
+}
+
+fn account_err(e: AccountError) -> (StatusCode, String) {
+    let code = match e {
+        AccountError::BadRequest(_) => StatusCode::BAD_REQUEST,
+        AccountError::NotFound => StatusCode::NOT_FOUND,
+        AccountError::Conflict(_) => StatusCode::CONFLICT,
+        AccountError::Locked => StatusCode::TOO_MANY_REQUESTS,
+        AccountError::BadLogin => StatusCode::UNAUTHORIZED,
+        AccountError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    (code, e.to_string())
+}
+
+fn accounts_of(st: &AppState) -> ApiResult<&Accounts> {
+    st.accounts.as_ref().ok_or_else(|| err(StatusCode::NOT_FOUND, "user accounts are off (set FRAMECRAFT_DATA_DIR)"))
+}
+
+fn require_admin(who: &Identity) -> ApiResult<Option<&str>> {
+    match who {
+        Identity::User(u) if u.role == Role::Admin => Ok(Some(u.id.as_str())),
+        Identity::Token => Ok(None),
+        _ => Err(err(StatusCode::FORBIDDEN, "admins only")),
+    }
+}
+
+fn session_cookie(st: &AppState, headers: &HeaderMap, value: &str, max_age: u64) -> HeaderValue {
+    let https = st.cfg.secure_cookie
+        || headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.eq_ignore_ascii_case("https"));
+    let secure = if https { "; Secure" } else { "" };
+    HeaderValue::from_str(&format!(
+        "{SESSION_COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
+    ))
+    .expect("cookie is ASCII")
+}
+
+#[derive(Deserialize)]
+struct LoginBody {
+    username: String,
+    password: String,
+}
+
+async fn login(State(st): State<Arc<AppState>>, headers: HeaderMap, Json(b): Json<LoginBody>) -> ApiResult<Response> {
+    let st2 = st.clone();
+    accounts_of(&st)?;
+    let (token, user) = tokio::task::spawn_blocking(move || {
+        st2.accounts.as_ref().expect("checked above").login(&b.username, &b.password)
+    })
+    .await
+    .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "login failed"))?
+    .map_err(account_err)?;
+    let cookie = session_cookie(&st, &headers, &token, accounts::SESSION_DAYS * 86400);
+    Ok(([(header::SET_COOKIE, cookie)], Json(serde_json::json!({ "user": user }))).into_response())
+}
+
+async fn logout(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if let (Some(acc), Some(t)) = (st.accounts.as_ref(), cookie_value(&headers, SESSION_COOKIE)) {
+        acc.logout(&t);
+    }
+    let cookie = session_cookie(&st, &headers, "", 0);
+    (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
+}
+
+async fn me(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Json<serde_json::Value> {
+    let user = session_identity(&st, &headers).map(|(_, u)| u);
+    Json(serde_json::json!({
+        "accounts": st.accounts.is_some(),
+        "setup_needed": st.accounts.as_ref().is_some_and(|a| a.is_empty()),
+        "user": user,
+    }))
+}
+
+#[derive(Deserialize)]
+struct PasswordBody {
+    current: String,
+    new: String,
+}
+
+async fn change_password(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(b): Json<PasswordBody>,
+) -> ApiResult<StatusCode> {
+    let acc = accounts_of(&st)?;
+    let (token, user) =
+        session_identity(&st, &headers).ok_or_else(|| err(StatusCode::UNAUTHORIZED, "please sign in"))?;
+    acc.change_password(&user.id, &b.current, &b.new, &token).map_err(account_err)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_users(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+) -> ApiResult<Json<serde_json::Value>> {
+    require_admin(&who)?;
+    let acc = accounts_of(&st)?;
+    let users = acc.list();
+    let jobs = st.jobs.lock().unwrap();
+    let running =
+        jobs.values().filter(|j| matches!(*j.status.lock().unwrap(), Status::Queued | Status::Running)).count();
+    Ok(Json(serde_json::json!({
+        "users": users,
+        "stats": {
+            "users": users.len(),
+            "admins": users.iter().filter(|u| u.role == Role::Admin).count(),
+            "disabled": users.iter().filter(|u| u.disabled).count(),
+            "signed_in": acc.active_sessions(),
+            "jobs_stored": jobs.len(),
+            "jobs_running": running,
+            "jobs_total": users.iter().map(|u| u.jobs).sum::<u64>(),
+        }
+    })))
+}
+
+#[derive(Deserialize)]
+struct NewUser {
+    username: String,
+    password: String,
+    #[serde(default = "default_role")]
+    role: Role,
+}
+fn default_role() -> Role {
+    Role::User
+}
+
+async fn create_user(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Json(b): Json<NewUser>,
+) -> ApiResult<(StatusCode, Json<UserView>)> {
+    require_admin(&who)?;
+    let st2 = st.clone();
+    accounts_of(&st)?;
+    let user = tokio::task::spawn_blocking(move || {
+        st2.accounts.as_ref().expect("checked above").create(&b.username, &b.password, b.role)
+    })
+    .await
+    .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "could not create the user"))?
+    .map_err(account_err)?;
+    Ok((StatusCode::CREATED, Json(user)))
+}
+
+async fn update_user(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Path(id): Path<String>,
+    Json(b): Json<UserPatch>,
+) -> ApiResult<Json<UserView>> {
+    let acting = require_admin(&who)?.map(str::to_owned);
+    accounts_of(&st)?;
+    let st2 = st.clone();
+    let user = tokio::task::spawn_blocking(move || {
+        st2.accounts.as_ref().expect("checked above").update(&id, b, acting.as_deref())
+    })
+    .await
+    .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "could not update the user"))?
+    .map_err(account_err)?;
+    Ok(Json(user))
+}
+
+async fn delete_user(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    let acting = require_admin(&who)?;
+    accounts_of(&st)?.delete(&id, acting).map_err(account_err)?;
+    st.jobs.lock().unwrap().retain(|_, j| j.owner.as_deref() != Some(id.as_str()));
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Serialize)]
@@ -178,6 +458,7 @@ struct Info {
     ttl_min: u64,
     max_frames: usize,
     auth_required: bool,
+    accounts: bool,
     formats: [&'static str; 4],
     presets: [&'static str; 4],
 }
@@ -190,7 +471,8 @@ async fn info(State(st): State<Arc<AppState>>) -> Json<Info> {
         max_upload_mb: st.cfg.max_upload_mb,
         ttl_min: st.cfg.ttl_min,
         max_frames: framecraft_core::MAX_FRAMES,
-        auth_required: st.cfg.token.is_some(),
+        auth_required: st.cfg.token.is_some() || st.accounts.is_some(),
+        accounts: st.accounts.is_some(),
         formats: ["apng", "webp", "lottie", "dotlottie"],
         presets: ["mobile-tiny", "balanced", "high", "lossless"],
     })
@@ -201,7 +483,11 @@ struct Created {
     id: String,
 }
 
-async fn create_job(State(st): State<Arc<AppState>>, mut mp: Multipart) -> ApiResult<Json<Created>> {
+async fn create_job(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    mut mp: Multipart,
+) -> ApiResult<Json<Created>> {
     let mut settings = Settings::default();
     let mut files = Vec::new();
     while let Some(field) = mp.next_field().await.map_err(multipart_err)? {
@@ -231,6 +517,7 @@ async fn create_job(State(st): State<Arc<AppState>>, mut mp: Multipart) -> ApiRe
     let id = uuid::Uuid::new_v4().simple().to_string();
     let job = Arc::new(Job {
         name: settings.name.clone(),
+        owner: who.user_id().map(str::to_owned),
         created: Instant::now(),
         status: Mutex::new(Status::Queued),
         progress: AtomicU32::new(0),
@@ -244,6 +531,9 @@ async fn create_job(State(st): State<Arc<AppState>>, mut mp: Multipart) -> ApiRe
             return Err(err(StatusCode::SERVICE_UNAVAILABLE, "server busy, try again later"));
         }
         jobs.insert(id.clone(), job.clone());
+    }
+    if let (Some(acc), Some(uid)) = (st.accounts.as_ref(), who.user_id()) {
+        acc.count_job(uid);
     }
     let sem = st.sem.clone();
     tokio::spawn(async move {
@@ -291,8 +581,15 @@ fn multipart_err(e: axum::extract::multipart::MultipartError) -> (StatusCode, St
     (status, msg)
 }
 
-fn get_job(st: &AppState, id: &str) -> ApiResult<Arc<Job>> {
-    st.jobs.lock().unwrap().get(id).cloned().ok_or_else(|| err(StatusCode::NOT_FOUND, "job not found (expired?)"))
+/// A job the caller may see. Someone else's job looks the same as a missing one (404).
+fn get_job(st: &AppState, who: &Identity, id: &str) -> ApiResult<Arc<Job>> {
+    st.jobs
+        .lock()
+        .unwrap()
+        .get(id)
+        .filter(|j| who.can_see(&j.owner))
+        .cloned()
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "job not found (expired?)"))
 }
 
 #[derive(Serialize)]
@@ -309,8 +606,12 @@ struct OutputView {
     url: String,
 }
 
-async fn job_status(State(st): State<Arc<AppState>>, Path(id): Path<String>) -> ApiResult<Json<serde_json::Value>> {
-    let job = get_job(&st, &id)?;
+async fn job_status(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let job = get_job(&st, &who, &id)?;
     let report = job.report.lock().unwrap();
     let report_json = report.as_ref().map(|r| {
         let outputs: Vec<OutputView> = r
@@ -342,16 +643,26 @@ async fn job_status(State(st): State<Arc<AppState>>, Path(id): Path<String>) -> 
     })))
 }
 
-async fn delete_job(State(st): State<Arc<AppState>>, Path(id): Path<String>) -> StatusCode {
-    match st.jobs.lock().unwrap().remove(&id) {
-        Some(_) => StatusCode::NO_CONTENT,
-        None => StatusCode::NOT_FOUND,
+async fn delete_job(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Path(id): Path<String>,
+) -> StatusCode {
+    let mut jobs = st.jobs.lock().unwrap();
+    if !jobs.get(&id).is_some_and(|j| who.can_see(&j.owner)) {
+        return StatusCode::NOT_FOUND;
     }
+    jobs.remove(&id);
+    StatusCode::NO_CONTENT
 }
 
 /// Remove one generated file from a finished job (it disappears from zips too).
-async fn delete_file(State(st): State<Arc<AppState>>, Path((id, name)): Path<(String, String)>) -> StatusCode {
-    let Ok(job) = get_job(&st, &id) else { return StatusCode::NOT_FOUND };
+async fn delete_file(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Path((id, name)): Path<(String, String)>,
+) -> StatusCode {
+    let Ok(job) = get_job(&st, &who, &id) else { return StatusCode::NOT_FOUND };
     let mut report = job.report.lock().unwrap();
     let Some(r) = report.as_mut() else { return StatusCode::NOT_FOUND };
     let before = r.outputs.len();
@@ -377,8 +688,12 @@ fn download(bytes: Vec<u8>, mime: &str, name: &str) -> Response {
     (h, Body::from(bytes)).into_response()
 }
 
-async fn job_file(State(st): State<Arc<AppState>>, Path((id, name)): Path<(String, String)>) -> ApiResult<Response> {
-    let job = get_job(&st, &id)?;
+async fn job_file(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Path((id, name)): Path<(String, String)>,
+) -> ApiResult<Response> {
+    let job = get_job(&st, &who, &id)?;
     let report = job.report.lock().unwrap();
     let r = report.as_ref().ok_or_else(|| err(StatusCode::CONFLICT, "job not finished"))?;
     let o = r.outputs.iter().find(|o| o.name == name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such file"))?;
@@ -406,8 +721,12 @@ fn zip_jobs(jobs: &[Arc<Job>], folders: bool) -> ApiResult<Vec<u8>> {
     Ok(zw.finish().map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?.into_inner())
 }
 
-async fn job_zip(State(st): State<Arc<AppState>>, Path(id): Path<String>) -> ApiResult<Response> {
-    let job = get_job(&st, &id)?;
+async fn job_zip(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let job = get_job(&st, &who, &id)?;
     let name = format!("{}.zip", job.name);
     let bytes = zip_jobs(&[job], false)?;
     Ok(download(bytes, "application/zip", &name))
@@ -418,9 +737,18 @@ struct ZipQuery {
     ids: String,
 }
 
-async fn multi_zip(State(st): State<Arc<AppState>>, Query(q): Query<ZipQuery>) -> ApiResult<Response> {
-    let jobs: Vec<Arc<Job>> =
-        q.ids.split(',').filter(|s| !s.is_empty()).take(200).map(|id| get_job(&st, id)).collect::<ApiResult<_>>()?;
+async fn multi_zip(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Query(q): Query<ZipQuery>,
+) -> ApiResult<Response> {
+    let jobs: Vec<Arc<Job>> = q
+        .ids
+        .split(',')
+        .filter(|s| !s.is_empty())
+        .take(200)
+        .map(|id| get_job(&st, &who, id))
+        .collect::<ApiResult<_>>()?;
     if jobs.is_empty() {
         return Err(err(StatusCode::BAD_REQUEST, "no ids"));
     }

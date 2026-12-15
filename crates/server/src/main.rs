@@ -71,6 +71,80 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Manage sign-in accounts in FRAMECRAFT_DATA_DIR/users.json (works while the server runs).
+    User {
+        #[command(subcommand)]
+        action: UserCmd,
+        /// Folder with users.json (default: FRAMECRAFT_DATA_DIR).
+        #[arg(long, env = "FRAMECRAFT_DATA_DIR", global = true)]
+        data_dir: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum UserCmd {
+    /// List accounts.
+    List,
+    /// Add an account. Password from FRAMECRAFT_NEW_PASSWORD or the first line of stdin.
+    Add {
+        username: String,
+        /// Make this account an admin (can open the Users dashboard).
+        #[arg(long)]
+        admin: bool,
+    },
+    /// Set a new password (and re-enable the account). Password as for `add`.
+    Passwd { username: String },
+}
+
+fn read_new_password() -> anyhow::Result<String> {
+    if let Ok(pw) = std::env::var("FRAMECRAFT_NEW_PASSWORD") {
+        if !pw.is_empty() {
+            return Ok(pw);
+        }
+    }
+    if std::io::stdin().is_terminal() {
+        eprint!("New password (shown while typing): ");
+    }
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line)?;
+    Ok(line.trim_end_matches(['\r', '\n']).to_string())
+}
+
+fn user_cmd(action: UserCmd, data_dir: Option<PathBuf>) -> anyhow::Result<()> {
+    use framecraft_server::accounts::{check_password, hash_password, new_user, normalize_username, Role, UserFile};
+    let dir = data_dir.ok_or_else(|| anyhow::anyhow!("set FRAMECRAFT_DATA_DIR or pass --data-dir"))?;
+    let file = UserFile::new(dir);
+    let mut users = file.load().map_err(|e| anyhow::anyhow!("{e}"))?;
+    match action {
+        UserCmd::List => {
+            for u in &users {
+                let role = if u.role == Role::Admin { "admin" } else { "user" };
+                let state = if u.disabled { " (disabled)" } else { "" };
+                println!("{:<32} {role}{state}  jobs={}", u.username, u.jobs);
+            }
+            if users.is_empty() {
+                println!("no accounts in {}", file.path().display());
+            }
+            return Ok(());
+        }
+        UserCmd::Add { username, admin } => {
+            let name = normalize_username(&username).map_err(|e| anyhow::anyhow!("{e}"))?;
+            anyhow::ensure!(!users.iter().any(|u| u.username == name), "the username {name} is taken");
+            let role = if admin { Role::Admin } else { Role::User };
+            users.push(new_user(&name, &read_new_password()?, role).map_err(|e| anyhow::anyhow!("{e}"))?);
+            eprintln!("added {name}");
+        }
+        UserCmd::Passwd { username } => {
+            let name = normalize_username(&username).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let pw = read_new_password()?;
+            check_password(&pw).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let u = users.iter_mut().find(|u| u.username == name).ok_or_else(|| anyhow::anyhow!("no user {name}"))?;
+            u.password_hash = hash_password(&pw).map_err(|e| anyhow::anyhow!("{e}"))?;
+            u.disabled = false;
+            eprintln!("password changed for {name}");
+        }
+    }
+    file.save(&users).map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 const EXTS: &[&str] = &[
@@ -116,17 +190,19 @@ fn main() -> anyhow::Result<()> {
             rt.block_on(async {
                 let listener = tokio::net::TcpListener::bind(&cfg.addr).await?;
                 eprintln!(
-                    "FrameCraft {} listening on http://{} (max_jobs={}, max_upload={} MB, ttl={} min, auth={})",
+                    "FrameCraft {} listening on http://{} (max_jobs={}, max_upload={} MB, ttl={} min, token={}, accounts={})",
                     framecraft_server::VERSION,
                     listener.local_addr()?,
                     cfg.max_jobs,
                     cfg.max_upload_mb,
                     cfg.ttl_min,
-                    cfg.token.is_some()
+                    cfg.token.is_some(),
+                    cfg.data_dir.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| "off".into())
                 );
                 framecraft_server::serve(cfg, listener).await
             })
         }
+        Cmd::User { action, data_dir } => user_cmd(action, data_dir),
         Cmd::Health { addr } => {
             use std::io::{Read, Write};
             let mut s = std::net::TcpStream::connect(&addr)?;
