@@ -1,8 +1,9 @@
 // Saved projects: a card's frames + settings, kept so they can be reopened later.
-// On a server with FRAMECRAFT_DATA_DIR they are stored on the server, per person (GET/POST/DELETE /api/projects).
+// On a server with JANIMATE_DATA_DIR they are stored on the server, per person (GET/POST/DELETE /api/projects).
 // Otherwise (desktop app, simple self-host) they are stored in this browser with IndexedDB.
 // Generated files are never saved: they are temporary and the server deletes them an hour after they are made.
 
+// Kept from the app's old name (FrameCraft) so projects saved in this browser before the rename still open.
 const DB = 'framecraft';
 const STORE = 'projects';
 

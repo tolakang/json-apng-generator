@@ -65,7 +65,7 @@ jobs:
           projectPath: src-tauri
           tauriScript: cargo tauri
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-          releaseName: FrameCraft ${{ github.ref_name }}
+          releaseName: janimate ${{ github.ref_name }}
           releaseDraft: true
           args: ${{ matrix.args }}
       - name: Upload installers as workflow artifacts

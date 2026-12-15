@@ -9,7 +9,7 @@
 
 Practical guidance:
 - Small UI animations with transparency: try all formats and keep the smallest that your player supports;
-  FrameCraft reports every size side by side.
+  janimate reports every size side by side.
 - Photo-like opaque loops: WebP lossy or dotLottie with patch layers are usually smallest.
 - Flat art with few colours: APNG with an exact palette is lossless and tiny.
 - Keep dimensions at the display size (×2 for retina at most). Bitmaps cost memory, not just download size.

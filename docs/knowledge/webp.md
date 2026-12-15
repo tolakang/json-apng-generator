@@ -4,7 +4,7 @@ Sources: [WebP container / WebPAnimEncoder API](https://developers.google.com/sp
 [libwebp `mux.h` (WebPAnimEncoderOptions)](https://chromium.googlesource.com/webm/libwebp/+/HEAD/src/webp/mux.h),
 [webp-animation crate](https://crates.io/crates/webp-animation).
 
-- FrameCraft uses libwebp's **WebPAnimEncoder** through `webp-animation`, which exposes `allow_mixed`,
+- janimate uses libwebp's **WebPAnimEncoder** through `webp-animation`, which exposes `allow_mixed`,
   `minimize_size`, `kmin`/`kmax`. The `webp` crate's animation encoder cannot set `allow_mixed`.
 - `allow_mixed = true` (lossy mode): the encoder picks lossy or lossless per frame. On transparent sprites
   this can roughly halve size versus pure lossy.

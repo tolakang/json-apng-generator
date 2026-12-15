@@ -1,17 +1,17 @@
 ---
-name: framecraft-engine
-description: Tune, debug or extend the FrameCraft encoding pipeline (APNG, WebP, Lottie, dotLottie) for size, speed or correctness.
+name: janimate-engine
+description: Tune, debug or extend the janimate encoding pipeline (APNG, WebP, Lottie, dotLottie) for size, speed or correctness.
 ---
 
-# FrameCraft engine: tuning and debugging
+# janimate engine: tuning and debugging
 
 Use this when a file is too big, too slow, looks wrong, or fails to decode somewhere.
 
 ## 1. Reproduce with real numbers
 ```bash
 python3 scripts/make_samples.py                     # if samples/ is missing
-cargo build --release -p framecraft-server
-target/release/framecraft render <dir> --quality Q --effort E --formats apng,webp,dotlottie --out /tmp/o --json
+cargo build --release -p janimate-server
+target/release/janimate render <dir> --quality Q --effort E --formats apng,webp,dotlottie --out /tmp/o --json
 ```
 The JSON report has per-output `size`, `quality` (after target search), `encode_ms`, `note` and `warnings`.
 
@@ -43,7 +43,7 @@ Compare with `apngasm out.png frames/*.png 1 24 -z1` on the same frames.
 
 ## 4. Correctness checks (run after any change)
 ```bash
-cargo test -p framecraft-core            # pixel-exact lossless, PSNR, alpha, merge, target size, SVG
+cargo test -p janimate-core            # pixel-exact lossless, PSNR, alpha, merge, target size, SVG
 python3 tests/e2e/ui_test.py             # browser decode of lossless APNG must report maxDiff 0
 ```
 Known decoder quirk: image-rs 0.25 mishandles PREVIOUS after BACKGROUND; the encoder never emits that pair.

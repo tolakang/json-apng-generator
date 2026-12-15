@@ -22,11 +22,11 @@ A raster sequence becomes image layers (`ty: 2`) that reference image assets:
 ## dotLottie v2 (.lottie)
 ZIP (Deflate) with:
 ```
-manifest.json       {"version":"2","generator":"FrameCraft 0.1.0","animations":[{"id":"<name>"}]}
+manifest.json       {"version":"2","generator":"janimate 0.1.0","animations":[{"id":"<name>"}]}
 a/<name>.json       the animation; assets use "u":"/i/","p":"img_0.png","e":0
 i/img_0.png …       image assets (stored, they are already compressed)
 ```
-- Animation ids must match `^[a-zA-Z0-9._ -]+$`; FrameCraft names are sanitised to `[A-Za-z0-9_-]`.
+- Animation ids must match `^[a-zA-Z0-9._ -]+$`; janimate names are sanitised to `[A-Za-z0-9_-]`.
 - Required manifest fields: `version` ("2") and `animations[].id`. Unknown manifest properties are not allowed.
 - MIME `application/zip+dotlottie`, extension `.lottie`.
 
@@ -35,10 +35,10 @@ i/img_0.png …       image assets (stored, they are already compressed)
 - Lossless (q100): Auto picks the smaller of optimised PNG and lossless WebP per asset.
 - Lossy: Auto picks the smallest of palette PNG, lossy WebP and (opaque only) JPEG.
 - WebP assets play in dotlottie-web and lottie-web (browser `<img>` decode), on Android and on iOS 14+.
-  Very old players may lack WebP; choose `png` for maximum compatibility (FrameCraft warns).
+  Very old players may lack WebP; choose `png` for maximum compatibility (janimate warns).
 
 ## Base + patch layers (opaque sequences)
-Raw frames have no inter-frame delta, so for opaque content with `delta` on FrameCraft also builds:
+Raw frames have no inter-frame delta, so for opaque content with `delta` on janimate also builds:
 1. a background layer spanning the whole animation = per-pixel duration-weighted **mode** of all frames;
 2. per frame, a patch layer cropped to the bounding box of pixels that differ from the background (by more
    than the quality tolerance); inside the crop, pixels equal to the background become transparent.
@@ -48,5 +48,5 @@ a patch cannot erase pixels of the layer below. On the photo-like scene this too
 1.3 MB to ~90 KB.
 
 ## Players and performance
-Image-sequence Lottie decodes a bitmap per asset; keep assets few and small for mobile. FrameCraft warns when
+Image-sequence Lottie decodes a bitmap per asset; keep assets few and small for mobile. janimate warns when
 frames × pixels exceed 60 M.

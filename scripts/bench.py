@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Benchmark FrameCraft against Pillow and apngasm and write docs/knowledge/benchmarks.md.
+"""Benchmark janimate against Pillow and apngasm and write docs/knowledge/benchmarks.md.
 
-Usage: python3 scripts/bench.py [path/to/framecraft]   (run scripts/make_samples.py first)
+Usage: python3 scripts/bench.py [path/to/janimate]   (run scripts/make_samples.py first)
 Baselines are skipped if Pillow or apngasm are missing.
 """
 import io
@@ -15,7 +15,7 @@ import tempfile
 import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target", "release", "framecraft")
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target", "release", "janimate")
 SAMPLES = os.path.join(ROOT, "samples")
 SETS = ["ball", "scene", "svg"]
 PRESETS = ["mobile-tiny", "balanced", "high", "lossless"]
@@ -86,7 +86,7 @@ def main():
         "Release build. Sources come from `scripts/make_samples.py`. Times are wall-clock for the whole CLI run "
         "(decode + all three encoders), so per-format times overlap with the other formats. Re-run after engine changes.",
         "",
-        "## FrameCraft by preset",
+        "## janimate by preset",
         "",
         "| Sample | Source | Preset | APNG | WebP | dotLottie | Encode time (APNG / WebP / dotLottie) | Total |",
         "|---|---|---|---|---|---|---|---|",
@@ -112,7 +112,7 @@ def main():
         "",
         "## Lossless APNG vs baselines (same frames, 24 fps)",
         "",
-        "| Sample | FrameCraft lossless (effort 3) | Pillow `optimize=True` | apngasm 2.91 `-z1` (zlib) | apngasm `-z2` (7-Zip) | Pillow lossless WebP (method 6) | FrameCraft lossless WebP |",
+        "| Sample | janimate lossless (effort 3) | Pillow `optimize=True` | apngasm 2.91 `-z1` (zlib) | apngasm `-z2` (7-Zip) | Pillow lossless WebP (method 6) | janimate lossless WebP |",
         "|---|---|---|---|---|---|---|",
     ]
     for s in ["ball", "scene"]:

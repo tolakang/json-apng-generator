@@ -2,7 +2,7 @@
 """Extended UI test: every card control, the token dialog, error paths, accessibility basics and
 offline PWA shell. Runs against a server started WITH a token.
 
-Usage: python3 tests/e2e/ui_extended_test.py [path/to/framecraft]
+Usage: python3 tests/e2e/ui_extended_test.py [path/to/janimate]
 """
 import glob
 import os
@@ -16,7 +16,7 @@ import time
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target", "release", "framecraft")
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target", "release", "janimate")
 SHOTS = os.path.join(ROOT, "docs", "screenshots")
 BALL = sorted(glob.glob(os.path.join(ROOT, "samples", "ball", "*.png")))[:12]
 TOKEN = "e2e-secret"
@@ -38,7 +38,7 @@ def main():
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
     s.close()
-    env = dict(os.environ, FRAMECRAFT_ADDR=f"127.0.0.1:{port}", FRAMECRAFT_TOKEN=TOKEN, FRAMECRAFT_MAX_UPLOAD_MB="2")
+    env = dict(os.environ, JANIMATE_ADDR=f"127.0.0.1:{port}", JANIMATE_TOKEN=TOKEN, JANIMATE_MAX_UPLOAD_MB="2")
     srv = subprocess.Popen([BIN, "serve"], env=env, stderr=subprocess.DEVNULL)
     base = f"http://127.0.0.1:{port}"
     tmp = tempfile.mkdtemp()
@@ -64,7 +64,8 @@ def main():
             page.locator("#token-dialog button[value=ok]").click()
             expect(dlg).to_be_hidden()
             # the dialog's close event (which stores the token) fires a task after the dialog hides
-            page.wait_for_function(f"localStorage.getItem('framecraft:token') === '{TOKEN}'", timeout=5_000)
+            # a function, not an expression: the page's CSP forbids eval, which Playwright uses for bare expressions
+            page.wait_for_function("t => localStorage.getItem('janimate:token') === t", arg=TOKEN, timeout=5_000)
             check("token dialog saves token", True)
 
             card = page.locator(".card").first
@@ -126,7 +127,7 @@ def main():
             check("mobile-tiny sets max colours", card.locator("input[name=max_colors]").input_value() == "96")
             card.locator("input[name=quality]").fill("70")
             check("editing quality switches preset to Custom", card.locator("input[name=preset][value=custom]").is_checked())
-            loops = lambda: page.evaluate("JSON.parse(localStorage.getItem('framecraft:last-settings')).loop_count")
+            loops = lambda: page.evaluate("JSON.parse(localStorage.getItem('janimate:last-settings')).loop_count")
             check("repeat defaults to Forever with no number shown", card.locator("input[name=loop_count]").is_hidden() and loops() == 0)
             card.locator("[data-loop=count]").click()
             card.locator("input[name=loop_count]").fill("3")
@@ -265,7 +266,7 @@ def main():
                 c3.locator(f"input[name=fmt][value={f}]").check()
 
             # --- wrong token → dialog again ---
-            page.evaluate("localStorage.setItem('framecraft:token', 'wrong')")
+            page.evaluate("localStorage.setItem('janimate:token', 'wrong')")
             page.once("dialog", lambda d: d.accept())
             c3.locator(".generate").click()
             expect(dlg).to_be_visible(timeout=10_000)
@@ -282,7 +283,7 @@ def main():
             ctx.set_offline(True)
             page.reload()
             expect(page.locator(".card").first).to_be_visible(timeout=10_000)
-            check("app shell loads offline", page.locator(".brand").inner_text().strip() == "FrameCraft")
+            check("app shell loads offline", page.locator(".brand").inner_text().strip() == "janimate")
             ctx.set_offline(False)
             page.screenshot(path=os.path.join(SHOTS, "extended-final.png"), full_page=True)
             real = [e for e in errors if "401" not in e and "Failed to load resource" not in e and "ERR_INTERNET_DISCONNECTED" not in e]

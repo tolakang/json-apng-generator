@@ -124,7 +124,7 @@ pub fn build(
         json!({
             "v": "5.7.4", "fr": s.fps, "ip": 0, "op": total, "w": w, "h": h, "nm": s.name, "ddd": 0,
             "assets": assets, "layers": layer_json, "markers": [],
-            "meta": {"g": concat!("FrameCraft ", env!("CARGO_PKG_VERSION"))}
+            "meta": {"g": concat!("janimate ", env!("CARGO_PKG_VERSION"))}
         })
     };
 
@@ -133,7 +133,7 @@ pub fn build(
         let anim = serde_json::to_vec(&doc(false))?;
         let manifest = json!({
             "version": "2",
-            "generator": concat!("FrameCraft ", env!("CARGO_PKG_VERSION")),
+            "generator": concat!("janimate ", env!("CARGO_PKG_VERSION")),
             "animations": [{"id": s.name}]
         });
         let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));

@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    framecraft_app_lib::run();
+    janimate_app_lib::run();
 }

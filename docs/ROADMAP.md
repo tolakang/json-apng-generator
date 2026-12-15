@@ -4,7 +4,7 @@
 - Close the lossless gap to apngasm on noisy opaque clips: libdeflate/zlib-rs backend, per-frame Zopfli
   budget that favours the biggest wins, try `-z2`-style 7-Zip deflate.
 - Grayscale / grayscale+alpha APNG colour types when content allows.
-- Persist jobs to disk optionally (`FRAMECRAFT_DATA_DIR`) so restarts keep results.
+- Persist jobs to disk optionally (`JANIMATE_DATA_DIR`) so restarts keep results.
 - Server-sent events instead of polling for progress.
 - Cancel a running job (cooperative cancellation flag checked between frames).
 

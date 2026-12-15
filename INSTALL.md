@@ -1,4 +1,4 @@
-# Install FrameCraft
+# Install janimate
 
 Step-by-step guides from a fresh machine. Pick the one that fits:
 
@@ -8,31 +8,31 @@ Step-by-step guides from a fresh machine. Pick the one that fits:
 | A website your team or phone can use | [VPS with Docker](#4-vps-ubuntu-server) or [Dokploy](#5-dokploy) |
 | Just try it on your computer in a browser | "Option B" in the Mac / Windows / Linux sections |
 
-Everything ends at the same place: the FrameCraft page in a browser or app window. Check it works by
+Everything ends at the same place: the janimate page in a browser or app window. Check it works by
 opening `http://<address>/healthz`: it should say `ok`.
 
 ### The access token (your site's password)
 Wherever these guides say `<YOUR_ACCESS_TOKEN>`, put a password **you make up**. Nothing gives it to you;
-FrameCraft only checks that the browser sends the same one.
+janimate only checks that the browser sends the same one.
 - Make a long random one: `openssl rand -hex 24` in a Mac/Linux terminal, or a password manager on Windows.
-- Paste it without the `< >`, e.g. `FRAMECRAFT_TOKEN=3f9a1c7e…`, and keep a copy.
+- Paste it without the `< >`, e.g. `JANIMATE_TOKEN=3f9a1c7e…`, and keep a copy.
 - The first time you open the site, the page asks for it once; each browser remembers it.
-- Leave `FRAMECRAFT_TOKEN` out and the site is open to anyone with the link (fine on your own computer,
+- Leave `JANIMATE_TOKEN` out and the site is open to anyone with the link (fine on your own computer,
   not on a public server).
 - The desktop apps (Option A) and "run from source" on your own computer need **no** token.
-- To change it, edit the value and restart FrameCraft; every browser is asked for the new one.
+- To change it, edit the value and restart janimate; every browser is asked for the new one.
 
 ### Sign-in accounts instead (several people, each with their own password)
-Add these three lines to the environment and FrameCraft shows a sign-in page, an account menu (change
+Add these three lines to the environment and janimate shows a sign-in page, an account menu (change
 password, sign out) and, for admins, a **Users** page to add or remove people:
 ```
-FRAMECRAFT_DATA_DIR=/data
-FRAMECRAFT_ADMIN_USER=admin
-FRAMECRAFT_ADMIN_PASSWORD=<A_PASSWORD_YOU_MAKE_UP>
+JANIMATE_DATA_DIR=/data
+JANIMATE_ADMIN_USER=admin
+JANIMATE_ADMIN_PASSWORD=<A_PASSWORD_YOU_MAKE_UP>
 ```
 In Docker/Dokploy also mount a volume at `/data` (Dokploy: **Advanced → Volumes → Add volume**, mount path
 `/data`), or the accounts are lost when the container is replaced. The admin password is only used to create
-the first admin; change it afterwards from the account menu. You can keep `FRAMECRAFT_TOKEN` for scripts.
+the first admin; change it afterwards from the account menu. You can keep `JANIMATE_TOKEN` for scripts.
 
 > The repository is **private**. Downloading releases, cloning and pulling the Docker image all need a
 > GitHub account with access to `tolakang/json-apng-generator`.
@@ -57,11 +57,11 @@ Files you will see (names may differ slightly):
 
 | File | For |
 |---|---|
-| `FrameCraft_0.1.0_aarch64.dmg` | Mac with Apple chip (M1/M2/M3/M4) |
-| `FrameCraft_0.1.0_x64.dmg` | Mac with Intel chip |
-| `FrameCraft_0.1.0_x64-setup.exe` or `…_x64_en-US.msi` | Windows 10/11 (64-bit) |
-| `FrameCraft_0.1.0_amd64.deb` | Ubuntu / Debian (64-bit Intel/AMD) |
-| `FrameCraft_0.1.0_amd64.AppImage` | Any other 64-bit Linux |
+| `janimate_0.1.0_aarch64.dmg` | Mac with Apple chip (M1/M2/M3/M4) |
+| `janimate_0.1.0_x64.dmg` | Mac with Intel chip |
+| `janimate_0.1.0_x64-setup.exe` or `…_x64_en-US.msi` | Windows 10/11 (64-bit) |
+| `janimate_0.1.0_amd64.deb` | Ubuntu / Debian (64-bit Intel/AMD) |
+| `janimate_0.1.0_amd64.AppImage` | Any other 64-bit Linux |
 
 The installers are **not code-signed** yet, so macOS and Windows show a warning the first time. The steps
 below say how to get past it.
@@ -74,16 +74,16 @@ below say how to get past it.
 1. Not sure which chip you have?  → **Apple menu → About This Mac**. "Chip: Apple M…" = Apple chip,
    "Processor: Intel" = Intel.
 2. Download the matching `.dmg` from the release (section 0).
-3. Double-click the `.dmg`, drag **FrameCraft** onto **Applications**, eject the disk image.
+3. Double-click the `.dmg`, drag **janimate** onto **Applications**, eject the disk image.
 4. First launch (unsigned app):
-   - Open **Applications**, double-click FrameCraft. macOS says it cannot verify the developer → click **Done**.
-   - Open **System Settings → Privacy & Security**, scroll down to *"FrameCraft was blocked…"* → **Open Anyway**
+   - Open **Applications**, double-click janimate. macOS says it cannot verify the developer → click **Done**.
+   - Open **System Settings → Privacy & Security**, scroll down to *"janimate was blocked…"* → **Open Anyway**
      → enter your password → **Open**.
    - If macOS instead says the app **"is damaged"**, run this once in Terminal, then open it again:
      ```bash
-     xattr -dr com.apple.quarantine /Applications/FrameCraft.app
+     xattr -dr com.apple.quarantine /Applications/janimate.app
      ```
-5. The window opens with the FrameCraft UI. Everything runs on your Mac; nothing is uploaded anywhere.
+5. The window opens with the janimate UI. Everything runs on your Mac; nothing is uploaded anywhere.
 
 ### Option B — run from source in your browser
 1. Open **Terminal** (Spotlight → "Terminal").
@@ -103,8 +103,8 @@ below say how to get past it.
    ```
 5. Build (first build takes 3–8 minutes) and start:
    ```bash
-   cargo build --release -p framecraft-server
-   ./target/release/framecraft serve --addr 127.0.0.1:8080
+   cargo build --release -p janimate-server
+   ./target/release/janimate serve --addr 127.0.0.1:8080
    ```
 6. Open <http://127.0.0.1:8080> in Safari or Chrome. Stop it with **Ctrl+C** in Terminal.
 7. Optional: build the desktop app yourself:
@@ -119,11 +119,11 @@ below say how to get past it.
 ## 2. Windows
 
 ### Option A — install the app (recommended)
-1. Download `FrameCraft_…_x64-setup.exe` (or the `.msi`) from the release (section 0).
+1. Download `janimate_…_x64-setup.exe` (or the `.msi`) from the release (section 0).
 2. Double-click it. Windows SmartScreen says *"Windows protected your PC"* → **More info → Run anyway**.
 3. Follow the installer (Next → Install). It installs Microsoft Edge WebView2 if it is missing
    (Windows 10/11 usually have it already).
-4. Start **FrameCraft** from the Start menu.
+4. Start **janimate** from the Start menu.
 
 ### Option B — run from source in your browser
 1. Install these three things (defaults are fine):
@@ -135,8 +135,8 @@ below say how to get past it.
    ```powershell
    git clone https://github.com/tolakang/json-apng-generator.git
    cd json-apng-generator
-   cargo build --release -p framecraft-server
-   .\target\release\framecraft.exe serve --addr 127.0.0.1:8080
+   cargo build --release -p janimate-server
+   .\target\release\janimate.exe serve --addr 127.0.0.1:8080
    ```
 3. If Windows Firewall asks, allow access on **Private networks** only.
 4. Open <http://127.0.0.1:8080> in Edge or Chrome. Stop with **Ctrl+C**.
@@ -151,13 +151,13 @@ below say how to get past it.
 ### Option A — install the app
 - **Ubuntu / Debian / Mint** (`.deb`):
   ```bash
-  sudo apt install ./FrameCraft_0.1.0_amd64.deb
+  sudo apt install ./janimate_0.1.0_amd64.deb
   ```
-  Then start **FrameCraft** from your app menu.
+  Then start **janimate** from your app menu.
 - **Any distro** (`.AppImage`):
   ```bash
-  chmod +x FrameCraft_0.1.0_amd64.AppImage
-  ./FrameCraft_0.1.0_amd64.AppImage
+  chmod +x janimate_0.1.0_amd64.AppImage
+  ./janimate_0.1.0_amd64.AppImage
   ```
   If it complains about FUSE: `sudo apt install libfuse2` (Ubuntu 22.04) or `libfuse2t64` (24.04).
 - Only 64-bit Intel/AMD installers are built. On ARM (e.g. Raspberry Pi) use Option B.
@@ -169,8 +169,8 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 source "$HOME/.cargo/env"
 git clone https://github.com/tolakang/json-apng-generator.git
 cd json-apng-generator
-cargo build --release -p framecraft-server
-./target/release/framecraft serve --addr 127.0.0.1:8080
+cargo build --release -p janimate-server
+./target/release/janimate serve --addr 127.0.0.1:8080
 ```
 Open <http://127.0.0.1:8080>. (Fedora: `sudo dnf install gcc make pkgconf-pkg-config git` instead of the apt line.)
 
@@ -178,13 +178,13 @@ Open <http://127.0.0.1:8080>. (Fedora: `sudo dnf install gcc make pkgconf-pkg-co
 
 ## 4. VPS (Ubuntu server)
 
-Gives you a public HTTPS address like `https://framecraft.example.com` that works from any phone or computer.
+Gives you a public HTTPS address like `https://janimate.example.com` that works from any phone or computer.
 Tested image: Ubuntu 22.04/24.04, x86-64 or ARM64 (Oracle Cloud Ampere). 1 vCPU / 2 GB RAM is enough to run it.
 
 ### 4.1 Before you start
 1. A server with a public IP, and SSH access: `ssh ubuntu@<server-ip>` (Oracle) or `ssh root@<server-ip>`.
-2. A domain or sub-domain. At your DNS provider add an **A record**: `framecraft` → `<server-ip>`.
-   Check it with `ping framecraft.example.com` (may take a few minutes).
+2. A domain or sub-domain. At your DNS provider add an **A record**: `janimate` → `<server-ip>`.
+   Check it with `ping janimate.example.com` (may take a few minutes).
 3. Make up your access token (see [The access token](#the-access-token-your-sites-password)):
    run `openssl rand -hex 24` and keep the output.
 
@@ -210,7 +210,7 @@ sudo usermod -aG docker $USER && newgrp docker
 docker --version
 ```
 
-### 4.4 Start FrameCraft (prebuilt image, amd64 or arm64)
+### 4.4 Start janimate (prebuilt image, amd64 or arm64)
 1. Because the repo is private, log in to GitHub's registry once. Create a token at
    GitHub → **Settings → Developer settings → Personal access tokens → Tokens (classic)** with only
    **read:packages**, then:
@@ -219,10 +219,10 @@ docker --version
    ```
 2. Run it (replace the token with the one from 4.1):
    ```bash
-   docker run -d --name framecraft --restart unless-stopped \
+   docker run -d --name janimate --restart unless-stopped \
      -p 127.0.0.1:8080:8080 \
-     -e FRAMECRAFT_TOKEN=<YOUR_ACCESS_TOKEN> \
-     -e FRAMECRAFT_MAX_JOBS=2 -e FRAMECRAFT_MAX_UPLOAD_MB=200 \
+     -e JANIMATE_TOKEN=<YOUR_ACCESS_TOKEN> \
+     -e JANIMATE_MAX_JOBS=2 -e JANIMATE_MAX_UPLOAD_MB=200 \
      ghcr.io/tolakang/json-apng-generator:latest
    curl http://127.0.0.1:8080/healthz     # → ok
    ```
@@ -236,24 +236,24 @@ curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo 
 sudo apt update && sudo apt install -y caddy
 ```
 Edit `/etc/caddy/Caddyfile` (`sudo nano /etc/caddy/Caddyfile`), replace everything with the contents of
-[`deploy/Caddyfile`](deploy/Caddyfile) and change `framecraft.example.com` to your domain. Then:
+[`deploy/Caddyfile`](deploy/Caddyfile) and change `janimate.example.com` to your domain. Then:
 ```bash
 sudo systemctl reload caddy
 ```
-Open `https://framecraft.example.com`, enter the access token when the page asks. Done.
+Open `https://janimate.example.com`, enter the access token when the page asks. Done.
 
 ### 4.6 Without Docker (binary + systemd) — alternative to 4.3–4.4
 ```bash
 sudo apt install -y build-essential pkg-config git curl fonts-dejavu-core
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && source "$HOME/.cargo/env"
 git clone https://github.com/tolakang/json-apng-generator.git && cd json-apng-generator
-cargo build --release -p framecraft-server          # needs ~2 GB RAM; on 1 GB servers add swap first
-sudo install -m755 target/release/framecraft /usr/local/bin/
-sudo useradd --system --no-create-home framecraft
-sudo cp deploy/framecraft.service /etc/systemd/system/
-echo "FRAMECRAFT_TOKEN=<YOUR_ACCESS_TOKEN>" | sudo tee /etc/framecraft.env && sudo chmod 600 /etc/framecraft.env
-sudo sed -i 's|^# EnvironmentFile=|EnvironmentFile=|' /etc/systemd/system/framecraft.service
-sudo systemctl daemon-reload && sudo systemctl enable --now framecraft
+cargo build --release -p janimate-server          # needs ~2 GB RAM; on 1 GB servers add swap first
+sudo install -m755 target/release/janimate /usr/local/bin/
+sudo useradd --system --no-create-home janimate
+sudo cp deploy/janimate.service /etc/systemd/system/
+echo "JANIMATE_TOKEN=<YOUR_ACCESS_TOKEN>" | sudo tee /etc/janimate.env && sudo chmod 600 /etc/janimate.env
+sudo sed -i 's|^# EnvironmentFile=|EnvironmentFile=|' /etc/systemd/system/janimate.service
+sudo systemctl daemon-reload && sudo systemctl enable --now janimate
 curl http://127.0.0.1:8080/healthz
 ```
 Then do 4.5. Adding swap on a 1 GB server:
@@ -274,11 +274,11 @@ Dokploy is a self-hosted panel that builds and runs the app for you, with HTTPS.
 3. Open `http://<server-ip>:3000`, create the admin account.
 4. Point your domain's **A record** at the server (see 4.1).
 
-### 5.2 Choose how Dokploy gets FrameCraft
+### 5.2 Choose how Dokploy gets janimate
 **Way 1 — prebuilt image (fast, recommended on small/ARM servers)**
 1. **Settings → Registry → Add Registry**: name `ghcr`, URL `ghcr.io`, username `tolakang`,
    password = a GitHub token with **read:packages** (see 4.4).
-2. **Projects → Create Project** (e.g. "FrameCraft") → open it → **Create Service → Application**.
+2. **Projects → Create Project** (e.g. "janimate") → open it → **Create Service → Application**.
 3. **Provider: Docker** → image `ghcr.io/tolakang/json-apng-generator:latest`, registry `ghcr` → **Save**.
 
 **Way 2 — build from the GitHub repo (Dokploy compiles it; 5–15 min on 2–4 CPUs)**
@@ -291,18 +291,18 @@ Dokploy is a self-hosted panel that builds and runs the app for you, with HTTPS.
 ### 5.3 Settings (both ways)
 1. **Environment** tab, paste and **Save**:
    ```
-   FRAMECRAFT_TOKEN=<YOUR_ACCESS_TOKEN>
-   FRAMECRAFT_MAX_JOBS=2
-   FRAMECRAFT_MAX_UPLOAD_MB=200
-   FRAMECRAFT_TTL_MIN=60
+   JANIMATE_TOKEN=<YOUR_ACCESS_TOKEN>
+   JANIMATE_MAX_JOBS=2
+   JANIMATE_MAX_UPLOAD_MB=200
+   JANIMATE_TTL_MIN=60
    ```
    Replace `<YOUR_ACCESS_TOKEN>` with a password you make up (see
    [The access token](#the-access-token-your-sites-password)), e.g. the output of `openssl rand -hex 24`.
-2. **Domains** tab → **Add Domain**: host `framecraft.example.com`, path `/`, **container port `8080`**,
+2. **Domains** tab → **Add Domain**: host `janimate.example.com`, path `/`, **container port `8080`**,
    HTTPS **on**, certificate **Let's Encrypt** → **Create**.
 3. **General** tab → **Deploy**. Watch **Logs** until you see
-   `FrameCraft 0.1.0 listening on http://0.0.0.0:8080`.
-4. Open `https://framecraft.example.com` and enter the token.
+   `janimate 0.1.0 listening on http://0.0.0.0:8080`.
+4. Open `https://janimate.example.com` and enter the token.
 5. Optional (Way 2): **Deployments** → turn on auto-deploy, so every push to `main` redeploys.
    (Way 1: redeploy after CI publishes a new image.)
 
@@ -316,7 +316,7 @@ Open your server's address (VPS or Dokploy) in the phone's browser:
 It then opens like an app. Encoding still happens on your server, so the phone needs internet.
 
 **Android app (test build):** GitHub → **Actions** → **Mobile apps** → **Run workflow**, then download the
-**android** zip from the finished run. Inside, `apk/universal/release/FrameCraft-test-signed.apk` is the one
+**android** zip from the finished run. Inside, `apk/universal/release/janimate-test-signed.apk` is the one
 to install: copy it to the phone, open it, and allow installs from this source when Android asks. It is
 signed with a throwaway test key (fine for trying it, not for the Play Store) and has not been tried on a
 real phone yet. The `-unsigned.apk` and the `.aab` are for signing with your own key (see docs/DEPLOY.md). An iPhone app needs an Apple Developer account
@@ -328,9 +328,9 @@ real phone yet. The `-unsigned.apk` and the `.aab` are for signing with your own
 | Install | Update |
 |---|---|
 | Mac / Windows / Linux app | Download the new installer from Releases and install over the old one |
-| From source | `git pull && cargo build --release -p framecraft-server`, restart it |
-| VPS Docker | `docker pull ghcr.io/tolakang/json-apng-generator:latest && docker rm -f framecraft`, then the `docker run` from 4.4 again |
-| VPS systemd | `git pull && cargo build --release -p framecraft-server && sudo install -m755 target/release/framecraft /usr/local/bin/ && sudo systemctl restart framecraft` |
+| From source | `git pull && cargo build --release -p janimate-server`, restart it |
+| VPS Docker | `docker pull ghcr.io/tolakang/json-apng-generator:latest && docker rm -f janimate`, then the `docker run` from 4.4 again |
+| VPS systemd | `git pull && cargo build --release -p janimate-server && sudo install -m755 target/release/janimate /usr/local/bin/ && sudo systemctl restart janimate` |
 | Dokploy | Way 1: **Deploy** again (pulls `latest`). Way 2: automatic on push, or **Deploy** |
 
 Jobs live in memory, so an update/restart clears results that were not downloaded yet.
@@ -342,9 +342,9 @@ Jobs live in memory, so an update/restart clears results that were not downloade
 |---|---|
 | `Address already in use` | Something uses port 8080. Use another: `--addr 127.0.0.1:8090` (or `-p 127.0.0.1:8090:8080` in Docker) |
 | Page asks for a token every time | The token is saved per browser; private/incognito windows forget it |
-| Token is refused | It must match `FRAMECRAFT_TOKEN` exactly (no `< >`, no spaces). After changing it, restart/redeploy FrameCraft |
-| "These frames are … this server accepts up to … MB" | One card is over `FRAMECRAFT_MAX_UPLOAD_MB`: remove frames, split them across cards, or raise the limit |
-| "Upload too large" / 413 | Raise `FRAMECRAFT_MAX_UPLOAD_MB`, and with nginx also `client_max_body_size` |
+| Token is refused | It must match `JANIMATE_TOKEN` exactly (no `< >`, no spaces). After changing it, restart/redeploy janimate |
+| "These frames are … this server accepts up to … MB" | One card is over `JANIMATE_MAX_UPLOAD_MB`: remove frames, split them across cards, or raise the limit |
+| "Upload too large" / 413 | Raise `JANIMATE_MAX_UPLOAD_MB`, and with nginx also `client_max_body_size` |
 | `denied` when pulling `ghcr.io/...` | Run `docker login ghcr.io` with a token that has `read:packages` (repo is private) |
 | HTTPS certificate not issued | DNS A record must point at the server and ports 80/443 must be open (Oracle: both places in 4.2) |
 | Build fails: `cc`/`link.exe` not found | Install the C compiler: Xcode tools (Mac), VS Build Tools with C++ (Windows), `build-essential` (Linux) |
@@ -353,6 +353,6 @@ Jobs live in memory, so an update/restart clears results that were not downloade
 | Linux AppImage won't start | Install `libfuse2` / `libfuse2t64` |
 | Server running but page blank | Hard-refresh (Ctrl/Cmd+Shift+R); the offline cache may hold an old page |
 
-Logs: `docker logs -f framecraft` · `journalctl -u framecraft -f` · Dokploy **Logs** tab.
+Logs: `docker logs -f janimate` · `journalctl -u janimate -f` · Dokploy **Logs** tab.
 
 More background (all env variables, nginx instead of Caddy, signing, mobile apps): [docs/DEPLOY.md](docs/DEPLOY.md).

@@ -1,21 +1,21 @@
 [package]
-name = "framecraft-server"
+name = "janimate-server"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
-description = "FrameCraft web server, API and CLI"
+description = "janimate web server, API and CLI"
 
 [lib]
-name = "framecraft_server"
+name = "janimate_server"
 
 [[bin]]
-name = "framecraft"
+name = "janimate"
 path = "src/main.rs"
 
 [dependencies]
-framecraft-core = { path = "../core" }
+janimate-core = { path = "../core" }
 axum = { version = "0.8", features = ["multipart"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
 serde = { version = "1", features = ["derive"] }

@@ -1,4 +1,4 @@
-//! FrameCraft HTTP server: axum API + embedded web UI. Also used by the Tauri shell.
+//! janimate HTTP server: axum API + embedded web UI. Also used by the Tauri shell.
 
 pub mod accounts;
 pub mod projects;
@@ -13,7 +13,7 @@ use axum::{
     routing::{get, patch, post},
     Json, Router,
 };
-use framecraft_core::{InputFile, Report, Settings};
+use janimate_core::{InputFile, Report, Settings};
 use projects::ProjectError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -66,32 +66,32 @@ impl Default for Config {
     }
 }
 
+/// Read a setting from `JANIMATE_<name>`, falling back to the old `FRAMECRAFT_<name>` so existing
+/// deployments keep working after the rename.
+pub fn env_var(name: &str) -> Result<String, std::env::VarError> {
+    std::env::var(format!("JANIMATE_{name}")).or_else(|_| std::env::var(format!("FRAMECRAFT_{name}")))
+}
+
 impl Config {
-    /// Read `FRAMECRAFT_ADDR`, `_MAX_UPLOAD_MB`, `_MAX_JOBS`, `_TTL_MIN`, `_TOKEN`, `_DATA_DIR`,
+    /// Read `JANIMATE_ADDR`, `_MAX_UPLOAD_MB`, `_MAX_JOBS`, `_TTL_MIN`, `_TOKEN`, `_DATA_DIR`,
     /// `_ADMIN_USER`, `_ADMIN_PASSWORD`, `_SECURE_COOKIE`, `_PROJECT_QUOTA_MB`.
     pub fn from_env() -> Config {
         let d = Config::default();
-        let num = |k: &str, def: usize| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(def);
+        let num = |k: &str, def: usize| env_var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(def);
         Config {
-            addr: std::env::var("FRAMECRAFT_ADDR").unwrap_or(d.addr),
-            max_upload_mb: num("FRAMECRAFT_MAX_UPLOAD_MB", d.max_upload_mb).max(1),
-            max_jobs: num("FRAMECRAFT_MAX_JOBS", d.max_jobs).max(1),
-            ttl_min: num("FRAMECRAFT_TTL_MIN", d.ttl_min as usize).max(1) as u64,
-            token: std::env::var("FRAMECRAFT_TOKEN").ok().filter(|t| !t.trim().is_empty()),
-            data_dir: std::env::var("FRAMECRAFT_DATA_DIR").ok().filter(|t| !t.trim().is_empty()).map(Into::into),
-            admin: std::env::var("FRAMECRAFT_ADMIN_PASSWORD").ok().filter(|t| !t.is_empty()).map(|pw| {
-                let user = std::env::var("FRAMECRAFT_ADMIN_USER").ok().filter(|t| !t.trim().is_empty());
+            addr: env_var("ADDR").unwrap_or(d.addr),
+            max_upload_mb: num("MAX_UPLOAD_MB", d.max_upload_mb).max(1),
+            max_jobs: num("MAX_JOBS", d.max_jobs).max(1),
+            ttl_min: num("TTL_MIN", d.ttl_min as usize).max(1) as u64,
+            token: env_var("TOKEN").ok().filter(|t| !t.trim().is_empty()),
+            data_dir: env_var("DATA_DIR").ok().filter(|t| !t.trim().is_empty()).map(Into::into),
+            admin: env_var("ADMIN_PASSWORD").ok().filter(|t| !t.is_empty()).map(|pw| {
+                let user = env_var("ADMIN_USER").ok().filter(|t| !t.trim().is_empty());
                 (user.unwrap_or_else(|| "admin".into()), pw)
             }),
-            project_quota_mb: num("FRAMECRAFT_PROJECT_QUOTA_MB", d.project_quota_mb as usize) as u64,
-            signup: !matches!(
-                std::env::var("FRAMECRAFT_SIGNUP").as_deref(),
-                Ok("0") | Ok("false") | Ok("no") | Ok("off")
-            ),
-            secure_cookie: matches!(
-                std::env::var("FRAMECRAFT_SECURE_COOKIE").as_deref(),
-                Ok("1") | Ok("true") | Ok("yes")
-            ),
+            project_quota_mb: num("PROJECT_QUOTA_MB", d.project_quota_mb as usize) as u64,
+            signup: !matches!(env_var("SIGNUP").as_deref(), Ok("0") | Ok("false") | Ok("no") | Ok("off")),
+            secure_cookie: matches!(env_var("SECURE_COOKIE").as_deref(), Ok("1") | Ok("true") | Ok("yes")),
         }
     }
 }
@@ -150,8 +150,8 @@ pub fn try_router(cfg: Config) -> anyhow::Result<Router> {
     };
     if accounts.as_ref().is_some_and(|a| a.is_empty()) {
         eprintln!(
-            "FrameCraft: user accounts are on but there are no users yet. Set FRAMECRAFT_ADMIN_PASSWORD \
-             (and optionally FRAMECRAFT_ADMIN_USER) or run `framecraft user add NAME --admin`."
+            "janimate: user accounts are on but there are no users yet. Set JANIMATE_ADMIN_PASSWORD \
+             (and optionally JANIMATE_ADMIN_USER) or run `janimate user add NAME --admin`."
         );
     }
     let projects = cfg.data_dir.as_ref().map(|d| projects::Store::new(d, cfg.project_quota_mb));
@@ -273,7 +273,7 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 pub enum Identity {
     /// No protection configured (local/desktop use).
     Open,
-    /// The shared `FRAMECRAFT_TOKEN` (CLI, scripts).
+    /// The shared `JANIMATE_TOKEN` (CLI, scripts).
     Token,
     /// A signed-in person.
     User(UserView),
@@ -352,7 +352,7 @@ fn account_err(e: AccountError) -> (StatusCode, String) {
 }
 
 fn accounts_of(st: &AppState) -> ApiResult<&Accounts> {
-    st.accounts.as_ref().ok_or_else(|| err(StatusCode::NOT_FOUND, "user accounts are off (set FRAMECRAFT_DATA_DIR)"))
+    st.accounts.as_ref().ok_or_else(|| err(StatusCode::NOT_FOUND, "user accounts are off (set JANIMATE_DATA_DIR)"))
 }
 
 fn require_admin(who: &Identity) -> ApiResult<Option<&str>> {
@@ -554,12 +554,12 @@ struct Info {
 
 async fn info(State(st): State<Arc<AppState>>) -> Json<Info> {
     Json(Info {
-        name: "FrameCraft",
+        name: "janimate",
         version: VERSION,
         max_jobs: st.cfg.max_jobs,
         max_upload_mb: st.cfg.max_upload_mb,
         ttl_min: st.cfg.ttl_min,
-        max_frames: framecraft_core::MAX_FRAMES,
+        max_frames: janimate_core::MAX_FRAMES,
         auth_required: st.cfg.token.is_some() || st.accounts.is_some(),
         accounts: st.accounts.is_some(),
         signup: st.accounts.is_some() && st.cfg.signup,
@@ -601,8 +601,8 @@ async fn create_job(
     if files.is_empty() {
         return Err(err(StatusCode::BAD_REQUEST, "no frames uploaded"));
     }
-    if files.len() > framecraft_core::MAX_FRAMES {
-        return Err(err(StatusCode::BAD_REQUEST, format!("too many frames (max {})", framecraft_core::MAX_FRAMES)));
+    if files.len() > janimate_core::MAX_FRAMES {
+        return Err(err(StatusCode::BAD_REQUEST, format!("too many frames (max {})", janimate_core::MAX_FRAMES)));
     }
     let settings = settings.normalized();
     let id = uuid::Uuid::new_v4().simple().to_string();
@@ -639,7 +639,7 @@ async fn create_job(
                 j.progress.store((p.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed);
                 *j.stage.lock().unwrap() = stage.to_string();
             };
-            std::panic::catch_unwind(AssertUnwindSafe(|| framecraft_core::render(&files, &settings, &progress)))
+            std::panic::catch_unwind(AssertUnwindSafe(|| janimate_core::render(&files, &settings, &progress)))
         })
         .await;
         let outcome = match res {
@@ -664,11 +664,11 @@ async fn create_job(
     Ok(Json(Created { id }))
 }
 
-/// Multipart errors keep their real status (413 when the upload is over FRAMECRAFT_MAX_UPLOAD_MB).
+/// Multipart errors keep their real status (413 when the upload is over JANIMATE_MAX_UPLOAD_MB).
 fn multipart_err(e: axum::extract::multipart::MultipartError) -> (StatusCode, String) {
     let status = e.status();
     let msg = if status == StatusCode::PAYLOAD_TOO_LARGE {
-        "upload is larger than this server allows (FRAMECRAFT_MAX_UPLOAD_MB)".to_string()
+        "upload is larger than this server allows (JANIMATE_MAX_UPLOAD_MB)".to_string()
     } else {
         e.body_text()
     };
@@ -689,7 +689,7 @@ fn get_job(st: &AppState, who: &Identity, id: &str) -> ApiResult<Arc<Job>> {
 #[derive(Serialize)]
 struct OutputView {
     name: String,
-    format: framecraft_core::Format,
+    format: janimate_core::Format,
     mime: &'static str,
     size: usize,
     quality: u8,
@@ -854,7 +854,7 @@ async fn multi_zip(
     if jobs.is_empty() {
         return Err(err(StatusCode::BAD_REQUEST, "no ids"));
     }
-    Ok(download(zip_jobs(&jobs, true)?, "application/zip", "framecraft.zip"))
+    Ok(download(zip_jobs(&jobs, true)?, "application/zip", "janimate.zip"))
 }
 
 /* ---------- saved projects ---------- */
@@ -872,7 +872,7 @@ fn project_err(e: ProjectError) -> (StatusCode, String) {
 fn store_of(st: &AppState) -> ApiResult<&projects::Store> {
     st.projects
         .as_ref()
-        .ok_or_else(|| err(StatusCode::NOT_FOUND, "saving projects needs FRAMECRAFT_DATA_DIR on the server"))
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "saving projects needs JANIMATE_DATA_DIR on the server"))
 }
 
 /// Projects are private: each person has their own folder; token/open access shares one.
@@ -964,8 +964,8 @@ async fn read_project_upload(mut mp: Multipart) -> ApiResult<(String, serde_json
             }
             _ => {}
         }
-        if frames.len() > framecraft_core::MAX_FRAMES {
-            return Err(err(StatusCode::BAD_REQUEST, format!("too many frames (max {})", framecraft_core::MAX_FRAMES)));
+        if frames.len() > janimate_core::MAX_FRAMES {
+            return Err(err(StatusCode::BAD_REQUEST, format!("too many frames (max {})", janimate_core::MAX_FRAMES)));
         }
     }
     Ok((name, settings, frames))

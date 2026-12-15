@@ -2,8 +2,8 @@
 """Accounts UI test: sign-in page, wrong password, account menu, Users dashboard (add, disable, role,
 set password, delete), job privacy between two people, change password and sign out. Desktop and phone.
 
-Runs against a server started with FRAMECRAFT_DATA_DIR (accounts on) and a first admin from env.
-Usage: python3 tests/e2e/accounts_test.py [path/to/framecraft]
+Runs against a server started with JANIMATE_DATA_DIR (accounts on) and a first admin from env.
+Usage: python3 tests/e2e/accounts_test.py [path/to/janimate]
 """
 import glob
 import os
@@ -17,7 +17,7 @@ import time
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target", "release", "framecraft")
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target", "release", "janimate")
 SHOTS = os.path.join(ROOT, "docs", "screenshots")
 BALL = sorted(glob.glob(os.path.join(ROOT, "samples", "ball", "*.png")))[:6]
 FAILS = []
@@ -43,10 +43,10 @@ def main():
     data = tempfile.mkdtemp()
     env = dict(
         os.environ,
-        FRAMECRAFT_ADDR=f"127.0.0.1:{port}",
-        FRAMECRAFT_DATA_DIR=data,
-        FRAMECRAFT_ADMIN_USER="tola",
-        FRAMECRAFT_ADMIN_PASSWORD="admin-pass-1",
+        JANIMATE_ADDR=f"127.0.0.1:{port}",
+        JANIMATE_DATA_DIR=data,
+        JANIMATE_ADMIN_USER="tola",
+        JANIMATE_ADMIN_PASSWORD="admin-pass-1",
     )
     srv = subprocess.Popen([BIN, "serve"], env=env, stderr=subprocess.DEVNULL)
     base = f"http://127.0.0.1:{port}"

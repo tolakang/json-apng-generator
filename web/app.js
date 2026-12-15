@@ -1,12 +1,12 @@
-// FrameCraft web UI. Dependency-free ES module, no build step. The vendored dotLottie player
+// janimate web UI. Dependency-free ES module, no build step. The vendored dotLottie player
 // (web/vendor/dotlottie-web, MIT) is lazy-loaded only when a Lottie output is previewed.
 
 import { initAccounts, sessionEnded, accountsOn } from './accounts.js';
 import { projectStore } from './projects.js';
 
-const LS_SETTINGS = 'framecraft:last-settings';
-const LS_TOKEN = 'framecraft:token';
-const LS_THEME = 'framecraft:theme';
+const LS_SETTINGS = 'janimate:last-settings';
+const LS_TOKEN = 'janimate:token';
+const LS_THEME = 'janimate:theme';
 const DOTLOTTIE_URL = new URL('vendor/dotlottie-web/index.js', import.meta.url).href;
 const DOTLOTTIE_WASM = new URL('vendor/dotlottie-web/dotlottie-player.wasm', import.meta.url).href;
 
@@ -918,7 +918,7 @@ function downloadAll() {
   const ids = cards.filter((c) => c.report && c.job).map((c) => c.job);
   if (!ids.length) return;
   const a = document.createElement('a');
-  a.href = withToken(`/api/zip?ids=${ids.join(',')}`); a.download = 'framecraft.zip';
+  a.href = withToken(`/api/zip?ids=${ids.join(',')}`); a.download = 'janimate.zip';
   document.body.append(a); a.click(); a.remove();
 }
 
@@ -971,7 +971,7 @@ async function openProjects() {
 }
 
 /** Leaving the page drops unsaved work: tell the server to delete generated files now instead of in an hour. */
-const LS_DISCARD = 'framecraft:discard';
+const LS_DISCARD = 'janimate:discard';
 function clearTemporaryFiles() {
   const ids = cards.map((c) => c.job).filter(Boolean);
   if (!ids.length) return;
@@ -1012,7 +1012,7 @@ async function init() {
   });
   try {
     info = await (await fetch('/api/info')).json();
-    $('#server-info').textContent = `FrameCraft ${info.version} · ${info.max_jobs} parallel job${info.max_jobs === 1 ? '' : 's'} · uploads up to ${info.max_upload_mb} MB`;
+    $('#server-info').textContent = `janimate ${info.version} · ${info.max_jobs} parallel job${info.max_jobs === 1 ? '' : 's'} · uploads up to ${info.max_upload_mb} MB`;
     setStatus('ok', info.accounts ? 'Online' : info.auth_required ? 'Online · token' : 'Online');
     store = projectStore(info, api);
     $('#open-projects').hidden = !store;

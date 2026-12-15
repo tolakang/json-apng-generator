@@ -1,6 +1,6 @@
-# Prompt: add an output format to FrameCraft
+# Prompt: add an output format to janimate
 
-Add the output format <FORMAT, e.g. "AVIF sequence"> to FrameCraft.
+Add the output format <FORMAT, e.g. "AVIF sequence"> to janimate.
 1. Research the current spec and the best permissive-licence (MIT/Apache) Rust encoder; cite sources in
    `docs/knowledge/<format>.md`. No GPL crates.
 2. Engine: add a `Format` variant (ext + mime) in `crates/core/src/settings.rs`, a module

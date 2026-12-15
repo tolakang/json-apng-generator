@@ -1,4 +1,4 @@
-# FrameCraft
+# janimate
 
 Turn an image sequence into small **APNG**, **animated WebP**, **Lottie JSON** and **dotLottie (.lottie)**
 files for mobile apps and the web. One Rust binary gives you a web app (installable PWA), an HTTP API and a
@@ -6,15 +6,18 @@ CLI; a Tauri 2 shell packages the same thing as a desktop and Android app (iOS n
 
 ![Desktop UI](docs/screenshots/desktop-1360-2-generated-dotlottie.png)
 
+janimate was called FrameCraft until December 2026. Old `FRAMECRAFT_*` settings still work (see
+[Renamed from FrameCraft](docs/DEPLOY.md#renamed-from-framecraft)).
+
 **Installing?** Step-by-step guides for Mac, Windows, Linux, a VPS and Dokploy: **[INSTALL.md](INSTALL.md)**.
 
 ## Quick start
 ```bash
 # needs Rust 1.88+ and a C compiler (libwebp is compiled from source)
-cargo run --release -p framecraft-server -- serve          # open http://localhost:8080
+cargo run --release -p janimate-server -- serve          # open http://localhost:8080
 
 # CLI: folder (natural filename order) → outputs
-cargo run --release -p framecraft-server -- render ./frames \
+cargo run --release -p janimate-server -- render ./frames \
   --preset balanced --fps 24 --formats apng,webp,dotlottie,lottie --out ./out
 #   other flags: --quality 1-100 --effort 1-3 --width --height --target-kb --dither none|ordered
 #                --background '#fff' --loops --name --settings settings.json --json
@@ -50,7 +53,7 @@ docker compose up -d                                       # or the Docker image
 | Photo-like noisy scene, 36×320×240, balanced | 2685 KB | 83 KB | 82 KB | 37 KB |
 | Same scene, lossless | 2685 KB | 188 KB | 126 KB | 90 KB |
 
-Lossless APNG vs baselines: on the ball FrameCraft (274 KB) beats Pillow `optimize=True` (312 KB) and
+Lossless APNG vs baselines: on the ball janimate (274 KB) beats Pillow `optimize=True` (312 KB) and
 apngasm `-z1`/`-z2` (290/279 KB). On the noisy scene apngasm wins (162/156 KB vs 188 KB) — details and the
 reason in the benchmarks file.
 
@@ -60,13 +63,13 @@ reason in the benchmarks file.
 `DELETE /api/jobs/{id}` · `DELETE /api/jobs/{id}/files/{name}` · `POST /api/jobs/{id}/discard` · `GET /api/info` · `GET /healthz`.
 Saved projects: `GET|POST /api/projects` · `GET|POST|DELETE /api/projects/{id}` · `GET /api/projects/{id}/frames/{n}`. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Env: `FRAMECRAFT_ADDR` (0.0.0.0:8080), `FRAMECRAFT_MAX_UPLOAD_MB` (200), `FRAMECRAFT_MAX_JOBS` (2),
-`FRAMECRAFT_TTL_MIN` (60), `FRAMECRAFT_TOKEN` (a password you make up; unset = open; set = Bearer header or `?token=`; see
-[INSTALL.md](INSTALL.md#the-access-token-your-sites-password)), `FRAMECRAFT_DATA_DIR` + `FRAMECRAFT_ADMIN_PASSWORD`
+Env: `JANIMATE_ADDR` (0.0.0.0:8080), `JANIMATE_MAX_UPLOAD_MB` (200), `JANIMATE_MAX_JOBS` (2),
+`JANIMATE_TTL_MIN` (60), `JANIMATE_TOKEN` (a password you make up; unset = open; set = Bearer header or `?token=`; see
+[INSTALL.md](INSTALL.md#the-access-token-your-sites-password)), `JANIMATE_DATA_DIR` + `JANIMATE_ADMIN_PASSWORD`
 (user accounts: sign-in page, Users dashboard, private jobs; see [docs/DEPLOY.md](docs/DEPLOY.md#user-accounts)).
 
 Accounts API: `GET /api/me` · `POST /api/login` · `POST /api/logout` · `POST /api/me/password` ·
-`POST /api/register` (sign-up, waits for approval; off with `FRAMECRAFT_SIGNUP=0`) ·
+`POST /api/register` (sign-up, waits for approval; off with `JANIMATE_SIGNUP=0`) ·
 admins: `GET|POST /api/users` · `PATCH|DELETE /api/users/{id}` (`{"pending": false}` approves a sign-up, DELETE rejects it).
 
 ## Deploy

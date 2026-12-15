@@ -1,5 +1,5 @@
-// FrameCraft accounts UI: sign-in page, account menu (change password, sign out) and the Users dashboard.
-// Only active when the server runs with FRAMECRAFT_DATA_DIR (GET /api/me says `accounts: true`).
+// janimate accounts UI: sign-in page, account menu (change password, sign out) and the Users dashboard.
+// Only active when the server runs with JANIMATE_DATA_DIR (GET /api/me says `accounts: true`).
 // The session is an HttpOnly cookie, so no secret is ever stored in JavaScript or localStorage.
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -284,7 +284,7 @@ export async function initAccounts({ onSignedIn, onSignedOut } = {}) {
     const me = await (await fetch('/api/me', { credentials: 'same-origin' })).json();
     setupNeeded = !!me.setup_needed;
     state.accounts = !!me.accounts; state.user = me.user || null; state.signup = !!me.signup;
-    if (me.setup_needed) $('#login-note').textContent = 'No accounts exist yet. The person who runs this server sets FRAMECRAFT_ADMIN_PASSWORD (or runs “framecraft user add NAME --admin”) to create the first admin.';
+    if (me.setup_needed) $('#login-note').textContent = 'No accounts exist yet. The person who runs this server sets JANIMATE_ADMIN_PASSWORD (or runs “janimate user add NAME --admin”) to create the first admin.';
   } catch { state.accounts = false; }
   if (!state.accounts) return { accounts: false };
 

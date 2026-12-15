@@ -1,4 +1,4 @@
-//! FrameCraft core: image sequence → APNG, Lottie JSON, dotLottie v2 and animated WebP.
+//! janimate core: image sequence → APNG, Lottie JSON, dotLottie v2 and animated WebP.
 //!
 //! Entry point: [`render`]. Pure engine, no web code.
 

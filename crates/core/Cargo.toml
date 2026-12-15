@@ -1,11 +1,11 @@
 [package]
-name = "framecraft-core"
+name = "janimate-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
-description = "FrameCraft engine: image sequence to APNG, Lottie, dotLottie and animated WebP"
+description = "janimate engine: image sequence to APNG, Lottie, dotLottie and animated WebP"
 
 [dependencies]
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff", "ico", "tga", "qoi", "pnm", "rayon"] }

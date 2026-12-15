@@ -764,49 +764,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "framecraft-core"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "color_quant 2.0.0",
- "crc32fast",
- "fast_image_resize",
- "flate2",
- "image",
- "jpeg-encoder",
- "rayon",
- "resvg",
- "serde",
- "serde_json",
- "thiserror",
- "webp",
- "webp-animation",
- "zip",
- "zopfli",
-]
-
-[[package]]
-name = "framecraft-server"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "argon2",
- "axum",
- "clap",
- "framecraft-core",
- "http-body-util",
- "image",
- "natord",
- "rust-embed",
- "serde",
- "serde_json",
- "tokio",
- "tower",
- "uuid",
- "zip",
-]
-
-[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1079,6 +1036,49 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "janimate-core"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "color_quant 2.0.0",
+ "crc32fast",
+ "fast_image_resize",
+ "flate2",
+ "image",
+ "jpeg-encoder",
+ "rayon",
+ "resvg",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "webp",
+ "webp-animation",
+ "zip",
+ "zopfli",
+]
+
+[[package]]
+name = "janimate-server"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "axum",
+ "clap",
+ "http-body-util",
+ "image",
+ "janimate-core",
+ "natord",
+ "rust-embed",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tower",
+ "uuid",
+ "zip",
+]
 
 [[package]]
 name = "jobserver"

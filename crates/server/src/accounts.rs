@@ -1,8 +1,8 @@
 //! User accounts: a small JSON user store, Argon2id password hashes and cookie sessions.
 //!
-//! Accounts are switched on by giving the server a data folder (`FRAMECRAFT_DATA_DIR`). Users live in
+//! Accounts are switched on by giving the server a data folder (`JANIMATE_DATA_DIR`). Users live in
 //! `<data dir>/users.json`; sessions live in memory (a restart signs everyone out). Without a data folder the
-//! server behaves exactly as before: open, or protected by the shared `FRAMECRAFT_TOKEN`.
+//! server behaves exactly as before: open, or protected by the shared `JANIMATE_TOKEN`.
 
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use argon2::Argon2;
@@ -124,7 +124,7 @@ fn new_token() -> String {
     format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
 }
 
-/// Load and save `users.json`. Re-reads the file when it changed on disk (e.g. after `framecraft user …`).
+/// Load and save `users.json`. Re-reads the file when it changed on disk (e.g. after `janimate user …`).
 pub struct UserFile {
     path: PathBuf,
 }

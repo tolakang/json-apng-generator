@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate demo sequences for FrameCraft benchmarks and UI tests.
+"""Generate demo sequences for janimate benchmarks and UI tests.
 
 samples/ball/   48 x 256x256 RGBA: bouncing ball with a soft alpha shadow (transparent)
 samples/scene/  36 x 320x240 RGB : opaque photo-like noisy scene with a moving object

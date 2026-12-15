@@ -2,7 +2,7 @@
 """CLI smoke test over edge-case inputs. Every output must decode in Pillow (APNG/WebP) or parse
 (Lottie / dotLottie), with the expected frame count, size and duration.
 
-Usage: python3 tests/smoke/smoke_test.py [path/to/framecraft]   (needs Pillow)
+Usage: python3 tests/smoke/smoke_test.py [path/to/janimate]   (needs Pillow)
 """
 import io
 import json
@@ -15,7 +15,7 @@ import zipfile
 from PIL import Image, ImageDraw
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target", "release", "framecraft")
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target", "release", "janimate")
 FAILS = []
 
 

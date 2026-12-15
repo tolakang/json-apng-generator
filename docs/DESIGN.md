@@ -1,4 +1,4 @@
-# FrameCraft design system
+# janimate design system
 
 Quiet, precise and tool-first, inspired by the minimalist creative-tech style of ExodeUI's tools pages
 (not copied from it). It uses white surfaces, hairline borders, near-black primary actions and one warm

@@ -1,11 +1,11 @@
 use clap::{Parser, Subcommand};
-use framecraft_core::{Dither, Format, InputFile, Settings};
-use framecraft_server::Config;
+use janimate_core::{Dither, Format, InputFile, Settings};
+use janimate_server::Config;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
-#[command(name = "framecraft", version, about = "Image sequence → APNG, Lottie, dotLottie and animated WebP")]
+#[command(name = "janimate", version, about = "Image sequence → APNG, Lottie, dotLottie and animated WebP")]
 struct Cli {
     #[command(subcommand)]
     cmd: Option<Cmd>,
@@ -14,9 +14,9 @@ struct Cli {
 #[derive(Subcommand)]
 #[allow(clippy::large_enum_variant)]
 enum Cmd {
-    /// Run the web app + API (default). Configure with FRAMECRAFT_* env vars.
+    /// Run the web app + API (default). Configure with JANIMATE_* env vars.
     Serve {
-        /// Listen address (overrides FRAMECRAFT_ADDR).
+        /// Listen address (overrides JANIMATE_ADDR).
         #[arg(long)]
         addr: Option<String>,
     },
@@ -71,12 +71,12 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Manage sign-in accounts in FRAMECRAFT_DATA_DIR/users.json (works while the server runs).
+    /// Manage sign-in accounts in JANIMATE_DATA_DIR/users.json (works while the server runs).
     User {
         #[command(subcommand)]
         action: UserCmd,
-        /// Folder with users.json (default: FRAMECRAFT_DATA_DIR).
-        #[arg(long, env = "FRAMECRAFT_DATA_DIR", global = true)]
+        /// Folder with users.json (default: JANIMATE_DATA_DIR).
+        #[arg(long, global = true)]
         data_dir: Option<PathBuf>,
     },
 }
@@ -85,7 +85,7 @@ enum Cmd {
 enum UserCmd {
     /// List accounts.
     List,
-    /// Add an account. Password from FRAMECRAFT_NEW_PASSWORD or the first line of stdin.
+    /// Add an account. Password from JANIMATE_NEW_PASSWORD or the first line of stdin.
     Add {
         username: String,
         /// Make this account an admin (can open the Users dashboard).
@@ -97,7 +97,7 @@ enum UserCmd {
 }
 
 fn read_new_password() -> anyhow::Result<String> {
-    if let Ok(pw) = std::env::var("FRAMECRAFT_NEW_PASSWORD") {
+    if let Ok(pw) = janimate_server::env_var("NEW_PASSWORD") {
         if !pw.is_empty() {
             return Ok(pw);
         }
@@ -111,8 +111,10 @@ fn read_new_password() -> anyhow::Result<String> {
 }
 
 fn user_cmd(action: UserCmd, data_dir: Option<PathBuf>) -> anyhow::Result<()> {
-    use framecraft_server::accounts::{check_password, hash_password, new_user, normalize_username, Role, UserFile};
-    let dir = data_dir.ok_or_else(|| anyhow::anyhow!("set FRAMECRAFT_DATA_DIR or pass --data-dir"))?;
+    use janimate_server::accounts::{check_password, hash_password, new_user, normalize_username, Role, UserFile};
+    let dir = data_dir
+        .or_else(|| janimate_server::env_var("DATA_DIR").ok().map(Into::into))
+        .ok_or_else(|| anyhow::anyhow!("set JANIMATE_DATA_DIR or pass --data-dir"))?;
     let file = UserFile::new(dir);
     let mut users = file.load().map_err(|e| anyhow::anyhow!("{e}"))?;
     match action {
@@ -196,8 +198,8 @@ fn main() -> anyhow::Result<()> {
             rt.block_on(async {
                 let listener = tokio::net::TcpListener::bind(&cfg.addr).await?;
                 eprintln!(
-                    "FrameCraft {} listening on http://{} (max_jobs={}, max_upload={} MB, ttl={} min, token={}, accounts={})",
-                    framecraft_server::VERSION,
+                    "janimate {} listening on http://{} (max_jobs={}, max_upload={} MB, ttl={} min, token={}, accounts={})",
+                    janimate_server::VERSION,
                     listener.local_addr()?,
                     cfg.max_jobs,
                     cfg.max_upload_mb,
@@ -205,7 +207,7 @@ fn main() -> anyhow::Result<()> {
                     cfg.token.is_some(),
                     cfg.data_dir.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| "off".into())
                 );
-                framecraft_server::serve(cfg, listener).await
+                janimate_server::serve(cfg, listener).await
             })
         }
         Cmd::User { action, data_dir } => user_cmd(action, data_dir),
@@ -313,7 +315,7 @@ fn main() -> anyhow::Result<()> {
                     eprint!("\r{:>3.0}%  {stage:<20}", p * 100.0);
                 }
             };
-            let report = framecraft_core::render(&files, &s, &progress)?;
+            let report = janimate_core::render(&files, &s, &progress)?;
             if tty {
                 eprintln!();
             }

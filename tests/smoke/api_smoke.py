@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""API smoke test against a real `framecraft serve` process (auth, limits, errors, queueing, downloads).
+"""API smoke test against a real `janimate serve` process (auth, limits, errors, queueing, downloads).
 
-Usage: python3 tests/smoke/api_smoke.py [path/to/framecraft]   (needs requests + Pillow)
+Usage: python3 tests/smoke/api_smoke.py [path/to/janimate]   (needs requests + Pillow)
 """
 import io
 import os
@@ -15,7 +15,7 @@ import requests
 from PIL import Image, ImageDraw
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target", "release", "framecraft")
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target", "release", "janimate")
 TOKEN = "smoke-token-123"
 FAILS = []
 
@@ -43,8 +43,8 @@ def main():
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
     s.close()
-    env = dict(os.environ, FRAMECRAFT_ADDR=f"127.0.0.1:{port}", FRAMECRAFT_TOKEN=TOKEN, FRAMECRAFT_MAX_JOBS="1",
-               FRAMECRAFT_MAX_UPLOAD_MB="1", FRAMECRAFT_TTL_MIN="1")
+    env = dict(os.environ, JANIMATE_ADDR=f"127.0.0.1:{port}", JANIMATE_TOKEN=TOKEN, JANIMATE_MAX_JOBS="1",
+               JANIMATE_MAX_UPLOAD_MB="1", JANIMATE_TTL_MIN="1")
     srv = subprocess.Popen([BIN, "serve"], env=env, stderr=subprocess.DEVNULL)
     base = f"http://127.0.0.1:{port}"
     H = {"Authorization": f"Bearer {TOKEN}"}
@@ -60,7 +60,7 @@ def main():
         info = requests.get(base + "/api/info").json()
         check("info public, reports auth + limits", info["auth_required"] and info["max_jobs"] == 1 and info["max_upload_mb"] == 1)
         r = requests.get(base + "/")
-        check("UI served", r.status_code == 200 and "FrameCraft" in r.text and r.headers.get("x-content-type-options") == "nosniff")
+        check("UI served", r.status_code == 200 and "janimate" in r.text and r.headers.get("x-content-type-options") == "nosniff")
         check("SPA fallback for unknown page", requests.get(base + "/some/page").status_code == 200)
         check("missing asset is 404", requests.get(base + "/nope.js").status_code == 404)
         for p in ["/app.js", "/styles.css", "/sw.js", "/manifest.webmanifest", "/icons/icon-192.png",
@@ -131,7 +131,7 @@ def main():
         check("garbage frame → job error with message", e["status"] == "error" and "decode" in (e["error"] or ""), str(e.get("error")))
         check("server still healthy after errors", requests.get(base + "/healthz").status_code == 200)
         r = subprocess.run([BIN, "health", "--addr", f"127.0.0.1:{port}"])
-        check("`framecraft health` exit 0", r.returncode == 0)
+        check("`janimate health` exit 0", r.returncode == 0)
     finally:
         srv.terminate()
     print()

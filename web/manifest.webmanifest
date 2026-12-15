@@ -1,6 +1,6 @@
 {
-  "name": "FrameCraft",
-  "short_name": "FrameCraft",
+  "name": "janimate",
+  "short_name": "janimate",
   "description": "Image sequences to small APNG, WebP, Lottie and dotLottie files",
   "start_url": "./",
   "scope": "./",

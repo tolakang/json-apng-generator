@@ -1,5 +1,5 @@
-use framecraft_core::{apng, quant, render, Format, InputFile, LottieImage, Settings};
 use image::{AnimationDecoder, ImageEncoder, RgbaImage};
+use janimate_core::{apng, quant, render, Format, InputFile, LottieImage, Settings};
 use std::io::{Cursor, Read};
 
 fn png_bytes(img: &RgbaImage) -> Vec<u8> {
@@ -90,7 +90,7 @@ fn settings(q: u8, effort: u8, formats: Vec<Format>) -> Settings {
 
 fn noop(_: f32, _: &str) {}
 
-fn output(rep: &framecraft_core::Report, f: Format) -> &framecraft_core::Output {
+fn output(rep: &janimate_core::Report, f: Format) -> &janimate_core::Output {
     rep.outputs.iter().find(|o| o.format == f).unwrap()
 }
 
@@ -267,7 +267,7 @@ fn svg_input_works_and_files_are_blocked() {
     assert_eq!(dec[0].0.get_pixel(40, 80).0[3], 255);
 
     let evil = r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="10" height="10"><image width="10" height="10" xlink:href="/etc/passwd"/><image width="10" height="10" href="https://example.com/x.png"/></svg>"#;
-    let img = framecraft_core::decode::render_svg(evil.as_bytes(), 10, 10, framecraft_core::Fit::Contain).unwrap();
+    let img = janimate_core::decode::render_svg(evil.as_bytes(), 10, 10, janimate_core::Fit::Contain).unwrap();
     assert!(img.pixels().all(|p| p.0[3] == 0), "external hrefs must not load");
 }
 
@@ -334,7 +334,7 @@ fn animated_gif_and_apng_inputs_expand_to_frames() {
 fn max_colors_is_honoured_for_few_colour_content() {
     let b = ball_frames(4, 48, 48);
     let s =
-        Settings { max_colors: Some(4), dither: framecraft_core::Dither::None, ..settings(60, 1, vec![Format::Apng]) };
+        Settings { max_colors: Some(4), dither: janimate_core::Dither::None, ..settings(60, 1, vec![Format::Apng]) };
     let rep = render(&inputs(&b), &s, &noop).unwrap();
     let dec = decode_apng(&output(&rep, Format::Apng).bytes);
     let mut colours = std::collections::HashSet::new();
@@ -366,7 +366,7 @@ fn quantized_palette_keeps_dominant_colours_exact() {
         .collect();
     let pal = quant::build_palette(&frames, 64, 2);
     assert!(pal.contains(&[0x33, 0x66, 0x99, 255]), "dominant colour missing from palette");
-    let out = quant::remap(&frames, &pal, framecraft_core::Dither::Ordered);
+    let out = quant::remap(&frames, &pal, janimate_core::Dither::Ordered);
     for y in 0..20 {
         for x in 0..20 {
             assert_eq!(out[0].get_pixel(x, y).0, [0x33, 0x66, 0x99, 255]);

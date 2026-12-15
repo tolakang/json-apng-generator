@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pillow playwright requests && python -m playwright install --with-deps chromium
-      - run: cargo build --release -p framecraft-server
+      - run: cargo build --release -p janimate-server
       - run: python scripts/make_samples.py
       - run: python tests/smoke/smoke_test.py
       - run: python tests/smoke/api_smoke.py

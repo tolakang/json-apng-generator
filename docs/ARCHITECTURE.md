@@ -9,7 +9,7 @@
  │ crates/server (axum 0.8)                                    │
  │  auth (optional token) → semaphore(max_jobs) → spawn_blocking│
  │  + catch_unwind → in-memory store (TTL reaper, 500 max)     │
- │  rust-embed static UI · zip bundles · CLI `framecraft render`│
+ │  rust-embed static UI · zip bundles · CLI `janimate render`│
  └──────────────────────────┬──────────────────────────────────┘
                             │ render(files, settings, progress) -> Report
  ┌──────────────────────────▼──────────────────────────────────┐
@@ -52,11 +52,11 @@
 | GET | `/api/info` | version, limits, `auth_required`, `accounts`, `projects` (public) |
 | GET | `/healthz` | `ok` (public) |
 
-Auth: when `FRAMECRAFT_TOKEN` is set, every `/api/*` route except `/api/info` needs
+Auth: when `JANIMATE_TOKEN` is set, every `/api/*` route except `/api/info` needs
 `Authorization: Bearer <token>` or `?token=<token>`.
 
-Accounts (`crates/server/src/accounts.rs`, on when `FRAMECRAFT_DATA_DIR` is set): users in `users.json`
-(Argon2id hashes, written atomically, re-read when the file changes so `framecraft user …` works while serving),
+Accounts (`crates/server/src/accounts.rs`, on when `JANIMATE_DATA_DIR` is set): users in `users.json`
+(Argon2id hashes, written atomically, re-read when the file changes so `janimate user …` works while serving),
 sessions in memory behind an HttpOnly SameSite=Strict cookie `fc_session` (7 days). The `auth` middleware
 puts an `Identity` (Open / Token / User) on each request; jobs remember their owner and a member only sees
 their own (others get 404); admins and the shared token see all. Public: `/api/info`, `/api/me`, `/api/login`,

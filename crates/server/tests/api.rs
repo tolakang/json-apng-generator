@@ -1,8 +1,8 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use framecraft_server::{router, Config};
 use http_body_util::BodyExt;
 use image::ImageEncoder;
+use janimate_server::{router, Config};
 use tower::ServiceExt;
 
 fn png(i: u32) -> Vec<u8> {
@@ -21,7 +21,7 @@ fn png(i: u32) -> Vec<u8> {
 }
 
 fn multipart(settings: &str, frames: &[Vec<u8>]) -> (String, Vec<u8>) {
-    let b = "XxFrameCraftBoundaryxX";
+    let b = "XxjanimateBoundaryxX";
     let mut body = Vec::new();
     body.extend(format!("--{b}\r\nContent-Disposition: form-data; name=\"settings\"\r\n\r\n{settings}\r\n").as_bytes());
     for (i, f) in frames.iter().enumerate() {
@@ -121,7 +121,7 @@ async fn bad_input_reports_error_and_static_ui_served() {
 }
 
 fn temp_dir() -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("framecraft-test-{}", uuid::Uuid::new_v4().simple()));
+    let d = std::env::temp_dir().join(format!("janimate-test-{}", uuid::Uuid::new_v4().simple()));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
@@ -411,7 +411,7 @@ async fn projects_are_private_and_safe() {
     let req = Request::post("/api/projects")
         .header("content-type", &ct)
         .header("origin", "https://evil.example")
-        .header("host", "framecraft.example")
+        .header("host", "janimate.example")
         .header("cookie", format!("fc_session={ana}"))
         .body(Body::from(body.clone()))
         .unwrap();

@@ -1,8 +1,8 @@
-# Prompt: tune FrameCraft size vs quality
+# Prompt: tune janimate size vs quality
 
 Goal: make <FORMAT> smaller on <SAMPLE / my frames in DIR> without dropping below <PSNR dB / visual bar>.
-Use the `framecraft-engine` skill (`.claude/skills/framecraft-engine/SKILL.md`).
-1. Baseline: `framecraft render DIR --quality Q --effort E --formats F --json` and the bench script.
+Use the `janimate-engine` skill (`.claude/skills/janimate-engine/SKILL.md`).
+1. Baseline: `janimate render DIR --quality Q --effort E --formats F --json` and the bench script.
 2. Find where bytes go (per-frame chunk dump for APNG; asset sizes inside the .lottie zip).
 3. Try one lever at a time (delta/dispose/blend, palette size and dither, filters, deflate effort, WebP
    options, Lottie layout and codec). Measure size, time and PSNR for each; keep a table.

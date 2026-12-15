@@ -7,7 +7,7 @@ run a second card through "Generate all" + "Download all", toggle the theme, and
 console error. Also decodes a lossless APNG with Chrome's own ImageDecoder and compares every frame
 with the source PNGs (cross-checks the encoder's dispose/blend logic against a browser decoder).
 
-Usage: python3 tests/e2e/ui_test.py [path/to/framecraft]
+Usage: python3 tests/e2e/ui_test.py [path/to/janimate]
 Needs: pip install playwright && python3 -m playwright install chromium (or a system Chrome).
 """
 import base64
@@ -24,7 +24,7 @@ import zipfile
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target", "release", "framecraft")
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target", "release", "janimate")
 SHOTS = os.path.join(ROOT, "docs", "screenshots")
 BALL = sorted(glob.glob(os.path.join(ROOT, "samples", "ball", "*.png")))
 SVG = sorted(glob.glob(os.path.join(ROOT, "samples", "svg", "*.svg")))
@@ -56,7 +56,7 @@ def run_viewport(browser, base, label, viewport, mobile, results):
     page.goto(base + "/")
     card = page.locator(".card").first
     expect(card).to_be_visible()
-    expect(page.locator("#server-info")).to_contain_text("FrameCraft")
+    expect(page.locator("#server-info")).to_contain_text("janimate")
 
     # 1. Upload frames (the hidden file input behind "Choose files").
     card.locator(".file-input").set_input_files(BALL)
@@ -150,7 +150,7 @@ def run_viewport(browser, base, label, viewport, mobile, results):
     page.screenshot(path=os.path.join(SHOTS, f"{label}-3-theme-toggled.png"), full_page=True)
     page.reload()
     expect(page.locator(".card").first).to_be_visible()
-    remembered = page.evaluate("JSON.parse(localStorage.getItem('framecraft:last-settings')).formats")
+    remembered = page.evaluate("JSON.parse(localStorage.getItem('janimate:last-settings')).formats")
     assert "lottie" in remembered, f"settings not remembered: {remembered}"
 
     results.append((label, gen_s, errors))
@@ -194,7 +194,7 @@ def chrome_decodes_lossless_apng(browser, base, tmp):
 def main():
     os.makedirs(SHOTS, exist_ok=True)
     port = free_port()
-    env = dict(os.environ, FRAMECRAFT_ADDR=f"127.0.0.1:{port}", FRAMECRAFT_MAX_JOBS="2")
+    env = dict(os.environ, JANIMATE_ADDR=f"127.0.0.1:{port}", JANIMATE_MAX_JOBS="2")
     srv = subprocess.Popen([BIN, "serve"], env=env, stderr=subprocess.PIPE)
     base = f"http://127.0.0.1:{port}"
     try:

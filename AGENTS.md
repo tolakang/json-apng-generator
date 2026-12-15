@@ -1,6 +1,6 @@
-# FrameCraft — agent context
+# janimate — agent context
 
-FrameCraft turns an ordered image sequence into small **APNG**, **animated WebP**, **Lottie JSON** and
+janimate turns an ordered image sequence into small **APNG**, **animated WebP**, **Lottie JSON** and
 **dotLottie v2 (.lottie)** files for mobile apps and the web. One Rust binary serves a web UI + API and a CLI;
 a Tauri 2 shell wraps the same server for desktop/mobile.
 
@@ -16,7 +16,7 @@ crates/core/      pure engine (no web code): decode → fit → timeline → enc
   src/lottie.rs     Lottie JSON + dotLottie zip, dedupe, base+patch layers
   src/lib.rs        render(files, settings, progress) -> Report; target-size search; hard size rule
   tests/engine.rs   engine tests (must pass)
-crates/server/    axum 0.8 API + rust-embed UI (lib) and `framecraft` bin (serve | render)
+crates/server/    axum 0.8 API + rust-embed UI (lib) and `janimate` bin (serve | render)
 web/              dependency-free ES-module UI + PWA (no build step); vendor/dotlottie-web (MIT)
 src-tauri/        Tauri 2 desktop/mobile shell (NOT part of the cargo workspace)
 scripts/          make_samples.py, bench.py, build_knowledge.py
@@ -29,13 +29,13 @@ prompts/          reusable prompts (resume, add a format, tune quality)
 ## Commands
 ```bash
 cargo fmt --all && cargo clippy --all-targets -- -D warnings && cargo test   # CI gate
-cargo run --release -p framecraft-server -- serve            # http://localhost:8080
-cargo run --release -p framecraft-server -- render samples/ball --preset balanced --formats apng,webp,dotlottie --out out/
+cargo run --release -p janimate-server -- serve            # http://localhost:8080
+cargo run --release -p janimate-server -- render samples/ball --preset balanced --formats apng,webp,dotlottie --out out/
 python3 scripts/make_samples.py                               # demo sequences → samples/
 python3 scripts/bench.py                                      # → docs/knowledge/benchmarks.md.tables
 python3 tests/e2e/ui_test.py                                  # needs `pip install playwright` + Chrome
 python3 scripts/build_knowledge.py                            # regenerate docs/PROJECT-KNOWLEDGE.md
-docker build -t framecraft . && docker run -p 8080:8080 framecraft
+docker build -t janimate . && docker run -p 8080:8080 janimate
 ```
 
 ## Conventions

@@ -1,6 +1,6 @@
 //! Saved projects: a card's frames and settings kept on disk so they can be reopened later.
 //!
-//! Only available when the server has a data folder (`FRAMECRAFT_DATA_DIR`). Layout:
+//! Only available when the server has a data folder (`JANIMATE_DATA_DIR`). Layout:
 //! `<data>/projects/<owner>/<id>/project.json` + `<data>/projects/<owner>/<id>/frames/<n>.<ext>`.
 //! `owner` is the signed-in user's id, or `shared` for token/open access. Ids are server-made 32-hex
 //! strings and are validated before they touch a path, so a request can never leave its owner's folder.
@@ -185,7 +185,7 @@ impl Store {
         }
         if used + total > self.quota_bytes {
             return Err(ProjectError::Quota(format!(
-                "not enough space: saved projects may use {} MB per person (FRAMECRAFT_PROJECT_QUOTA_MB)",
+                "not enough space: saved projects may use {} MB per person (JANIMATE_PROJECT_QUOTA_MB)",
                 self.quota_bytes / 1024 / 1024
             )));
         }

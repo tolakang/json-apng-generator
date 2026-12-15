@@ -1,5 +1,5 @@
 // Service worker: caches the app shell only. API calls and outputs are never cached.
-const CACHE = 'framecraft-shell-v3';
+const CACHE = 'janimate-shell-v3';
 const SHELL = ['./', 'index.html', 'app.js', 'accounts.js', 'projects.js', 'theme.js', 'styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
