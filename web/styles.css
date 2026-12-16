@@ -776,3 +776,86 @@ dialog.wide { width: min(620px, 94vw); }
 .project-list .p-actions { display: flex; gap: 4px; }
 @media (max-width: 720px) { #open-projects span { display: none; } #open-projects { flex: 0 0 auto !important; width: var(--control-h); padding: 0; } }
 @media (max-width: 520px) { .save-project .save-label { display: none; } .save-project { width: var(--control-h-sm); padding: 0; } }
+
+/* ---------- quality: slider with preset marks + preset pills in one box ---------- */
+.settings .quality-box {
+  border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-subtle);
+  padding: var(--s4) var(--s4) var(--s3); display: flex; flex-direction: column; gap: var(--s3);
+}
+.settings .quality-box legend { float: left; width: 100%; margin: 0; }
+.q-slider { --thumb: 22px; position: relative; height: 66px; }
+.q-track {
+  position: absolute; left: calc(var(--thumb) / 2); right: calc(var(--thumb) / 2); bottom: 18px; height: 6px;
+  border-radius: 3px; background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+/* tick marks every 10, taller at both ends */
+.q-track::before {
+  content: ""; position: absolute; left: -1px; right: -1px; top: -7px; bottom: -7px; pointer-events: none;
+  background:
+    linear-gradient(var(--border-strong), var(--border-strong)) left / 2px 100% no-repeat,
+    linear-gradient(var(--border-strong), var(--border-strong)) right / 2px 100% no-repeat,
+    repeating-linear-gradient(90deg, var(--border-strong) 0 1px, transparent 1px 10%) 0 50% / 100% 10px no-repeat;
+}
+.q-fill {
+  position: absolute; left: 0; top: 0; bottom: 0; width: calc((var(--q) - 1) / 99 * 100%); border-radius: inherit;
+  background: color-mix(in srgb, var(--primary) 80%, transparent); transition: width var(--t-fast) var(--ease);
+}
+.q-mark, .q-bubble { left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * (var(--pos) - 1) / 99); }
+.q-mark {
+  --pos: var(--at); position: absolute; bottom: 16px; width: 4px; height: 10px; margin-left: -2px;
+  border-radius: 2px; background: var(--muted); pointer-events: none;
+  transition: background var(--t) var(--ease), box-shadow var(--t) var(--ease);
+}
+.q-mark.on {
+  background: var(--accent);
+}
+.q-bubble {
+  --pos: var(--q); position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap;
+  padding: 4px 9px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--border);
+  box-shadow: var(--shadow-md); font: var(--fw-semi) 12px/1.35 var(--mono); color: var(--text); pointer-events: none;
+}
+.q-bubble::after {
+  content: ""; position: absolute; left: 50%; bottom: -5px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg);
+  background: var(--surface); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
+}
+/* keep the bubble inside the box near the ends */
+.q-slider[data-edge="start"] .q-bubble { transform: translateX(calc(-1 * var(--thumb) / 2)); }
+.q-slider[data-edge="start"] .q-bubble::after { left: calc(var(--thumb) / 2); }
+.q-slider[data-edge="end"] .q-bubble { transform: translateX(calc(-100% + var(--thumb) / 2)); }
+.q-slider[data-edge="end"] .q-bubble::after { left: auto; right: calc(var(--thumb) / 2 - 4px); }
+.q-slider input[type="range"] {
+  position: absolute; left: 0; right: 0; bottom: 10px; width: 100%; height: var(--thumb); min-height: 0; margin: 0;
+  background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer;
+}
+.q-slider input[type="range"]::-webkit-slider-runnable-track { background: transparent; height: var(--thumb); }
+.q-slider input[type="range"]::-moz-range-track { background: transparent; }
+.q-slider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: var(--thumb); height: var(--thumb); border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--primary); box-shadow: var(--shadow-md);
+}
+.q-slider input[type="range"]::-moz-range-thumb {
+  width: var(--thumb); height: var(--thumb); border-radius: 50%; box-sizing: border-box;
+  background: var(--surface); border: 2px solid var(--primary); box-shadow: var(--shadow-md);
+}
+.q-slider input[type="range"]:focus-visible { outline: none; box-shadow: none !important; }
+.q-slider input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--focus); }
+.q-slider input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: var(--focus); }
+.preset-pills { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.radio-seg.preset-pills .seg-btn {
+  flex: 1 1 0; min-height: 38px; padding: 0 var(--s3); border-radius: var(--r-pill); border: 1px solid var(--border);
+  background: var(--surface); color: var(--text-2); font-size: var(--fs-sm); font-weight: var(--fw-semi);
+  display: inline-grid; place-items: center;
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), border-color var(--t) var(--ease);
+}
+.radio-seg.preset-pills .seg-btn:hover { border-color: var(--border-strong); color: var(--text); }
+.radio-seg.preset-pills .seg-btn:has(input:checked) {
+  background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); box-shadow: none;
+}
+.quality-box .caption { margin-top: -2px; }
+@media (max-width: 520px) {
+  .radio-seg.preset-pills { gap: 6px; }
+  .radio-seg.preset-pills .seg-btn { flex: 1 1 auto; min-width: 0; padding: 0 8px; font-size: 13px; }
+  .settings .quality-box { padding-inline: var(--s3); }
+}
+/* Custom has no pill: the bubble says "Custom" and no preset is lit. The hidden radio keeps the form value. */
+.radio-seg.preset-pills [data-only-when-active] { display: none !important; }

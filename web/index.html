@@ -279,10 +279,20 @@
           </div>
         </div>
         <form class="col settings" autocomplete="off">
-          <div class="field">
-            <span class="flabel">Preset</span>
-            <span class="seg seg-wide radio-seg preset-seg" role="radiogroup" aria-label="Preset"><label class="seg-btn"><input type="radio" name="preset" value="mobile-tiny"><span>Tiny</span></label><label class="seg-btn"><input type="radio" name="preset" value="balanced" checked><span>Balanced</span></label><label class="seg-btn"><input type="radio" name="preset" value="high"><span>High</span></label><label class="seg-btn"><input type="radio" name="preset" value="lossless"><span>Lossless</span></label><label class="seg-btn" data-only-when-active><input type="radio" name="preset" value="custom"><span>Custom</span></label></span>
-          </div>
+          <fieldset class="quality-box">
+            <legend>Quality</legend>
+            <div class="q-slider" style="--q:80">
+              <span class="q-track" aria-hidden="true"><span class="q-fill"></span></span>
+              <span class="q-mark" data-for="mobile-tiny" style="--at:55" aria-hidden="true"></span>
+              <span class="q-mark" data-for="balanced" style="--at:80" aria-hidden="true"></span>
+              <span class="q-mark" data-for="high" style="--at:92" aria-hidden="true"></span>
+              <span class="q-mark" data-for="lossless" style="--at:100" aria-hidden="true"></span>
+              <output class="q-bubble" name="qout" aria-hidden="true">80% (Balanced)</output>
+              <input type="range" name="quality" min="1" max="100" value="80" aria-label="Quality">
+            </div>
+            <span class="radio-seg preset-pills" role="radiogroup" aria-label="Quality preset"><label class="seg-btn"><input type="radio" name="preset" value="mobile-tiny"><span>Tiny</span></label><label class="seg-btn"><input type="radio" name="preset" value="balanced" checked><span>Balanced</span></label><label class="seg-btn"><input type="radio" name="preset" value="high"><span>High</span></label><label class="seg-btn"><input type="radio" name="preset" value="lossless"><span>Lossless</span></label><label class="seg-btn" data-only-when-active><input type="radio" name="preset" value="custom"><span>Custom</span></label></span>
+            <small class="caption"></small>
+          </fieldset>
           <fieldset class="formats">
             <legend>Outputs</legend>
             <label><input type="checkbox" name="fmt" value="apng"> APNG</label>
@@ -290,11 +300,6 @@
             <label><input type="checkbox" name="fmt" value="dotlottie"> dotLottie</label>
             <label><input type="checkbox" name="fmt" value="lottie"> Lottie JSON</label>
           </fieldset>
-          <div class="field">
-            <label>Quality <output name="qout">80</output></label>
-            <input type="range" name="quality" min="1" max="100" value="80">
-            <small class="caption"></small>
-          </div>
           <fieldset class="group">
             <legend>Size</legend>
             <div class="wh">
