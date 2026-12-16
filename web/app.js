@@ -23,7 +23,7 @@ const DEFAULTS = {
   sizes: '', scale_unit: 'pct', lock_aspect: true, thumb: 'm', frames_view: 'grid', base_density: 1, densities: [],
 };
 // Fields that do not change encoding quality, so editing them keeps the chosen preset.
-const NON_PRESET = ['base', 'density', 'preset', 'fmt', 'loop_count', 'fps', 'width', 'height', 'scale', 'scale_unit', 'sizes', 'fit', 'flatten', 'background', 'reverse', 'pingpong'];
+const NON_PRESET = ['limit_size', 'base', 'density', 'preset', 'fmt', 'loop_count', 'fps', 'width', 'height', 'scale', 'scale_unit', 'sizes', 'fit', 'flatten', 'background', 'reverse', 'pingpong'];
 const FMT_LABEL = { apng: 'APNG', webp: 'WebP', dotlottie: 'dotLottie', lottie: 'Lottie JSON' };
 const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|ico|tga|qoi|pnm|ppm|pgm|pbm|pam|svg)$/i;
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -198,8 +198,17 @@ class Card {
       this.addFiles(files, false);
     };
 
-    $('.rev', el).onclick = () => { this.frames.reverse(); this.frames.forEach((f) => delete f.movedFrom); this.framesChanged(); };
     $('.clear', el).onclick = () => { this.frames.forEach((f) => URL.revokeObjectURL(f.url)); this.frames = []; this.framesChanged(); };
+    // "Source: @1x" opens the choice of how dense the frames are drawn; "+" shows @4x and free sizes.
+    $('.src-badge', el).onclick = (e) => { const m = $('.src-menu', el); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', String(!m.hidden)); };
+    $('.add-scale', el).onclick = (e) => {
+      const box = $('.more-sizes', el); box.hidden = !box.hidden; this.moreSizes = !box.hidden;
+      e.currentTarget.setAttribute('aria-expanded', String(!box.hidden)); this.applySizeChips();
+      if (!box.hidden) $('input[name=sizes]', el).focus();
+    };
+    // File size optimizer: the three words under the slider are buttons too.
+    $$('[data-effort]', el).forEach((b) => { b.onclick = () => { const f = $('.settings', el); f.effort.value = b.dataset.effort; this.readForm(f.effort); }; });
+    $('.cancel-job', el).onclick = () => this.cancel();
     // Repeat in the settings works like the player: loop on = forever; off = a Repeat field (1 or more).
     $('[data-loop]', el).onclick = () => {
       const f = $('.settings', el); const forever = !this.settings.loop_count;
@@ -236,25 +245,26 @@ class Card {
     const strip = $('.strip', el);
     const replaceInput = $('.replace-input', el);
     strip.onclick = (e) => {
+      if (e.target.closest('.add-tile')) { fileInput.click(); return; }
       const thumb = e.target.closest('.thumb'); if (!thumb) return;
       const i = Number(thumb.dataset.i);
       const btn = e.target.closest('button[data-op]');
-      if (!btn) {
-        // Tapping a picture on a touch screen shows its actions (hover does this with a mouse).
-        if (!matchMedia('(hover: hover)').matches) {
-          const open = thumb.classList.contains('open');
-          $$('.thumb.open', strip).forEach((t) => t.classList.remove('open'));
-          thumb.classList.toggle('open', !open);
-        } else this.showFrame(i);
+      if (!btn) { this.showFrame(i); return; }
+      const op = btn.dataset.op;
+      if (op === 'menu') {
+        const open = thumb.classList.contains('open');
+        $$('.thumb.open', strip).forEach((t) => { t.classList.remove('open'); $('.kebab', t)?.setAttribute('aria-expanded', 'false'); });
+        thumb.classList.toggle('open', !open); btn.setAttribute('aria-expanded', String(!open));
         return;
       }
-      const op = btn.dataset.op;
+      thumb.classList.remove('open');
       if (op === 'show') { this.showFrame(i); return; }
       if (op === 'replace') { replaceInput.dataset.i = i; replaceInput.click(); return; }
       if (op === 'del') { URL.revokeObjectURL(this.frames[i].url); this.frames.splice(i, 1); }
       this.framesChanged();
     };
-    document.addEventListener('click', (e) => { if (!e.target.closest('.strip')) $$('.thumb.open', strip).forEach((t) => t.classList.remove('open')); });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.thumb.open')) $$('.thumb.open', strip).forEach((t) => t.classList.remove('open')); });
+    strip.onkeydown = (e) => { if (e.key === 'Escape') $$('.thumb.open', strip).forEach((t) => { t.classList.remove('open'); $('.kebab', t)?.focus(); }); };
     replaceInput.onchange = () => {
       const f = replaceInput.files[0]; const i = Number(replaceInput.dataset.i);
       if (f && this.frames[i]) { URL.revokeObjectURL(this.frames[i].url); this.frames[i] = { file: f, url: URL.createObjectURL(f) }; this.framesChanged(); }
@@ -278,23 +288,12 @@ class Card {
 
     // player
     $('.play', el).onclick = () => this.togglePlay();
-    // fps / repeat / loop in the player edit the same settings as the Timing section
     const sf = $('.settings', el);
-    $('.pv-fps', el).oninput = (e) => { if (e.target.value === '' || Number(e.target.value) <= 0) return; sf.fps.value = e.target.value; this.readForm(sf.fps); };
-    $('.pv-fps', el).onchange = () => this.syncPlayerControls();
-    // Loop on: plays forever, no field. Loop off: the Repeat field appears and sets how many plays (1 or more).
-    $('.pv-loops', el).oninput = (e) => {
-      const n = Math.round(Number(e.target.value));
-      if (!(n >= 1)) return; // keep the last number while the field is being edited
-      this.settings.loop_count = Math.min(999, n);
-      this.applyLoop(); this.readForm(sf.loop_count);
-    };
-    $('.pv-loops', el).onblur = () => this.syncPlayerControls();
     $('.pv-loop', el).onclick = () => {
       const forever = !this.settings.loop_count;
       this.settings.loop_count = forever ? Math.max(1, this.lastRepeat || 1) : 0;
       this.applyLoop(); this.readForm(sf.loop_count);
-      if (forever) $('.pv-loops', el).select();
+      if (forever) sf.loop_count.select();
     };
     $('.scrub', el).oninput = (e) => {
       const v = Number(e.target.value);
@@ -303,7 +302,7 @@ class Card {
     };
     $('.zoom-in', el).onclick = () => this.stepZoom(1);
     $('.zoom-out', el).onclick = () => this.stepZoom(-1);
-    $('.zoom-fit', el).onclick = () => { this.zoom = this.zoom === 'fit' ? 1 : 'fit'; this.applyZoom(); };
+    $('.zoom-fit', el).onclick = () => { this.zoom = 'fit'; this.applyZoom(); };
     // Preview background: white, black, checkerboard or any colour (remembered with the card's settings).
     $$('[data-bgset]', el).forEach((btn) => { btn.onclick = () => { this.settings.preview_bg = btn.dataset.bgset; saveSettings(this.settings); this.applyBg(); }; });
     $('.bg-color', el).oninput = (e) => { this.settings.preview_bg = 'custom'; this.settings.preview_color = e.target.value; saveSettings(this.settings); this.applyBg(); };
@@ -320,7 +319,7 @@ class Card {
     const s = this.settings; const f = $('.settings', this.el);
     f.preset.value = s.preset in PRESETS ? s.preset : 'custom';
     $$('input[name=fmt]', f).forEach((c) => { c.checked = s.formats.includes(c.value); });
-    for (const k of ['quality', 'fps', 'effort', 'width', 'height', 'fit', 'target_kb', 'max_colors', 'dither', 'lottie_image', 'background', 'sizes']) {
+    for (const k of ['quality', 'fps', 'effort', 'width', 'height', 'fit', 'target_kb', 'max_colors', 'lottie_image', 'background', 'sizes']) {
       if (f[k]) f[k].value = s[k] ?? '';
     }
     this.applyLoop();
@@ -328,6 +327,9 @@ class Card {
     f.scale.value = s.scale_pct == null ? '' : s.scale_unit === 'x' ? +(s.scale_pct / 100).toFixed(4) : s.scale_pct;
     f.scale.placeholder = s.scale_unit === 'x' ? '1' : '100';
     for (const k of ['delta', 'dedupe', 'reverse', 'pingpong', 'flatten']) f[k].checked = !!s[k];
+    f.smooth.checked = s.dither !== 'none';
+    f.limit_size.checked = !!s.target_kb; f.target_kb.disabled = !s.target_kb;
+    if (parseSizes(s.sizes).length || s.sizes) { $('.more-sizes', this.el).hidden = false; this.moreSizes = true; }
     this.applyLock(); this.applyThumb(); this.applyBg();
     this.caption();
   }
@@ -360,7 +362,12 @@ class Card {
     const sc = num(f.scale.value);
     s.scale_unit = f.scale_unit.value; s.scale_pct = sc == null ? null : s.scale_unit === 'x' ? sc * 100 : sc;
     s.sizes = f.sizes.value;
-    s.fit = f.fit.value; s.target_kb = num(f.target_kb.value); s.max_colors = num(f.max_colors.value); s.dither = f.dither.value;
+    if (target?.name === 'limit_size') {
+      f.target_kb.disabled = !f.limit_size.checked;
+      if (f.limit_size.checked) f.target_kb.focus(); else f.target_kb.value = '';
+    }
+    s.fit = f.fit.value; s.target_kb = f.limit_size.checked ? num(f.target_kb.value) : null; s.max_colors = num(f.max_colors.value);
+    s.dither = f.smooth.checked ? 'ordered' : 'none';
     s.lottie_image = f.lottie_image.value; s.background = f.background.value;
     for (const k of ['delta', 'dedupe', 'reverse', 'pingpong', 'flatten']) s[k] = f[k].checked;
     this.caption();
@@ -378,6 +385,11 @@ class Card {
     slider.style.setProperty('--q', q);
     slider.dataset.edge = q <= 12 ? 'start' : q >= 90 ? 'end' : '';
     f.qout.value = `${q}% (${name})`;
+    const e = Number(this.settings.effort) || 2; const ew = ['Fast', 'Normal', 'Smallest'][e - 1];
+    $('.e-slider', f).style.setProperty('--e', e - 1);
+    $$('[data-effort]', f).forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.effort) === e)));
+    f.effort.setAttribute('aria-valuetext', ew);
+    $('.e-caption', f).textContent = `${ew}: ${['quickest to make, slightly bigger file', 'good balance of time and file size', 'smallest file, takes longer'][e - 1]}. Same look either way.`;
     $('.caption', f).textContent =
       q >= 100 ? 'Lossless: pixel-exact, biggest files.'
       : q >= 90 ? 'Near-lossless: differences are very hard to see.'
@@ -418,7 +430,8 @@ class Card {
       c.classList.toggle('main', main);
       c.title = main ? 'Your frames: always exported' : d > base ? 'Bigger than your frames (upscaled, may look soft)' : '';
     });
-    if (parseSizes(st.sizes).length) $('.custom-sizes', this.el).open = true;
+    $('.src-badge b', this.el).textContent = `@${base}x`;
+    $('[data-density="4"]', this.el).hidden = !(this.moreSizes || base === 4 || (st.densities || []).includes(4));
   }
 
   sizeCaption() {
@@ -433,7 +446,7 @@ class Card {
     const label = (k) => (this.settings.densities?.length && !parseSizes(this.settings.sizes).length ? `@${+(base * k).toFixed(2)}x ` : '');
     const list = [[...out, 1], ...extra.map((k) => [Math.round(out[0] * k), Math.round(out[1] * k), k])];
     el.textContent = bad ? 'Use numbers like 0.5, 0.25 or 50%.'
-      : `${list.length > 1 ? 'Sizes' : 'Size'}: ${list.map(([w, h, k]) => `${label(k)}${w}×${h}`).join(' · ')} px`;
+      : `Output resolution: ${list.map(([w, h, k]) => `${label(k)}${w} × ${h}`).join(' · ')} px`;
   }
 
   /** With the link on, typing one side fills the other from the source (or current) aspect ratio. */
@@ -469,9 +482,7 @@ class Card {
   syncPlayerControls() {
     const s = this.settings; const el = this.el; const n = s.loop_count || 0; const forever = !n;
     if (n) this.lastRepeat = n;
-    const fps = $('.pv-fps', el); if (document.activeElement !== fps) fps.value = s.fps ?? 24;
-    const loops = $('.pv-loops', el); if (document.activeElement !== loops && n) loops.value = n;
-    $('.pv-repeat', el).hidden = forever;
+    $('.fps-badge', el).textContent = `${+(Number(s.fps) || 24).toFixed(2)} FPS`;
     const b = $('.pv-loop', el);
     b.setAttribute('aria-pressed', String(forever));
     b.title = forever ? 'Loops forever: click to set how many times' : `Plays ${n}×: click to loop forever`;
@@ -535,14 +546,15 @@ class Card {
         <span class="idx${f.movedFrom ? ' moved' : ''}"${f.movedFrom ? ` title="Moved from ${f.movedFrom} to ${i + 1}"` : ''}>${f.movedFrom ? `${f.movedFrom}→` : ''}${i + 1}</span>
         <span class="meta">${esc(f.file.name)}</span>
         <span class="meta dim">${f.w ? `${f.w}×${f.h} · ` : ''}${fmtBytes(f.file.size)}</span>
-        <span class="ops">
-          <button type="button" class="op" data-op="show" aria-label="Preview frame ${i + 1}" title="Preview"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
-          <button type="button" class="op" data-op="replace" aria-label="Replace frame ${i + 1}" title="Replace"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2"/><path d="M20 4v4h-4"/><path d="M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M4 20v-4h4"/></svg></button>
-          <button type="button" class="op danger" data-op="del" aria-label="Delete frame ${i + 1}" title="Delete"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
+        <button type="button" class="kebab" data-op="menu" aria-label="Actions for frame ${i + 1}" aria-haspopup="true" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+        <span class="ops" role="menu">
+          <button type="button" class="op" role="menuitem" data-op="show" aria-label="Preview frame ${i + 1}" title="Preview"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Preview</span></button>
+          <button type="button" class="op" role="menuitem" data-op="replace" aria-label="Replace frame ${i + 1}" title="Replace"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2"/><path d="M20 4v4h-4"/><path d="M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M4 20v-4h4"/></svg><span>Replace</span></button>
+          <button type="button" class="op danger" role="menuitem" data-op="del" aria-label="Delete frame ${i + 1}" title="Delete"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg><span>Delete</span></button>
         </span>
-      </li>`).join('');
+      </li>`).join('') + (n ? `<li class="add-tile"><button type="button" aria-label="Add frames"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg><span>Add frame</span></button></li>` : '');
     const total = this.frames.reduce((a, f) => a + f.file.size, 0);
-    $('.count', this.el).textContent = n ? `${n} frame${n === 1 ? '' : 's'} · ${fmtBytes(total)}` : 'No frames yet';
+    $('.count', this.el).textContent = n ? `(${n} frame${n === 1 ? '' : 's'} · ${fmtBytes(total)})` : '';
     this.markCurrent();
   }
 
@@ -588,7 +600,10 @@ class Card {
     this.markCurrent();
   }
 
-  counter(i, n) { $('.live-fps', this.el).textContent = `${Math.min(i + 1, n || 1)} / ${n || 1}`; }
+  counter(i, n) {
+    const pad = (v) => String(v).padStart(3, '0');
+    $('.live-fps', this.el).innerHTML = `<b>${pad(Math.min(i + 1, n || 1))}</b> / ${pad(n || 1)}`;
+  }
 
   setPlaying(on) {
     this.player.playing = on;
@@ -640,12 +655,14 @@ class Card {
     const nat = v.naturalWidth || v.width || 1;
     if (this.zoom === 'fit') {
       v.style.width = v === $('.lottie-canvas', this.el) ? `min(100%, ${nat}px)` : ''; v.style.maxWidth = ''; v.style.maxHeight = '';
-      stage.classList.remove('zoomed'); label.textContent = 'Fit';
+      stage.classList.remove('zoomed');
     } else {
       v.style.width = `${Math.round(nat * this.zoom)}px`; v.style.maxWidth = 'none'; v.style.maxHeight = 'none';
-      stage.classList.add('zoomed'); label.textContent = `${Math.round(this.zoom * 100)}%`;
+      stage.classList.add('zoomed');
     }
-    label.setAttribute('aria-label', this.zoom === 'fit' ? 'Zoom: fit to box, click for actual size' : `Zoom ${label.textContent}, click to fit`);
+    label.setAttribute('aria-pressed', String(this.zoom === 'fit'));
+    const pct = () => { const w = v.getBoundingClientRect().width; $('.zoom-pct', this.el).textContent = `${Math.round(this.zoom === 'fit' ? (w / nat) * 100 : this.zoom * 100) || 100}%`; };
+    pct(); requestAnimationFrame(pct);
   }
 
   stepZoom(dir) {
@@ -703,6 +720,7 @@ class Card {
     canvas.hidden = true; img.hidden = true; lc.hidden = true; msg.hidden = true;
     play.disabled = false; scrub.disabled = false;
     this.view = { tab: name, mode: 'frames' };
+    { const o = this.report?.outputs.find((x) => x.name === name); $('.view-name', el).textContent = o ? `${FMT_LABEL[o.format] || o.format}${this.multiSize() ? ` ${o.width}w` : ''}` : 'Preview'; }
     const autoplay = () => { if (p.imgs.length > 1 && !reducedMotion) this.togglePlay(true); };
 
     if (name === 'source') {
@@ -726,7 +744,7 @@ class Card {
       } else {
         // No ImageDecoder (older browsers): show the file itself; it plays but cannot be paused.
         this.view.mode = 'img'; img.src = url; img.hidden = false; play.disabled = true; scrub.disabled = true;
-        $('.live-fps', el).textContent = 'playing';
+        $('.live-fps', el).textContent = 'Playing';
         img.onload = () => this.applyZoom();
       }
       return;
@@ -788,6 +806,7 @@ class Card {
       this.job = id;
       for (;;) {
         await new Promise((r) => setTimeout(r, 400));
+        if (this.cancelled) throw new Error('cancelled');
         const st = await (await api(`/api/jobs/${id}`)).json();
         this.status = st.status === 'done' ? 'done' : st.status === 'error' ? 'error' : st.status;
         this.setProgress(st.progress, st.stage);
@@ -796,12 +815,24 @@ class Card {
         if (st.status === 'error') throw new Error(st.error || 'Encoding failed');
       }
     } catch (e) {
-      this.status = 'error'; this.error = e.message || String(e);
+      if (this.cancelled) { this.status = this.frames.length ? 'ready' : 'empty'; this.error = null; }
+      else { this.status = 'error'; this.error = e.message || String(e); }
     }
+    this.cancelled = false;
     progress.hidden = true;
     this.update(); this.renderResults(); this.renderTabs(); updateGlobal();
     if (this.report?.outputs?.length) this.showTab(this.report.outputs[0].name);
   }
+
+  /** Stop waiting for the export and delete it on the server. */
+  cancel() {
+    if (this.status !== 'running' && this.status !== 'queued') return;
+    this.cancelled = true;
+    if (this.job) { api(`/api/jobs/${this.job}`, { method: 'DELETE' }).catch(() => {}); this.job = null; }
+  }
+
+  /** How many files Export makes: formats × sizes. */
+  assetCount() { return this.settings.formats.length * (1 + this.extraFactors().filter((k) => Math.abs(k - 1) > 1e-4).length); }
 
   setProgress(p, stage) {
     $('.progress .bar', this.el).style.width = `${Math.round((p || 0) * 100)}%`;
@@ -920,7 +951,10 @@ class Card {
     const labels = { empty: 'Empty', ready: 'Ready', queued: 'Queued', running: 'Encoding', done: 'Done', error: 'Error' };
     pill.dataset.state = this.status; pill.textContent = labels[this.status] || this.status;
     this.updateSave();
-    $('.generate', this.el).disabled = !this.canGenerate();
+    const gen = $('.generate', this.el); gen.disabled = !this.canGenerate();
+    const busy = this.status === 'running' || this.status === 'queued'; const k = this.assetCount();
+    gen.textContent = busy ? 'Exporting…' : k ? `Export ${k} ${k === 1 ? 'asset' : 'assets'}` : 'Export';
+    $('.cancel-job', this.el).hidden = !busy;
     this.el.classList.toggle('no-frames', !this.frames.length);
     const hint = !this.frames.length ? 'Add frames above to generate.'
       : !this.settings.formats.length ? 'Pick at least one output format.' : '';
@@ -1040,11 +1074,15 @@ function discardLeftovers() {
   for (const id of ids) if (/^[0-9a-f]{32}$/.test(id)) fetch(withToken(`/api/jobs/${id}/discard`), { method: 'POST' }).catch(() => {});
 }
 
-function toggleTheme() {
+function currentTheme() {
   const root = document.documentElement;
-  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-  root.dataset.theme = dark ? 'light' : 'dark';
-  try { localStorage.setItem(LS_THEME, root.dataset.theme); } catch { /* ignore */ }
+  return root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+}
+function showTheme() { const t = currentTheme(); $$('[data-theme-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeSet === t))); }
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem(LS_THEME, t); } catch { /* ignore */ }
+  showTheme();
 }
 
 function setStatus(state, text) {
@@ -1055,7 +1093,8 @@ async function init() {
   $('#new-card').onclick = () => { const c = addCard(); c.el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' }); $('.name', c.el).focus({ preventScroll: true }); };
   $('#generate-all').onclick = generateAll;
   $('#download-all').onclick = downloadAll;
-  $('#theme-toggle').onclick = toggleTheme;
+  $$('[data-theme-set]').forEach((b) => { b.onclick = () => setTheme(b.dataset.themeSet); });
+  showTheme();
   $('#open-projects').onclick = () => openProjects();
   window.addEventListener('pagehide', clearTemporaryFiles);
   discardLeftovers();
