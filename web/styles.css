@@ -1633,3 +1633,16 @@ svg.icon-replaced { display: none !important; }
 .card-body { row-gap: var(--s4); }
 .card-body > .settings { margin-top: 48px; }
 @media (max-width: 959px) { .card-body > .settings { margin-top: 40px; } }
+.results-head .download-all { gap: 6px; }
+/* Generated files: its own tone, apart from the Frames/Preview and settings cards */
+:root { --card-out: color-mix(in srgb, var(--accent) 5%, #ffffff); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --card-out: color-mix(in srgb, var(--accent) 7%, #141416); } }
+:root[data-theme="dark"] { --card-out: color-mix(in srgb, var(--accent) 7%, #141416); }
+.card-body > .media > .outputs { background: var(--card-out); border-color: color-mix(in srgb, var(--accent) 18%, var(--border)); }
+/* desktop: Export + Cancel are normal-width buttons at the right, not full width */
+@media (min-width: 960px) {
+  .settings > .export-row { display: flex; justify-content: flex-end; gap: var(--s2); }
+  .settings > .export-row .generate { flex: none; width: auto; min-width: 220px; padding-inline: var(--s6); }
+  .settings > .export-row .cancel-job { flex: none; width: auto; min-width: 110px; }
+  .settings > .gen-hint { text-align: right; }
+}

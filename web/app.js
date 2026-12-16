@@ -267,6 +267,13 @@ class Card {
       };
     });
     $('.clear-results', el).onclick = () => this.clearResults();
+    // One zip with every file this card made.
+    $('.download-all', el).onclick = () => {
+      if (!this.job) return;
+      const a = document.createElement('a');
+      a.href = withToken(`/api/jobs/${this.job}/zip`); a.download = `${this.name}.zip`;
+      document.body.append(a); a.click(); a.remove();
+    };
 
     // strip: per-frame ops + desktop drag reorder (event delegation)
     const strip = $('.strip', el);
