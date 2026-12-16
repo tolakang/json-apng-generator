@@ -1520,3 +1520,10 @@ svg.icon-replaced { display: none !important; }
 :root[data-theme="dark"] { --well: #0b0b0c; --card-in: #161619; }
 .card-body { background: var(--well); border-radius: 0 0 var(--r-xl) var(--r-xl); }
 .media > :is(.block, .outputs), .settings > :is(.sgroup, .advanced) { background: var(--card-in); }
+/* Fit / Images inside Lottie titles look like the Quality label */
+.settings .adv.wide > svg { display: none; }
+.settings .adv.wide > span:first-of-type { font-size: var(--fs-md); font-weight: var(--fw-semi); color: var(--text); }
+/* options sit below their title */
+.settings .adv.wide { flex-direction: column; align-items: flex-start; gap: var(--s3); padding-block: var(--s2) 0; }
+.settings .adv.wide > span:first-of-type { flex: none; }
+.settings .adv.wide :is(.opt-seg, .fit-pics, .fit-opts) { margin-left: 0 !important; }
