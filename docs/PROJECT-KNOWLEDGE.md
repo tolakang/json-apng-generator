@@ -28,10 +28,12 @@ crates/server/    axum 0.8 API + rust-embed UI (lib) and `janimate` bin (serve |
   src/lib.rs        routes, auth middleware, job store + reaper, security headers
   src/accounts.rs   users.json, Argon2id, sessions, roles, sign-up approval
   src/projects.rs   saved projects on disk (per owner, quota)
+  src/branding.rs   brand colour + replacement icons (SVG checked before saving)
   tests/api.rs      API tests (jobs, accounts, sign-up, projects, expiry)
 web/              dependency-free ES-module UI + PWA (no build step); vendor/dotlottie-web (MIT)
   app.js            cards, frames, preview, results, expiry, cleanup on leave
   accounts.js       sign-in / sign-up, account menu, Users dashboard
+  brand.js          Branding page (admin): brand colour + replacement SVG icons
   projects.js       saved projects (server API or IndexedDB)
   theme.js          theme before first paint + one-time FrameCraft→janimate localStorage move
 src-tauri/        Tauri 2 desktop/mobile shell (NOT part of the cargo workspace)
@@ -286,6 +288,10 @@ Update `docs/knowledge/benchmarks.md` (re-run `scripts/bench.py`) and note trade
 | GET/POST | `/api/projects` | list / save a project (multipart `project` JSON + `frames`) |
 | GET/POST/DELETE | `/api/projects/{id}` | open / overwrite / delete a saved project |
 | GET | `/api/projects/{id}/frames/{n}` | one saved frame |
+| GET | `/api/branding` | public: `{accent, accent_dark, icons, version}` |
+| GET | `/api/branding/icons/{name}` | public: one replacement icon (SVG) |
+| PUT/DELETE | `/api/branding` | admin: set the brand colours / reset everything |
+| PUT/DELETE | `/api/branding/icons/{name}` | admin: upload a replacement SVG (≤ 64 KB, checked) / remove it |
 | GET | `/api/info` | version, limits, `ttl_min`, `auth_required`, `accounts`, `signup`, `projects` (public) |
 | GET | `/healthz` | `ok` (public) |
 
@@ -297,7 +303,7 @@ Accounts (`crates/server/src/accounts.rs`, on when `JANIMATE_DATA_DIR` is set): 
 sessions in memory behind an HttpOnly SameSite=Strict cookie `fc_session` (7 days). The `auth` middleware
 puts an `Identity` (Open / Token / User) on each request; jobs remember their owner and a member only sees
 their own (others get 404); admins and the shared token see all. Public: `/api/info`, `/api/me`, `/api/login`,
-`/api/logout`, `/api/register`, `/api/jobs/{id}/discard`. Admin only: `/api/users*`.
+`/api/logout`, `/api/register`, `/api/jobs/{id}/discard`. Admin only: `/api/users*` and changing `/api/branding*` (reading it is public).
 Sign-up (`POST /api/register`, off with `JANIMATE_SIGNUP=0`) adds a member with `pending: true`; a pending user
 cannot sign in (403 "waiting for an admin") until an admin sends `PATCH /api/users/{id} {"pending": false}`;
 rejecting is `DELETE`. At most 50 sign-ups wait at once. Guards: no one can disable, demote or delete themselves, and the
@@ -1034,6 +1040,12 @@ is read from `JANIMATE_NEW_PASSWORD` or stdin. `janimate user list` shows accoun
 People can also **create their own account** from the sign-in page. It stays "Waiting for approval" until an
 admin presses Approve (or Reject) on the Users page; the Users link shows how many are waiting. Turn this off
 with `JANIMATE_SIGNUP=0` if only admins should add people.
+
+**Branding** (needs `JANIMATE_DATA_DIR`): admins open **Branding** in the top bar to set the brand colour for
+light and dark mode and to replace icons with their own SVGs. It is stored in `<data dir>/branding/`
+(`branding.json` and `icons/<name>.svg`). Anyone may read it (`GET /api/branding`); only admins may change it.
+Uploaded SVGs are at most 64 KB and are refused if they hold scripts, event handlers or outside links.
+Back the folder up with the rest of the data folder.
 
 **Saved projects** (needs `JANIMATE_DATA_DIR`) are kept in `<data dir>/projects/<person>/`: frames and settings
 only, never generated files. Each person may use `JANIMATE_PROJECT_QUOTA_MB` (500). Without a data folder,

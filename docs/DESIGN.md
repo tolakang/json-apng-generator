@@ -9,7 +9,8 @@ All values are tokens at the top of `web/styles.css`, so components never hard-c
 | Group | Tokens | Notes |
 |---|---|---|
 | Colour | `--bg --bg-subtle --surface --surface-2 --surface-3 --text --text-2 --muted --border --border-strong` | Dark theme overrides the same names |
-| Accent | `--accent` (#f0531c light / #ff6a3d dark), `--accent-soft` | Focus rings, link toggle, progress, hero emphasis only |
+| Accent | `--accent` (#f0531c light / #ff6a3d dark), `--accent-soft` | Focus rings, active choices, progress, hero emphasis. An admin can change it on the Branding page (`--brand-light`, `--brand-dark`) |
+| Card parts | `--well` (card body backdrop), `--card-in` (settings cards), `--card-media` (frames + preview), `--card-out` (generated files), `--part-gap` (40 px, 28 px on phones) | Each part of a card has its own background so they read apart |
 | Actions | `--primary --primary-hover --primary-ink` | Near-black in light mode, near-white in dark mode |
 | States | `--ok --warn --err` | Only for real states (done, warnings, errors) |
 | Type | `--font` (Inter/Geist → system-ui), `--mono`, `--fs-xs … --fs-hero`, `--fw-*` | Mono is used for numbers: sizes, fps, frame index |
@@ -34,7 +35,16 @@ Components:
   - `.radio-seg` is a segmented control built from radio buttons (keeps form values); used instead of
     dropdowns everywhere.
   - `.opt-box` groups option rows; each row has an `.opt-icon`.
-  - `.view-seg` (grid/list) and `.size-seg` (S/M/L) switch the frame view.
+  - `.view-seg` (grid/list) switches the frame view.
+  - A card body has three parts, each with an uppercase `.part-title` outside its box:
+    **Frames & preview** (`.workspace`: frames left, preview right on desktop; preview first on phones),
+    **Outputs** (`.settings`: Formats, Dimensions & scaling and Playback on the left, Compression & file size
+    on the right, Advanced options across, then the Export row) and **Generated files** (`.outputs`).
+    A hairline and `--part-gap` separate the parts.
+  - Advanced options: Fit pictures and "Images inside Lottie" on the left, all switch rows on the right
+    (one column on phones: Fit, Lottie images, then the switches).
+- **Icons:** every icon `<svg>` has a `data-icon` name so the Branding page can replace it. A replaced icon is
+  a `span.icon-mask` painted with `currentColor`. `template#icon-library` holds the icons app.js draws later.
 - **Accounts:** `.auth-card` (sign-in, sign-up, request sent) with `.link-btn` switches, `.menu` account menu,
   `.tiles`/`.tile` stats, `.users-table` (cards on phones), `.nav-badge` for waiting sign-ups,
   `tr.is-pending` rows.
@@ -47,5 +57,7 @@ Rules:
 - Every control has a visible focus ring, which is `!important` so component shadows can't hide it.
 - Interactive targets are at least 40 px on touch screens.
 - Prefer labelled buttons over bare icons, and button groups over dropdowns.
-- Phone order inside a card: frames → preview → settings → Generate → generated files.
+- Phone order inside a card: preview → frames → outputs → Export → generated files.
+- Choice chips (formats, Lottie images, export scales) are near-black with a tick when on.
+- Only show controls when they can be used: the drop box only with no frames, Cancel only while exporting.
 - The name is written `janimate`, all lowercase.

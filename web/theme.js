@@ -7,4 +7,9 @@ try {
   }
   // Apply the saved theme to avoid a flash.
   const t = localStorage.getItem('janimate:theme'); if (t) document.documentElement.dataset.theme = t;
+  // Brand colours from the last visit, so the page does not flash orange before /api/branding answers.
+  const b = JSON.parse(localStorage.getItem('janimate:brand') || 'null'); const st = document.documentElement.style;
+  const hex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+  if (b && hex(b.accent)) { st.setProperty('--brand-light', b.accent); if (!hex(b.accent_dark)) st.setProperty('--brand-dark-auto', `color-mix(in srgb, ${b.accent} 78%, #ffffff)`); }
+  if (b && hex(b.accent_dark)) st.setProperty('--brand-dark', b.accent_dark);
 } catch (_) { /* private mode */ }

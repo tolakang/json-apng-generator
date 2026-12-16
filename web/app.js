@@ -3,6 +3,7 @@
 
 import { initAccounts, sessionEnded, accountsOn } from './accounts.js';
 import { projectStore } from './projects.js';
+import { initBranding } from './brand.js';
 
 const LS_SETTINGS = 'janimate:last-settings';
 const LS_TOKEN = 'janimate:token';
@@ -23,7 +24,7 @@ const DEFAULTS = {
   sizes: '', scale_unit: 'pct', lock_aspect: true, thumb: 'm', frames_view: 'grid', base_density: 1, densities: [],
 };
 // Fields that do not change encoding quality, so editing them keeps the chosen preset.
-const NON_PRESET = ['base', 'density', 'preset', 'fmt', 'loop_count', 'fps', 'width', 'height', 'scale', 'scale_unit', 'sizes', 'fit', 'flatten', 'background', 'reverse', 'pingpong'];
+const NON_PRESET = ['limit_size', 'base', 'density', 'preset', 'fmt', 'loop_count', 'fps', 'width', 'height', 'scale', 'scale_unit', 'sizes', 'fit', 'flatten', 'background', 'reverse', 'pingpong'];
 const FMT_LABEL = { apng: 'APNG', webp: 'WebP', dotlottie: 'dotLottie', lottie: 'Lottie JSON' };
 const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|ico|tga|qoi|pnm|ppm|pgm|pbm|pam|svg)$/i;
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -113,6 +114,7 @@ class Card {
     this.id = `c${++seq}`;
     this.frames = []; // {file, url}
     this.settings = { ...loadSettings(), ...(init.settings || {}) };
+    this.settings.scale_pct = null; // Scale was removed from the UI; Export scales and Width/Height cover it
     this.status = 'empty';
     this.job = null;
     this.report = null;
@@ -189,27 +191,58 @@ class Card {
       const files = [...folderInput.files].filter((f) => IMG_EXT.test(f.name)).sort((a, b) => collator.compare(a.name, b.name));
       this.addFiles(files, false); folderInput.value = '';
     };
-    drop.ondragover = (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); drop.classList.add('over'); } };
-    drop.ondragleave = () => drop.classList.remove('over');
-    drop.ondrop = async (e) => {
-      e.preventDefault(); drop.classList.remove('over');
+    // Files can be dropped anywhere on the frames card (the drop box hides once frames are added).
+    const zone = $('.frames-block', el);
+    zone.ondragover = (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); zone.classList.add('over'); } };
+    zone.ondragleave = (e) => { if (!zone.contains(e.relatedTarget)) zone.classList.remove('over'); };
+    zone.ondrop = async (e) => {
+      if (!e.dataTransfer.types.includes('Files')) return;
+      e.preventDefault(); zone.classList.remove('over');
       const files = await entriesToFiles(e.dataTransfer.items || []);
       files.sort((a, b) => collator.compare(a.webkitRelativePath || a.name, b.webkitRelativePath || b.name));
       this.addFiles(files, false);
     };
 
-    $('.sort', el).onclick = () => { this.frames.sort((a, b) => collator.compare(a.file.name, b.file.name)); this.framesChanged(); };
-    $('.rev', el).onclick = () => { this.frames.reverse(); this.framesChanged(); };
     $('.clear', el).onclick = () => { this.frames.forEach((f) => URL.revokeObjectURL(f.url)); this.frames = []; this.framesChanged(); };
-    $$('[data-loop]', el).forEach((b) => {
-      b.onclick = () => {
-        const f = $('.settings', el);
-        this.settings.loop_count = b.dataset.loop === 'forever' ? 0 : Math.max(1, Number(f.loop_count.value) || 1);
-        this.applyLoop(); this.readForm(f.loop_count);
-        if (b.dataset.loop === 'count') f.loop_count.focus();
-      };
-    });
-    $$('.seg-btn[data-thumb]', el).forEach((b) => { b.onclick = () => { this.settings.thumb = b.dataset.thumb; saveSettings(this.settings); this.applyThumb(); }; });
+    // "Source: @1x" opens the choice of how dense the frames are drawn; "+" shows @4x and free sizes.
+    $('.src-badge', el).onclick = (e) => { const m = $('.src-menu', el); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', String(!m.hidden)); };
+    $('.add-scale', el).onclick = (e) => {
+      const box = $('.more-sizes', el); box.hidden = !box.hidden; this.moreSizes = !box.hidden;
+      e.currentTarget.setAttribute('aria-expanded', String(!box.hidden)); this.applySizeChips();
+      if (!box.hidden) $('input[name=sizes]', el).focus();
+    };
+    // File size optimizer: the three words under the slider are buttons too.
+    $$('[data-effort]', el).forEach((b) => { b.onclick = () => { const f = $('.settings', el); f.effort.value = b.dataset.effort; this.readForm(f.effort); }; });
+    $('.cancel-job', el).onclick = () => this.cancel();
+    // Formats: chosen ones show as filled chips (click to remove); "+ Add format" lists the rest.
+    const fmtMenu = $('.fmt-menu', el); const addFmt = $('.add-format', el);
+    const closeFmt = () => { fmtMenu.hidden = true; addFmt.setAttribute('aria-expanded', 'false'); };
+    addFmt.onclick = (e) => {
+      e.stopPropagation();
+      if (!fmtMenu.hidden) { closeFmt(); return; }
+      const off = $$('input[name=fmt]', el).filter((c) => !c.checked);
+      fmtMenu.innerHTML = off.map((c) => `<button type="button" role="menuitem" data-add-fmt="${c.value}">${FMT_LABEL[c.value]}</button>`).join('');
+      fmtMenu.hidden = false; addFmt.setAttribute('aria-expanded', 'true'); fmtMenu.querySelector('button')?.focus();
+    };
+    fmtMenu.onclick = (e) => {
+      const b = e.target.closest('[data-add-fmt]'); if (!b) return;
+      const c = $(`input[name=fmt][value="${b.dataset.addFmt}"]`, el); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true }));
+      closeFmt(); addFmt.focus();
+    };
+    fmtMenu.onkeydown = (e) => { if (e.key === 'Escape') { closeFmt(); addFmt.focus(); } };
+    document.addEventListener('click', (e) => { if (!e.target.closest('.add-format-wrap')) closeFmt(); });
+    // The preview's FPS field and Playback FPS are one setting.
+    const pvFps = $('.pv-fps', el);
+    pvFps.oninput = () => { const v = Number(pvFps.value); if (!(v > 0)) return; const f = $('.settings', el); f.fps.value = pvFps.value; this.readForm(f.fps); };
+    pvFps.onchange = () => this.syncPlayerControls();
+    pvFps.onkeydown = (e) => { if (e.key === 'Enter') pvFps.blur(); };
+    // Repeat in the settings works like the player: loop on = forever; off = a Repeat field (1 or more).
+    $('[data-loop]', el).onclick = () => {
+      const f = $('.settings', el); const forever = !this.settings.loop_count;
+      this.settings.loop_count = forever ? Math.max(1, this.lastRepeat || Number(f.loop_count.value) || 1) : 0;
+      this.applyLoop(); this.readForm(f.loop_count);
+      if (forever) f.loop_count.select();
+    };
     $$('.seg-btn[data-fview]', el).forEach((b) => { b.onclick = () => { this.settings.frames_view = b.dataset.fview; saveSettings(this.settings); this.applyThumb(); }; });
     $('.link', el).onclick = () => {
       this.settings.lock_aspect = !this.settings.lock_aspect; saveSettings(this.settings);
@@ -221,6 +254,7 @@ class Card {
         const st = this.settings; st.base_density = Number(btn.dataset.base);
         st.densities = (st.densities || []).filter((d) => d !== st.base_density);
         this.readForm({ name: 'base' });
+        $('.src-menu', el).hidden = true; $('.src-badge', el).setAttribute('aria-expanded', 'false');
       };
     });
     $$('[data-density]', el).forEach((c) => {
@@ -233,28 +267,39 @@ class Card {
         this.readForm({ name: 'density' });
       };
     });
-    // Phone frame bar: acts on the selected frame through the same per-frame buttons.
-    $('.frame-bar', el).onclick = (e) => {
-      const b = e.target.closest('[data-fop]'); if (!b) return;
-      $(`.thumb[data-i="${this.player.i}"] [data-op="${b.dataset.fop}"]`, el)?.click();
-    };
     $('.clear-results', el).onclick = () => this.clearResults();
+    // One zip with every file this card made.
+    $('.download-all', el).onclick = () => {
+      if (!this.job) return;
+      const a = document.createElement('a');
+      a.href = withToken(`/api/jobs/${this.job}/zip`); a.download = `${this.name}.zip`;
+      document.body.append(a); a.click(); a.remove();
+    };
 
     // strip: per-frame ops + desktop drag reorder (event delegation)
     const strip = $('.strip', el);
     const replaceInput = $('.replace-input', el);
     strip.onclick = (e) => {
+      if (e.target.closest('.add-tile')) { fileInput.click(); return; }
+      const thumb = e.target.closest('.thumb'); if (!thumb) return;
+      const i = Number(thumb.dataset.i);
       const btn = e.target.closest('button[data-op]');
-      if (!btn) return;
-      const i = Number(btn.closest('.thumb').dataset.i);
+      if (!btn) { this.showFrame(i); return; }
       const op = btn.dataset.op;
-      if (op === 'show') { this.player.i = i; if (this.view.tab !== 'source') this.showTab('source'); this.togglePlay(false); this.draw(); return; }
+      if (op === 'menu') {
+        const open = thumb.classList.contains('open');
+        $$('.thumb.open', strip).forEach((t) => { t.classList.remove('open'); $('.kebab', t)?.setAttribute('aria-expanded', 'false'); });
+        thumb.classList.toggle('open', !open); btn.setAttribute('aria-expanded', String(!open));
+        return;
+      }
+      thumb.classList.remove('open');
+      if (op === 'show') { this.showFrame(i); return; }
+      if (op === 'replace') { replaceInput.dataset.i = i; replaceInput.click(); return; }
       if (op === 'del') { URL.revokeObjectURL(this.frames[i].url); this.frames.splice(i, 1); }
-      else if (op === 'left' && i > 0) [this.frames[i - 1], this.frames[i]] = [this.frames[i], this.frames[i - 1]];
-      else if (op === 'right' && i < this.frames.length - 1) [this.frames[i + 1], this.frames[i]] = [this.frames[i], this.frames[i + 1]];
-      else if (op === 'replace') { replaceInput.dataset.i = i; replaceInput.click(); return; }
       this.framesChanged();
     };
+    document.addEventListener('click', (e) => { if (!e.target.closest('.thumb.open')) $$('.thumb.open', strip).forEach((t) => t.classList.remove('open')); });
+    strip.onkeydown = (e) => { if (e.key === 'Escape') $$('.thumb.open', strip).forEach((t) => { t.classList.remove('open'); $('.kebab', t)?.focus(); }); };
     replaceInput.onchange = () => {
       const f = replaceInput.files[0]; const i = Number(replaceInput.dataset.i);
       if (f && this.frames[i]) { URL.revokeObjectURL(this.frames[i].url); this.frames[i] = { file: f, url: URL.createObjectURL(f) }; this.framesChanged(); }
@@ -268,12 +313,23 @@ class Card {
       if (dragFrom < 0) return; e.preventDefault();
       const t = e.target.closest('.thumb'); if (!t) return;
       const to = Number(t.dataset.i);
+      if (to === dragFrom) return;
       const [m] = this.frames.splice(dragFrom, 1); this.frames.splice(to, 0, m);
+      // Leave a mark like "3→5" on the moved frame (its first place → its place now); moving it back clears it.
+      m.movedFrom ??= dragFrom + 1;
+      if (m.movedFrom === to + 1) delete m.movedFrom;
       this.framesChanged();
     };
 
     // player
     $('.play', el).onclick = () => this.togglePlay();
+    const sf = $('.settings', el);
+    $('.pv-loop', el).onclick = () => {
+      const forever = !this.settings.loop_count;
+      this.settings.loop_count = forever ? Math.max(1, this.lastRepeat || 1) : 0;
+      this.applyLoop(); this.readForm(sf.loop_count);
+      if (forever) sf.loop_count.select();
+    };
     $('.scrub', el).oninput = (e) => {
       const v = Number(e.target.value);
       if (this.view.mode === 'lottie') { this.dotLottie?.pause(); this.setPlaying(false); this.dotLottie?.setFrame(v); this.counter(v, Number(e.target.max) + 1); return; }
@@ -281,12 +337,11 @@ class Card {
     };
     $('.zoom-in', el).onclick = () => this.stepZoom(1);
     $('.zoom-out', el).onclick = () => this.stepZoom(-1);
-    $('.zoom-fit', el).onclick = () => { this.zoom = this.zoom === 'fit' ? 1 : 'fit'; this.applyZoom(); };
-    $('.bg-toggle', el).onclick = () => {
-      const st = $('.stage', el); const order = ['checker', 'light', 'dark'];
-      st.dataset.bg = order[(order.indexOf(st.dataset.bg) + 1) % order.length];
-      $('.bg-toggle', el).setAttribute('aria-label', `Preview background: ${{ checker: 'checkerboard', light: 'white', dark: 'black' }[st.dataset.bg]}`);
-    };
+    $('.zoom-fit', el).onclick = () => { this.zoom = 'fit'; this.applyZoom(); };
+    // Preview background: white, black, checkerboard or any colour (remembered with the card's settings).
+    $$('[data-bgset]', el).forEach((btn) => { btn.onclick = () => { this.settings.preview_bg = btn.dataset.bgset; saveSettings(this.settings); this.applyBg(); }; });
+    $('.bg-color', el).oninput = (e) => { this.settings.preview_bg = 'custom'; this.settings.preview_color = e.target.value; saveSettings(this.settings); this.applyBg(); };
+    $('.bg-color', el).onclick = () => { if (this.settings.preview_bg !== 'custom') { this.settings.preview_bg = 'custom'; saveSettings(this.settings); this.applyBg(); } };
 
     // settings
     const form = $('.settings', el);
@@ -299,7 +354,7 @@ class Card {
     const s = this.settings; const f = $('.settings', this.el);
     f.preset.value = s.preset in PRESETS ? s.preset : 'custom';
     $$('input[name=fmt]', f).forEach((c) => { c.checked = s.formats.includes(c.value); });
-    for (const k of ['quality', 'fps', 'effort', 'width', 'height', 'fit', 'target_kb', 'max_colors', 'dither', 'lottie_image', 'background', 'sizes']) {
+    for (const k of ['quality', 'fps', 'effort', 'width', 'height', 'fit', 'target_kb', 'max_colors', 'lottie_image', 'background', 'sizes']) {
       if (f[k]) f[k].value = s[k] ?? '';
     }
     this.applyLoop();
@@ -307,7 +362,10 @@ class Card {
     f.scale.value = s.scale_pct == null ? '' : s.scale_unit === 'x' ? +(s.scale_pct / 100).toFixed(4) : s.scale_pct;
     f.scale.placeholder = s.scale_unit === 'x' ? '1' : '100';
     for (const k of ['delta', 'dedupe', 'reverse', 'pingpong', 'flatten']) f[k].checked = !!s[k];
-    this.applyLock(); this.applyThumb();
+    f.smooth.checked = s.dither !== 'none';
+    f.limit_size.checked = !!s.target_kb; f.target_kb.disabled = !s.target_kb;
+    if (parseSizes(s.sizes).length || s.sizes) { $('.more-sizes', this.el).hidden = false; this.moreSizes = true; }
+    this.applyLock(); this.applyThumb(); this.applyBg();
     this.caption();
   }
 
@@ -324,7 +382,9 @@ class Card {
       f.preset.value = 'custom';
     }
     s.formats = $$('input[name=fmt]:checked', f).map((c) => c.value);
-    s.quality = num(f.quality.value); s.fps = num(f.fps.value) || 24; if (!f.loop_count.hidden) s.loop_count = Math.max(1, num(f.loop_count.value) || 1);
+    if (f.quality.value === '0') f.quality.value = '1';
+    s.quality = num(f.quality.value); s.fps = num(f.fps.value) || 24; if (target?.name === 'fps') this.syncPlayerControls(); if (!f.loop_count.hidden) s.loop_count = Math.max(1, num(f.loop_count.value) || 1);
+    if (target?.name === 'loop_count' && document.activeElement === f.loop_count) this.syncPlayerControls();
     if (target?.name === 'scale_unit') {
       // keep the same scale, just show it in the other unit
       s.scale_unit = f.scale_unit.value; this.writeForm();
@@ -337,7 +397,12 @@ class Card {
     const sc = num(f.scale.value);
     s.scale_unit = f.scale_unit.value; s.scale_pct = sc == null ? null : s.scale_unit === 'x' ? sc * 100 : sc;
     s.sizes = f.sizes.value;
-    s.fit = f.fit.value; s.target_kb = num(f.target_kb.value); s.max_colors = num(f.max_colors.value); s.dither = f.dither.value;
+    if (target?.name === 'limit_size') {
+      f.target_kb.disabled = !f.limit_size.checked;
+      if (f.limit_size.checked) f.target_kb.focus(); else f.target_kb.value = '';
+    }
+    s.fit = f.fit.value; s.target_kb = f.limit_size.checked ? num(f.target_kb.value) : null; s.max_colors = num(f.max_colors.value);
+    s.dither = f.smooth.checked ? 'ordered' : 'none';
     s.lottie_image = f.lottie_image.value; s.background = f.background.value;
     for (const k of ['delta', 'dedupe', 'reverse', 'pingpong', 'flatten']) s[k] = f[k].checked;
     this.caption();
@@ -350,7 +415,17 @@ class Card {
 
   caption() {
     const q = this.settings.quality; const f = $('.settings', this.el);
-    f.qout.value = q;
+    const name = { 'mobile-tiny': 'Tiny', balanced: 'Balanced', high: 'High', lossless: 'Lossless' }[this.settings.preset] || 'Custom';
+    const slider = $('.q-slider', f);
+    slider.style.setProperty('--q', q);
+    slider.dataset.edge = q <= 12 ? 'start' : q >= 90 ? 'end' : '';
+    f.qout.value = `${q}% (${name})`;
+    const e = Number(this.settings.effort) || 2; const ew = ['Fast', 'Normal', 'Smallest'][e - 1];
+    $('.e-slider', f).style.setProperty('--e', e - 1);
+    $('.e-slider', f).dataset.e = String(e);
+    $$('[data-effort]', f).forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.effort) === e)));
+    f.effort.setAttribute('aria-valuetext', ew);
+    $('.e-caption', f).textContent = `${ew}: ${['quickest to make, slightly bigger file', 'good balance of time and file size', 'smallest file, takes longer'][e - 1]}. Same look either way.`;
     $('.caption', f).textContent =
       q >= 100 ? 'Lossless: pixel-exact, biggest files.'
       : q >= 90 ? 'Near-lossless: differences are very hard to see.'
@@ -391,7 +466,8 @@ class Card {
       c.classList.toggle('main', main);
       c.title = main ? 'Your frames: always exported' : d > base ? 'Bigger than your frames (upscaled, may look soft)' : '';
     });
-    if (parseSizes(st.sizes).length) $('.custom-sizes', this.el).open = true;
+    $('.src-badge b', this.el).textContent = `@${base}x`;
+    $('[data-density="4"]', this.el).hidden = !(this.moreSizes || base === 4 || (st.densities || []).includes(4));
   }
 
   sizeCaption() {
@@ -406,7 +482,7 @@ class Card {
     const label = (k) => (this.settings.densities?.length && !parseSizes(this.settings.sizes).length ? `@${+(base * k).toFixed(2)}x ` : '');
     const list = [[...out, 1], ...extra.map((k) => [Math.round(out[0] * k), Math.round(out[1] * k), k])];
     el.textContent = bad ? 'Use numbers like 0.5, 0.25 or 50%.'
-      : `${list.length > 1 ? 'Sizes' : 'Size'}: ${list.map(([w, h, k]) => `${label(k)}${w}×${h}`).join(' · ')} px`;
+      : `Output resolution: ${list.map(([w, h, k]) => `${label(k)}${w} × ${h}`).join(' · ')} px`;
   }
 
   /** With the link on, typing one side fills the other from the source (or current) aspect ratio. */
@@ -430,19 +506,45 @@ class Card {
   /** Repeat: "Forever" (loop_count 0) or a number of plays, so the UI never shows a bare 0 meaning forever. */
   applyLoop() {
     const f = $('.settings', this.el); const forever = !this.settings.loop_count;
-    $$('[data-loop]', this.el).forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.loop === 'forever') === forever)));
-    f.loop_count.hidden = forever;
+    const lb = $('[data-loop]', this.el);
+    lb.setAttribute('aria-pressed', String(forever));
+    lb.title = forever ? 'Loops forever: click to set how many times' : `Plays ${this.settings.loop_count}×: click to loop forever`;
+    lb.setAttribute('aria-label', forever ? 'Loop forever' : `Loop off, plays ${this.settings.loop_count} times`);
+    f.loop_count.hidden = forever; $('.set-repeat', this.el).hidden = forever; $('.repeat-note', this.el).hidden = !forever;
     if (!forever) f.loop_count.value = this.settings.loop_count;
+    this.syncPlayerControls();
+  }
+
+  syncPlayerControls() {
+    const s = this.settings; const el = this.el; const n = s.loop_count || 0; const forever = !n;
+    if (n) this.lastRepeat = n;
+    const pv = $('.pv-fps', el); if (document.activeElement !== pv) pv.value = +(Number(s.fps) || 24).toFixed(2);
+    const b = $('.pv-loop', el);
+    b.setAttribute('aria-pressed', String(forever));
+    b.title = forever ? 'Loops forever: click to set how many times' : `Plays ${n}×: click to loop forever`;
+    b.setAttribute('aria-label', forever ? 'Loop forever' : `Loop off, plays ${n} times`);
+  }
+
+  applyBg() {
+    const s = this.settings; const bg = s.preview_bg || 'checker'; const color = s.preview_color || '#ff6a3d';
+    const stage = $('.stage', this.el);
+    stage.dataset.bg = bg; stage.style.setProperty('--stage-color', color);
+    $$('[data-bgset]', this.el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.bgset === bg)));
+    const custom = $('.bg-custom', this.el); custom.setAttribute('aria-pressed', String(bg === 'custom'));
+    custom.style.setProperty('--swatch', color); $('.bg-color', this.el).value = color;
   }
 
   applyThumb() {
-    const t = this.settings.thumb || 'm';
     const v = this.settings.frames_view === 'list' ? 'list' : 'grid';
-    $('.strip', this.el).dataset.size = t;
     $('.strip', this.el).dataset.view = v;
-    $$('.seg-btn[data-thumb]', this.el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.thumb === t)));
     $$('.seg-btn[data-fview]', this.el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fview === v)));
-    $('.size-seg', this.el).hidden = v === 'list'; // thumbnail size only matters in the grid
+  }
+
+  /** Show one source frame in the preview, paused. */
+  showFrame(i) {
+    this.player.i = i; if (this.view.tab !== 'source') this.showTab('source');
+    this.togglePlay(false); this.draw();
+    if (!matchMedia('(min-width: 960px)').matches) $('.preview-block', this.el)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   addFiles(files, sort = true) {
@@ -475,34 +577,26 @@ class Card {
     const desktop = matchMedia('(pointer: fine)').matches;
     const n = this.frames.length;
     strip.innerHTML = this.frames.map((f, i) => `
-      <li class="thumb" data-i="${i}" draggable="${desktop}">
-        <button type="button" class="pic checker" data-op="show" aria-label="Show frame ${i + 1} in the preview" title="${esc(f.file.name)}${f.w ? ` · ${f.w}×${f.h}` : ''} · ${fmtBytes(f.file.size)}">
-          <img src="${f.url}" alt="" loading="lazy" decoding="async">
-          <span class="idx">${i + 1}</span>
-        </button>
-        <span class="meta" title="${esc(f.file.name)}">${esc(f.file.name)}</span>
+      <li class="thumb" data-i="${i}" draggable="${desktop}" title="${esc(f.file.name)}${f.w ? ` · ${f.w}×${f.h}` : ''} · ${fmtBytes(f.file.size)}">
+        <span class="pic checker"><img src="${f.url}" alt="Frame ${i + 1}" loading="lazy" decoding="async"></span>
+        <span class="idx${f.movedFrom ? ' moved' : ''}"${f.movedFrom ? ` title="Moved from ${f.movedFrom} to ${i + 1}"` : ''}>${f.movedFrom ? `${f.movedFrom}→` : ''}${i + 1}</span>
+        <span class="meta">${esc(f.file.name)}</span>
         <span class="meta dim">${f.w ? `${f.w}×${f.h} · ` : ''}${fmtBytes(f.file.size)}</span>
-        <span class="ops">
-          <button type="button" class="btn tiny" data-op="left" aria-label="Move frame ${i + 1} earlier" title="Move earlier" ${i === 0 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
-          <button type="button" class="btn tiny" data-op="replace" aria-label="Replace frame ${i + 1}" title="Replace this frame"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2"/><path d="M20 4v4h-4"/><path d="M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M4 20v-4h4"/></svg></button>
-          <button type="button" class="btn tiny danger" data-op="del" aria-label="Delete frame ${i + 1}" title="Delete this frame"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
-          <button type="button" class="btn tiny" data-op="right" aria-label="Move frame ${i + 1} later" title="Move later" ${i === n - 1 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button type="button" class="kebab" data-op="menu" aria-label="Actions for frame ${i + 1}" aria-haspopup="true" aria-expanded="false"><svg data-icon="more" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+        <span class="ops" role="menu">
+          <button type="button" class="op" role="menuitem" data-op="show" aria-label="Preview frame ${i + 1}" title="Preview"><svg data-icon="eye" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Preview</span></button>
+          <button type="button" class="op" role="menuitem" data-op="replace" aria-label="Replace frame ${i + 1}" title="Replace"><svg data-icon="replace" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2"/><path d="M20 4v4h-4"/><path d="M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M4 20v-4h4"/></svg><span>Replace</span></button>
+          <button type="button" class="op danger" role="menuitem" data-op="del" aria-label="Delete frame ${i + 1}" title="Delete"><svg data-icon="trash" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg><span>Delete</span></button>
         </span>
-      </li>`).join('');
+      </li>`).join('') + (n ? `<li class="add-tile"><button type="button" aria-label="Add frames"><svg data-icon="plus" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg><span>Add frame</span></button></li>` : '');
     const total = this.frames.reduce((a, f) => a + f.file.size, 0);
-    $('.count', this.el).textContent = n ? `${n} frame${n === 1 ? '' : 's'} · ${fmtBytes(total)}` : 'No frames yet';
+    $('.count', this.el).textContent = n ? `${n} image${n === 1 ? '' : 's'} · ${fmtBytes(total)}` : '';
     this.markCurrent();
   }
 
   markCurrent() {
     const cur = $('.thumb.current', this.el); const next = this.view.tab === 'source' ? $(`.thumb[data-i="${this.player.i}"]`, this.el) : null;
     if (cur !== next) { cur?.classList.remove('current'); next?.classList.add('current'); }
-    const f = this.frames[this.player.i]; const n = this.frames.length;
-    if (f) {
-      $('.fb-info', this.el).textContent = `Frame ${this.player.i + 1} of ${n} · ${f.w ? `${f.w}×${f.h} · ` : ''}${fmtBytes(f.file.size)}`;
-      $('[data-fop="left"]', this.el).disabled = this.player.i === 0;
-      $('[data-fop="right"]', this.el).disabled = this.player.i >= n - 1;
-    }
   }
 
   /* --- preview player (source frames) --- */
@@ -542,7 +636,10 @@ class Card {
     this.markCurrent();
   }
 
-  counter(i, n) { $('.live-fps', this.el).textContent = `${Math.min(i + 1, n || 1)} / ${n || 1}`; }
+  counter(i, n) {
+    const pad = (v) => String(v).padStart(3, '0');
+    $('.live-fps', this.el).innerHTML = `<b>${pad(Math.min(i + 1, n || 1))}</b> / ${pad(n || 1)}`;
+  }
 
   setPlaying(on) {
     this.player.playing = on;
@@ -558,7 +655,8 @@ class Card {
     if (this.view.mode === 'img') return;
     this.setPlaying(on);
     if (!on) return;
-    p.last = performance.now(); p.acc = 0;
+    p.last = performance.now(); p.acc = 0; p.plays = 0;
+    if (p.ended) { p.i = 0; p.ended = false; }
     const loop = Symbol('loop'); p.loop = loop;
     const step = (now) => {
       if (!p.playing || p.loop !== loop || !this.el.isConnected || !p.imgs.length) return;
@@ -566,7 +664,15 @@ class Card {
       // per-frame durations for decoded outputs, the card's fps for source frames
       const dur = () => (p.durs ? Math.max(10, p.durs[p.i] || 100) : 1000 / Math.max(0.1, this.settings.fps || 24));
       let moved = false;
-      for (let guard = 0; p.acc >= dur() && guard < 1000; guard++) { p.acc -= dur(); p.i = (p.i + 1) % p.imgs.length; moved = true; }
+      const times = p.durs ? 0 : this.settings.loop_count || 0;
+      for (let guard = 0; p.acc >= dur() && guard < 1000; guard++) {
+        p.acc -= dur();
+        if (p.i + 1 >= p.imgs.length) {
+          p.plays += 1;
+          if (times && p.plays >= times) { p.ended = true; this.setPlaying(false); this.draw(); return; }
+        }
+        p.i = (p.i + 1) % p.imgs.length; moved = true;
+      }
       if (moved) this.draw();
       requestAnimationFrame(step);
     };
@@ -585,12 +691,14 @@ class Card {
     const nat = v.naturalWidth || v.width || 1;
     if (this.zoom === 'fit') {
       v.style.width = v === $('.lottie-canvas', this.el) ? `min(100%, ${nat}px)` : ''; v.style.maxWidth = ''; v.style.maxHeight = '';
-      stage.classList.remove('zoomed'); label.textContent = 'Fit';
+      stage.classList.remove('zoomed');
     } else {
       v.style.width = `${Math.round(nat * this.zoom)}px`; v.style.maxWidth = 'none'; v.style.maxHeight = 'none';
-      stage.classList.add('zoomed'); label.textContent = `${Math.round(this.zoom * 100)}%`;
+      stage.classList.add('zoomed');
     }
-    label.setAttribute('aria-label', this.zoom === 'fit' ? 'Zoom: fit to box, click for actual size' : `Zoom ${label.textContent}, click to fit`);
+    label.setAttribute('aria-pressed', String(this.zoom === 'fit'));
+    const pct = () => { const w = v.getBoundingClientRect().width; $('.zoom-pct', this.el).textContent = `${Math.round(this.zoom === 'fit' ? (w / nat) * 100 : this.zoom * 100) || 100}%`; };
+    pct(); requestAnimationFrame(pct);
   }
 
   stepZoom(dir) {
@@ -648,6 +756,7 @@ class Card {
     canvas.hidden = true; img.hidden = true; lc.hidden = true; msg.hidden = true;
     play.disabled = false; scrub.disabled = false;
     this.view = { tab: name, mode: 'frames' };
+    { const o = this.report?.outputs.find((x) => x.name === name); $('.view-name', el).textContent = o ? `${FMT_LABEL[o.format] || o.format}${this.multiSize() ? ` ${o.width}w` : ''}` : 'Preview'; }
     const autoplay = () => { if (p.imgs.length > 1 && !reducedMotion) this.togglePlay(true); };
 
     if (name === 'source') {
@@ -671,7 +780,7 @@ class Card {
       } else {
         // No ImageDecoder (older browsers): show the file itself; it plays but cannot be paused.
         this.view.mode = 'img'; img.src = url; img.hidden = false; play.disabled = true; scrub.disabled = true;
-        $('.live-fps', el).textContent = 'playing';
+        $('.live-fps', el).textContent = 'Playing';
         img.onload = () => this.applyZoom();
       }
       return;
@@ -733,6 +842,7 @@ class Card {
       this.job = id;
       for (;;) {
         await new Promise((r) => setTimeout(r, 400));
+        if (this.cancelled) throw new Error('cancelled');
         const st = await (await api(`/api/jobs/${id}`)).json();
         this.status = st.status === 'done' ? 'done' : st.status === 'error' ? 'error' : st.status;
         this.setProgress(st.progress, st.stage);
@@ -741,12 +851,24 @@ class Card {
         if (st.status === 'error') throw new Error(st.error || 'Encoding failed');
       }
     } catch (e) {
-      this.status = 'error'; this.error = e.message || String(e);
+      if (this.cancelled) { this.status = this.frames.length ? 'ready' : 'empty'; this.error = null; }
+      else { this.status = 'error'; this.error = e.message || String(e); }
     }
+    this.cancelled = false;
     progress.hidden = true;
     this.update(); this.renderResults(); this.renderTabs(); updateGlobal();
     if (this.report?.outputs?.length) this.showTab(this.report.outputs[0].name);
   }
+
+  /** Stop waiting for the export and delete it on the server. */
+  cancel() {
+    if (this.status !== 'running' && this.status !== 'queued') return;
+    this.cancelled = true;
+    if (this.job) { api(`/api/jobs/${this.job}`, { method: 'DELETE' }).catch(() => {}); this.job = null; }
+  }
+
+  /** How many files Export makes: formats × sizes. */
+  assetCount() { return this.settings.formats.length * (1 + this.extraFactors().filter((k) => Math.abs(k - 1) > 1e-4).length); }
 
   setProgress(p, stage) {
     $('.progress .bar', this.el).style.width = `${Math.round((p || 0) * 100)}%`;
@@ -768,9 +890,9 @@ class Card {
     if (r) {
       const multi = this.multiSize();
       const ICON = {
-        eye: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4.5v15l13-7.5z"/></svg>',
-        down: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
-        del: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+        eye: '<svg data-icon="play" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4.5v15l13-7.5z"/></svg>',
+        down: '<svg data-icon="download" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+        del: '<svg data-icon="trash" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
       };
       // One box per size. With several sizes each box folds; on phones only the first starts open.
       const wide = matchMedia('(min-width: 641px)').matches;
@@ -865,7 +987,11 @@ class Card {
     const labels = { empty: 'Empty', ready: 'Ready', queued: 'Queued', running: 'Encoding', done: 'Done', error: 'Error' };
     pill.dataset.state = this.status; pill.textContent = labels[this.status] || this.status;
     this.updateSave();
-    $('.generate', this.el).disabled = !this.canGenerate();
+    const gen = $('.generate', this.el); gen.disabled = !this.canGenerate();
+    $('.add-format-wrap', this.el).hidden = this.settings.formats.length >= 4;
+    const busy = this.status === 'running' || this.status === 'queued'; const k = this.assetCount();
+    gen.innerHTML = `<span>${busy ? 'Exporting…' : this.status === 'done' && k ? 'Export again' : k ? `Export ${k} ${k === 1 ? 'asset' : 'assets'}` : 'Export'}</span>`;
+    const cx = $('.cancel-job', this.el); cx.disabled = !busy; cx.hidden = !busy; cx.title = busy ? 'Stop this export' : 'Stops an export while it runs';
     this.el.classList.toggle('no-frames', !this.frames.length);
     const hint = !this.frames.length ? 'Add frames above to generate.'
       : !this.settings.formats.length ? 'Pick at least one output format.' : '';
@@ -899,8 +1025,8 @@ function removeCard(c) {
 function confirmRemove(c) { return window.confirm(`Remove “${c.name}” and its ${c.frames.length} frames?`); }
 
 function updateGlobal() {
-  $('#download-all').disabled = !cards.some((c) => c.report && c.job);
-  $('#generate-all').disabled = !cards.some((c) => c.canGenerate() && c.status !== 'done');
+  const dl = $('#download-all'); if (dl) dl.disabled = !cards.some((c) => c.report && c.job);
+  const ga = $('#generate-all'); if (ga) ga.disabled = !cards.some((c) => c.canGenerate() && c.status !== 'done');
 }
 
 async function generateAll() {
@@ -938,7 +1064,7 @@ async function openProjects() {
       return `<li data-id="${esc(p.id)}">
         <img class="p-thumb checker" src="${esc(src)}" alt="" loading="lazy">
         <span><strong>${esc(p.name)}</strong><small>${p.frames} frame${p.frames === 1 ? '' : 's'} · ${fmtBytes(p.bytes)} · saved ${esc(new Date(p.updated * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}</small></span>
-        <span class="p-actions"><button type="button" class="btn small primary" data-open>Open</button><button type="button" class="btn small icon-sm danger" data-del aria-label="Delete ${esc(p.name)}" title="Delete"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></span>
+        <span class="p-actions"><button type="button" class="btn small primary" data-open>Open</button><button type="button" class="btn small icon-sm danger" data-del aria-label="Delete ${esc(p.name)}" title="Delete"><svg data-icon="trash" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></span>
       </li>`;
     }).join('');
     dlg.addEventListener('close', () => urls.forEach((u) => URL.revokeObjectURL(u)), { once: true });
@@ -985,11 +1111,15 @@ function discardLeftovers() {
   for (const id of ids) if (/^[0-9a-f]{32}$/.test(id)) fetch(withToken(`/api/jobs/${id}/discard`), { method: 'POST' }).catch(() => {});
 }
 
-function toggleTheme() {
+function currentTheme() {
   const root = document.documentElement;
-  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-  root.dataset.theme = dark ? 'light' : 'dark';
-  try { localStorage.setItem(LS_THEME, root.dataset.theme); } catch { /* ignore */ }
+  return root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+}
+function showTheme() { const t = currentTheme(); $$('[data-theme-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeSet === t))); }
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem(LS_THEME, t); } catch { /* ignore */ }
+  showTheme();
 }
 
 function setStatus(state, text) {
@@ -997,15 +1127,14 @@ function setStatus(state, text) {
 }
 
 async function init() {
-  $('#new-card').onclick = () => { const c = addCard(); c.el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' }); $('.name', c.el).focus({ preventScroll: true }); };
-  $('#generate-all').onclick = generateAll;
-  $('#download-all').onclick = downloadAll;
-  $('#theme-toggle').onclick = toggleTheme;
+  $$('[data-theme-set]').forEach((b) => { b.onclick = () => setTheme(b.dataset.themeSet); });
+  showTheme();
   $('#open-projects').onclick = () => openProjects();
   window.addEventListener('pagehide', clearTemporaryFiles);
   discardLeftovers();
   setInterval(() => cards.forEach((c) => c.tickExpiry()), 30000);
   addCard();
+  initBranding();
   await initAccounts({
     // The next person on this browser must not see the previous person's frames or files.
     onSignedOut: () => { cards.splice(0).forEach((c) => c.destroy()); addCard(); },

@@ -2,6 +2,8 @@
 // Only active when the server runs with JANIMATE_DATA_DIR (GET /api/me says `accounts: true`).
 // The session is an HttpOnly cookie, so no secret is ever stored in JavaScript or localStorage.
 
+import { initBrandingPage, loadBrandingPage } from './brand.js';
+
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -34,16 +36,20 @@ function setView(view) {
   document.body.dataset.view = view;
   $('#login-view').hidden = view !== 'login';
   $('#users-view').hidden = view !== 'users';
+  $('#branding-view').hidden = view !== 'branding';
   for (const el of document.querySelectorAll('.hero, #cards')) el.hidden = view !== 'convert';
   $('#nav-convert').toggleAttribute('aria-current', view === 'convert');
   if (view === 'convert') $('#nav-convert').setAttribute('aria-current', 'page');
   $('#nav-users').toggleAttribute('aria-current', view === 'users');
   if (view === 'users') $('#nav-users').setAttribute('aria-current', 'page');
+  $('#nav-branding').toggleAttribute('aria-current', view === 'branding');
+  if (view === 'branding') $('#nav-branding').setAttribute('aria-current', 'page');
 }
 
 function route() {
   if (state.accounts && !state.user) return setView('login');
   if (location.hash === '#users' && isAdmin()) { setView('users'); loadUsers(); return; }
+  if (location.hash === '#branding' && isAdmin()) { setView('branding'); loadBrandingPage(); return; }
   setView('convert');
 }
 
@@ -94,13 +100,14 @@ function renderAccount() {
   const box = $('#account');
   box.hidden = !state.user;
   $('#nav-users').hidden = !isAdmin();
+  $('#nav-branding').hidden = !isAdmin();
   if (!state.user) return;
   $('.avatar', box).textContent = initial(state.user.username);
   $('.account-name', box).textContent = state.user.username;
   $('#account-btn').setAttribute('aria-label', `Account: ${state.user.username}`);
   $('.menu-user', box).textContent = state.user.username;
   $('.menu-role', box).textContent = isAdmin() ? 'Admin' : 'Member';
-  $('.admin-only', box).hidden = !isAdmin();
+  for (const a of box.querySelectorAll('.admin-only')) a.hidden = !isAdmin();
 }
 
 /* ---------- account menu ---------- */
@@ -314,6 +321,7 @@ export async function initAccounts({ onSignedIn, onSignedOut } = {}) {
   $('#add-user').addEventListener('click', addUser);
   $('#nu-gen').addEventListener('click', () => { $('#nu-pass').value = randomPassword(); });
   $('#user-rows').addEventListener('click', onUsersClick);
+  initBrandingPage();
   window.addEventListener('hashchange', route);
 
   renderAccount(); route();

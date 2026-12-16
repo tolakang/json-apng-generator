@@ -3,7 +3,7 @@
 
 Starts the release binary on a free port, then at desktop (1360 px) and mobile (390 px) widths:
 upload a folder of frames, generate all four formats, preview APNG/WebP/dotLottie, download files,
-run a second card through "Generate all" + "Download all", toggle the theme, and fail on any
+zip them with the card's "Download all", run SVG frames through a duplicated card, switch the theme, and fail on any
 console error. Also decodes a lossless APNG with Chrome's own ImageDecoder and compares every frame
 with the source PNGs (cross-checks the encoder's dispose/blend logic against a browser decoder).
 
@@ -46,6 +46,16 @@ def launch(p):
         return p.chromium.launch(executable_path=chrome)
 
 
+def add_formats(card, fmts):
+    """Turn formats on: the chips show only the chosen ones; the rest are in the "Add format" menu."""
+    for fmt in fmts:
+        if card.locator(f"input[name=fmt][value={fmt}]").is_checked():
+            continue
+        card.locator(".add-format").click()
+        card.locator(f"[data-add-fmt={fmt}]").click()
+        expect(card.locator(f"input[name=fmt][value={fmt}]")).to_be_checked()
+
+
 def run_viewport(browser, base, label, viewport, mobile, results):
     ctx = browser.new_context(viewport=viewport, is_mobile=mobile, has_touch=mobile, accept_downloads=True,
                               device_scale_factor=2 if mobile else 1)
@@ -62,30 +72,42 @@ def run_viewport(browser, base, label, viewport, mobile, results):
     card.locator(".file-input").set_input_files(BALL)
     expect(card.locator(".thumb")).to_have_count(len(BALL))
     expect(card.locator(".pill")).to_have_text("Ready")
-    # reorder + delete + re-sort through the UI controls
-    if mobile:
-        # phones: tap a tile to select it, then use the frame bar
-        card.locator(".thumb").nth(1).locator(".pic").click()
-        expect(card.locator(".fb-info")).to_contain_text("Frame 2 of")
-        card.locator(".frame-bar [data-fop=left]").click()
-    else:
-        card.locator(".thumb").nth(1).locator("[data-op=left]").click()
-    expect(card.locator(".thumb").first.locator(".meta").first).to_have_text(os.path.basename(BALL[1]))
-    card.locator(".sort").click()
-    expect(card.locator(".thumb").first.locator(".meta").first).to_have_text(os.path.basename(BALL[0]))
+    # reorder (drag a tile on desktop) and delete through the tile's ⋮ menu
+    if not mobile:
+        card.locator(".thumb").nth(1).drag_to(card.locator(".thumb").first)
+        expect(card.locator(".thumb").first.locator(".meta").first).to_have_text(os.path.basename(BALL[1]))
+        expect(card.locator(".thumb").first.locator(".idx")).to_have_text("2→1")
+        card.locator(".thumb").first.drag_to(card.locator(".thumb").nth(1))
+        expect(card.locator(".thumb").first.locator(".meta").first).to_have_text(os.path.basename(BALL[0]))
+    card.locator(".thumb").last.locator(".kebab").click()
+    card.locator(".thumb.open [data-op=del]").click()
+    expect(card.locator(".thumb")).to_have_count(len(BALL) - 1)
+    card.locator(".clear").click()
+    expect(card.locator(".thumb")).to_have_count(0)
+    expect(card.locator(".drop")).to_be_visible()
+    card.locator(".file-input").set_input_files(BALL)
+    expect(card.locator(".thumb")).to_have_count(len(BALL))
 
-    # 2. Settings: all four formats, balanced preset, fast effort.
-    for fmt in ["apng", "webp", "dotlottie", "lottie"]:
-        card.locator(f"input[name=fmt][value={fmt}]").check()
-    card.locator("input[name=effort][value='1']").check()
+    # 2. Settings: all four formats (APNG/WebP/dotLottie are on by default, Lottie JSON comes from
+    # "Add format"), fast effort.
+    add_formats(card, ["apng", "webp", "dotlottie", "lottie"])
+    expect(card.locator(".add-format-wrap")).to_be_hidden()
+    card.locator("[data-effort='1']").click()
+    assert card.locator("input[name=effort]").input_value() == "1"
+    expect(card.locator(".generate")).to_have_text("Export 4 assets")
+    expect(card.locator(".cancel-job")).to_be_hidden()
     page.screenshot(path=os.path.join(SHOTS, f"{label}-1-loaded.png"), full_page=True)
 
     # 3. Generate and wait for the result rows.
     t0 = time.time()
     card.locator(".generate").click()
+    expect(card.locator(".generate")).to_have_text("Exporting…")
+    expect(card.locator(".cancel-job")).to_be_visible()
     expect(card.locator(".pill")).to_have_text("Done", timeout=180_000)
     gen_s = time.time() - t0
     expect(card.locator(".result")).to_have_count(4)
+    expect(card.locator(".generate")).to_have_text("Export again")
+    expect(card.locator(".cancel-job")).to_be_hidden()
 
     # 4. Preview each output tab; the dotLottie player must paint pixels.
     # APNG / WebP are decoded into frames so they can be paused, scrubbed and zoomed.
@@ -98,7 +120,7 @@ def run_viewport(browser, base, label, viewport, mobile, results):
         card.locator(".play").click()  # pause
         assert card.locator(".play").get_attribute("aria-label") == "Play", f"{tab}: pause failed"
         card.locator(".scrub").fill("1")
-        assert card.locator(".live-fps").inner_text().startswith("2 /"), card.locator(".live-fps").inner_text()
+        assert card.locator(".live-fps").inner_text().lstrip("0").startswith("2 /"), card.locator(".live-fps").inner_text()
         w0 = card.locator(".canvas").bounding_box()["width"]
         card.locator(".zoom-fit").click()  # actual size
         card.locator(".zoom-in").click()
@@ -120,32 +142,39 @@ def run_viewport(browser, base, label, viewport, mobile, results):
 
     # 5. Download a single file and check its magic bytes.
     with page.expect_download() as dl:
-        card.locator(".result", has_text=".png").locator("a", has_text="Download").click()
+        card.locator(".result", has_text=".png").locator("a[download]").click()
     path = dl.value.path()
     with open(path, "rb") as fh:
         assert fh.read(8) == b"\x89PNG\r\n\x1a\n", "downloaded APNG has wrong magic"
     with page.expect_download() as dl:
-        card.locator(".result", has_text=".lottie").locator("a", has_text="Download").click()
+        card.locator(".result", has_text=".lottie").locator("a[download]").click()
     assert zipfile.is_zipfile(dl.value.path()), "dotLottie is not a zip"
 
-    # 6. Second card with SVG frames, then Generate all + Download all.
-    page.locator("#new-card").click()
-    card2 = page.locator(".card").nth(1)
-    card2.locator(".file-input").set_input_files(SVG)
-    expect(card2.locator(".thumb")).to_have_count(len(SVG))
-    card2.locator("input[name=effort][value='1']").check()
-    page.locator("#generate-all").click()
-    expect(card2.locator(".pill")).to_have_text("Done", timeout=180_000)
-    expect(card.locator(".pill")).to_have_text("Done")  # already done, so Generate all skipped it
-    expect(page.locator("#download-all")).to_be_enabled()
+    # 6. "Download all" on the card zips every generated file.
     with page.expect_download() as dl:
-        page.locator("#download-all").click()
+        card.locator(".download-all").click()
     with zipfile.ZipFile(dl.value.path()) as z:
         names = z.namelist()
-    assert any(n.endswith(".webp") for n in names) and len({n.split("/")[0] for n in names}) == 2, names
+    assert len(names) == 4 and any(n.endswith(".webp") for n in names), names
+
+    # Duplicate makes a second card with the same frames; SVG frames go through it.
+    card.locator(".dup").click()
+    expect(page.locator(".card")).to_have_count(2)
+    card2 = page.locator(".card").nth(1)
+    expect(card2.locator(".thumb")).to_have_count(len(BALL))
+    card2.locator(".clear").click()
+    card2.locator(".file-input").set_input_files(SVG)
+    expect(card2.locator(".thumb")).to_have_count(len(SVG))
+    card2.locator(".generate").click()
+    expect(card2.locator(".pill")).to_have_text("Done", timeout=180_000)
+    assert card2.locator(".result").count() >= 1
+    page.once("dialog", lambda d: d.accept())  # a card with frames asks before it is removed
+    card2.locator(".remove").click()
+    expect(page.locator(".card")).to_have_count(1)
 
     # 7. Theme toggle + screenshots.
-    page.locator("#theme-toggle").click()
+    dark = page.evaluate("document.documentElement.dataset.theme") != "dark"
+    page.locator("[data-theme-set=dark]" if dark else "[data-theme-set=light]").first.click()
     page.wait_for_timeout(200)
     page.screenshot(path=os.path.join(SHOTS, f"{label}-3-theme-toggled.png"), full_page=True)
     page.reload()
