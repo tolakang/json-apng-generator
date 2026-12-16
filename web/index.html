@@ -227,24 +227,12 @@
               <button type="button" class="seg-btn" data-fview="grid" aria-pressed="true" aria-label="Grid" title="Grid"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></button>
               <button type="button" class="seg-btn" data-fview="list" aria-pressed="false" aria-label="List" title="List"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="4" height="4" rx="1"/><rect x="3.5" y="15" width="4" height="4" rx="1"/><path d="M11 7h9.5M11 17h9.5"/></svg></button>
             </span>
-            <span class="seg size-seg" role="group" aria-label="Thumbnail size">
-              <button type="button" class="seg-btn" data-thumb="s" aria-pressed="false" title="Small thumbnails">S</button>
-              <button type="button" class="seg-btn" data-thumb="m" aria-pressed="true" title="Medium thumbnails">M</button>
-              <button type="button" class="seg-btn" data-thumb="l" aria-pressed="false" title="Large thumbnails">L</button>
-            </span>
-            <button type="button" class="btn small sort" title="Sort by file name (1, 2, 10)">Sort A→Z</button>
-            <button type="button" class="btn small rev">Reverse</button>
-            <button type="button" class="btn small clear">Clear</button>
           </div>
           <ol class="strip" aria-label="Frames"></ol>
-          <div class="frame-bar" role="toolbar" aria-label="Selected frame">
-            <span class="fb-info"></span>
-            <span class="fb-btns">
-              <button type="button" class="btn small icon-sm" data-fop="left" aria-label="Move selected frame earlier">◀</button>
-              <button type="button" class="btn small icon-sm" data-fop="replace" aria-label="Replace selected frame">⇄</button>
-              <button type="button" class="btn small icon-sm danger" data-fop="del" aria-label="Delete selected frame">✕</button>
-              <button type="button" class="btn small icon-sm" data-fop="right" aria-label="Move selected frame later">▶</button>
-            </span>
+          <div class="frames-foot">
+            <span class="foot-hint">Drag to reorder</span>
+            <button type="button" class="btn small rev">Reverse</button>
+            <button type="button" class="btn small clear">Clear</button>
           </div>
           </div>
           <div class="block preview-block">

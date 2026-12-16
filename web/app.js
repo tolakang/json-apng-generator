@@ -198,7 +198,6 @@ class Card {
       this.addFiles(files, false);
     };
 
-    $('.sort', el).onclick = () => { this.frames.sort((a, b) => collator.compare(a.file.name, b.file.name)); this.framesChanged(); };
     $('.rev', el).onclick = () => { this.frames.reverse(); this.framesChanged(); };
     $('.clear', el).onclick = () => { this.frames.forEach((f) => URL.revokeObjectURL(f.url)); this.frames = []; this.framesChanged(); };
     $$('[data-loop]', el).forEach((b) => {
@@ -209,7 +208,6 @@ class Card {
         if (b.dataset.loop === 'count') f.loop_count.focus();
       };
     });
-    $$('.seg-btn[data-thumb]', el).forEach((b) => { b.onclick = () => { this.settings.thumb = b.dataset.thumb; saveSettings(this.settings); this.applyThumb(); }; });
     $$('.seg-btn[data-fview]', el).forEach((b) => { b.onclick = () => { this.settings.frames_view = b.dataset.fview; saveSettings(this.settings); this.applyThumb(); }; });
     $('.link', el).onclick = () => {
       this.settings.lock_aspect = !this.settings.lock_aspect; saveSettings(this.settings);
@@ -233,28 +231,31 @@ class Card {
         this.readForm({ name: 'density' });
       };
     });
-    // Phone frame bar: acts on the selected frame through the same per-frame buttons.
-    $('.frame-bar', el).onclick = (e) => {
-      const b = e.target.closest('[data-fop]'); if (!b) return;
-      $(`.thumb[data-i="${this.player.i}"] [data-op="${b.dataset.fop}"]`, el)?.click();
-    };
     $('.clear-results', el).onclick = () => this.clearResults();
 
     // strip: per-frame ops + desktop drag reorder (event delegation)
     const strip = $('.strip', el);
     const replaceInput = $('.replace-input', el);
     strip.onclick = (e) => {
+      const thumb = e.target.closest('.thumb'); if (!thumb) return;
+      const i = Number(thumb.dataset.i);
       const btn = e.target.closest('button[data-op]');
-      if (!btn) return;
-      const i = Number(btn.closest('.thumb').dataset.i);
+      if (!btn) {
+        // Tapping a picture on a touch screen shows its actions (hover does this with a mouse).
+        if (!matchMedia('(hover: hover)').matches) {
+          const open = thumb.classList.contains('open');
+          $$('.thumb.open', strip).forEach((t) => t.classList.remove('open'));
+          thumb.classList.toggle('open', !open);
+        } else this.showFrame(i);
+        return;
+      }
       const op = btn.dataset.op;
-      if (op === 'show') { this.player.i = i; if (this.view.tab !== 'source') this.showTab('source'); this.togglePlay(false); this.draw(); return; }
+      if (op === 'show') { this.showFrame(i); return; }
+      if (op === 'replace') { replaceInput.dataset.i = i; replaceInput.click(); return; }
       if (op === 'del') { URL.revokeObjectURL(this.frames[i].url); this.frames.splice(i, 1); }
-      else if (op === 'left' && i > 0) [this.frames[i - 1], this.frames[i]] = [this.frames[i], this.frames[i - 1]];
-      else if (op === 'right' && i < this.frames.length - 1) [this.frames[i + 1], this.frames[i]] = [this.frames[i], this.frames[i + 1]];
-      else if (op === 'replace') { replaceInput.dataset.i = i; replaceInput.click(); return; }
       this.framesChanged();
     };
+    document.addEventListener('click', (e) => { if (!e.target.closest('.strip')) $$('.thumb.open', strip).forEach((t) => t.classList.remove('open')); });
     replaceInput.onchange = () => {
       const f = replaceInput.files[0]; const i = Number(replaceInput.dataset.i);
       if (f && this.frames[i]) { URL.revokeObjectURL(this.frames[i].url); this.frames[i] = { file: f, url: URL.createObjectURL(f) }; this.framesChanged(); }
@@ -441,13 +442,16 @@ class Card {
   }
 
   applyThumb() {
-    const t = this.settings.thumb || 'm';
     const v = this.settings.frames_view === 'list' ? 'list' : 'grid';
-    $('.strip', this.el).dataset.size = t;
     $('.strip', this.el).dataset.view = v;
-    $$('.seg-btn[data-thumb]', this.el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.thumb === t)));
     $$('.seg-btn[data-fview]', this.el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fview === v)));
-    $('.size-seg', this.el).hidden = v === 'list'; // thumbnail size only matters in the grid
+  }
+
+  /** Show one source frame in the preview, paused. */
+  showFrame(i) {
+    this.player.i = i; if (this.view.tab !== 'source') this.showTab('source');
+    this.togglePlay(false); this.draw();
+    if (!matchMedia('(min-width: 960px)').matches) $('.preview-block', this.el)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   addFiles(files, sort = true) {
@@ -480,18 +484,15 @@ class Card {
     const desktop = matchMedia('(pointer: fine)').matches;
     const n = this.frames.length;
     strip.innerHTML = this.frames.map((f, i) => `
-      <li class="thumb" data-i="${i}" draggable="${desktop}">
-        <button type="button" class="pic checker" data-op="show" aria-label="Show frame ${i + 1} in the preview" title="${esc(f.file.name)}${f.w ? ` · ${f.w}×${f.h}` : ''} · ${fmtBytes(f.file.size)}">
-          <img src="${f.url}" alt="" loading="lazy" decoding="async">
-          <span class="idx">${i + 1}</span>
-        </button>
-        <span class="meta" title="${esc(f.file.name)}">${esc(f.file.name)}</span>
+      <li class="thumb" data-i="${i}" draggable="${desktop}" title="${esc(f.file.name)}${f.w ? ` · ${f.w}×${f.h}` : ''} · ${fmtBytes(f.file.size)}">
+        <span class="pic checker"><img src="${f.url}" alt="Frame ${i + 1}" loading="lazy" decoding="async"></span>
+        <span class="idx">${i + 1}</span>
+        <span class="meta">${esc(f.file.name)}</span>
         <span class="meta dim">${f.w ? `${f.w}×${f.h} · ` : ''}${fmtBytes(f.file.size)}</span>
         <span class="ops">
-          <button type="button" class="btn tiny" data-op="left" aria-label="Move frame ${i + 1} earlier" title="Move earlier" ${i === 0 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
-          <button type="button" class="btn tiny" data-op="replace" aria-label="Replace frame ${i + 1}" title="Replace this frame"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2"/><path d="M20 4v4h-4"/><path d="M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M4 20v-4h4"/></svg></button>
-          <button type="button" class="btn tiny danger" data-op="del" aria-label="Delete frame ${i + 1}" title="Delete this frame"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
-          <button type="button" class="btn tiny" data-op="right" aria-label="Move frame ${i + 1} later" title="Move later" ${i === n - 1 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button type="button" class="op" data-op="show" aria-label="Preview frame ${i + 1}" title="Preview"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          <button type="button" class="op" data-op="replace" aria-label="Replace frame ${i + 1}" title="Replace"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2"/><path d="M20 4v4h-4"/><path d="M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M4 20v-4h4"/></svg></button>
+          <button type="button" class="op danger" data-op="del" aria-label="Delete frame ${i + 1}" title="Delete"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
         </span>
       </li>`).join('');
     const total = this.frames.reduce((a, f) => a + f.file.size, 0);
@@ -502,12 +503,6 @@ class Card {
   markCurrent() {
     const cur = $('.thumb.current', this.el); const next = this.view.tab === 'source' ? $(`.thumb[data-i="${this.player.i}"]`, this.el) : null;
     if (cur !== next) { cur?.classList.remove('current'); next?.classList.add('current'); }
-    const f = this.frames[this.player.i]; const n = this.frames.length;
-    if (f) {
-      $('.fb-info', this.el).textContent = `Frame ${this.player.i + 1} of ${n} · ${f.w ? `${f.w}×${f.h} · ` : ''}${fmtBytes(f.file.size)}`;
-      $('[data-fop="left"]', this.el).disabled = this.player.i === 0;
-      $('[data-fop="right"]', this.el).disabled = this.player.i >= n - 1;
-    }
   }
 
   /* --- preview player (source frames) --- */
