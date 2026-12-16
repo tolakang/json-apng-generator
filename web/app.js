@@ -450,10 +450,8 @@ class Card {
     slider.dataset.edge = q <= 12 ? 'start' : q >= 90 ? 'end' : '';
     f.qout.value = `${q}% (${name})`;
     const e = Number(this.settings.effort) || 2; const ew = ['Fast', 'Normal', 'Smallest'][e - 1];
-    $('.e-slider', f).style.setProperty('--e', e - 1);
-    $('.e-slider', f).dataset.e = String(e);
+    const et = $('.e-tiles', f); if (et) et.dataset.e = String(e);
     $$('[data-effort]', f).forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.effort) === e)));
-    f.effort.setAttribute('aria-valuetext', ew);
     $('.e-caption', f).textContent = `${ew}: ${['quickest to make, slightly bigger file', 'good balance of time and file size', 'smallest file, takes longer'][e - 1]}. Same look either way.`;
     $('.caption', f).textContent =
       q >= 100 ? 'Lossless: pixel-exact, biggest files.'

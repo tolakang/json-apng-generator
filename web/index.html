@@ -391,16 +391,7 @@
               <input type="number" name="target_kb" min="1" placeholder="none" inputmode="numeric" aria-label="Largest file size in KB" disabled>
             </div>
             <span class="flabel">File size optimizer</span>
-            <div class="e-slider" style="--e:1">
-              <span class="e-icons" aria-hidden="true">
-                <svg data-icon="file" class="e1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M6 2.5h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z"/><path d="M14 2.5v5h5"/></svg>
-                <svg data-icon="file" class="e2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M6 2.5h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z"/><path d="M14 2.5v5h5"/></svg>
-                <svg data-icon="file" class="e3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M6 2.5h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z"/><path d="M14 2.5v5h5"/></svg>
-              </span>
-              <span class="e-track" aria-hidden="true"><span class="e-fill"></span><i style="--pos:0"></i><i style="--pos:50"></i><i style="--pos:100"></i></span>
-              <input type="range" name="effort" min="1" max="3" step="1" value="2" aria-label="File size optimizer" aria-valuetext="Normal">
-              <span class="e-labels"><button type="button" data-effort="1"><span>Fast</span></button><button type="button" data-effort="2"><span>Normal</span></button><button type="button" data-effort="3"><span>Smallest</span></button></span>
-            </div>
+            <div class="e-tiles" role="group" aria-label="File size optimizer"><input type="hidden" name="effort" value="2"><button type="button" class="e-tile" data-effort="1" aria-pressed="false" title="Fast: quickest to make, slightly bigger file"><span class="e-art e1"><svg data-icon="file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z"/><path d="M14 2.5v5h5"/></svg></span><small>Fast</small></button><button type="button" class="e-tile" data-effort="2" aria-pressed="true" title="Normal: good balance of time and file size"><span class="e-art e2"><svg data-icon="file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z"/><path d="M14 2.5v5h5"/></svg></span><small>Normal</small></button><button type="button" class="e-tile" data-effort="3" aria-pressed="false" title="Smallest: smallest file, takes longer"><span class="e-art e3"><svg data-icon="file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z"/><path d="M14 2.5v5h5"/></svg></span><small>Smallest</small></button></div>
             <small class="hint e-caption"></small>
           </section>
           <details class="advanced" open>
