@@ -925,3 +925,38 @@ dialog.wide { width: min(620px, 94vw); }
 }
 /* a frame that was dragged to a new place shows where it came from, e.g. 3→5 */
 .strip .thumb .idx.moved { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* player: second row with zoom, background, fps and repeat; loop toggle next to the counter */
+.controls-2 { border-top: 1px solid var(--border); gap: var(--s2); }
+.controls-2 .zoom { border-left: 0; padding-left: 0; }
+.pv-loop[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); background: var(--accent-soft); }
+.pv-loop { flex: none; }
+.pv-field {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px solid var(--border);
+  border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-xs); color: var(--muted); cursor: text;
+}
+.pv-field:focus-within { border-color: var(--border-strong); box-shadow: var(--focus); }
+.pv-field input {
+  width: 3.2em; min-height: 0; height: 26px; padding: 0; border: 0; background: transparent; box-shadow: none !important;
+  font: var(--fw-semi) var(--fs-sm) var(--mono); color: var(--text); text-align: right; -moz-appearance: textfield;
+}
+.pv-field input::-webkit-inner-spin-button, .pv-field input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.pv-field input::placeholder { color: var(--muted); }
+.pv-repeat input { width: 2.6em; }
+@media (max-width: 640px) {
+  .controls-2 { flex-wrap: wrap; }
+  .controls-2 .spacer { display: none; }
+  .pv-field { flex: 1 1 0; justify-content: center; }
+}
+
+/* preview background picker: white / black / checkerboard / any colour */
+.stage[data-bg="custom"] > :is(canvas, img) { background: var(--stage-color, #ff6a3d); }
+.bg-seg .seg-btn { display: inline-grid; place-items: center; min-width: 32px; min-height: 30px; padding: 0 6px; }
+.bg-custom { position: relative; cursor: pointer; }
+.bg-custom .swatch {
+  width: 16px; height: 16px; border-radius: 50%; background: var(--swatch, #ff6a3d);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / .15), 0 0 0 1px var(--surface);
+}
+.bg-custom[aria-pressed="true"] { background: var(--surface); box-shadow: var(--shadow-sm), 0 0 0 1px var(--border); }
+.bg-custom .bg-color { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.bg-custom:has(.bg-color:focus-visible) { box-shadow: var(--focus) !important; }

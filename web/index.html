@@ -249,12 +249,23 @@
               <button type="button" class="btn icon play" aria-label="Play"><svg class="i-play" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg><svg class="i-pause" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="1.5" fill="currentColor"/></svg></button>
               <input type="range" class="scrub" min="0" max="0" value="0" aria-label="Frame">
               <span class="live-fps" aria-live="off">1 / 1</span>
+              <button type="button" class="btn icon-sm pv-loop" aria-pressed="true" aria-label="Loop forever" title="Loop forever"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg></button>
+            </div>
+            <div class="controls controls-2">
               <span class="zoom" role="group" aria-label="Zoom">
                 <button type="button" class="btn ghost icon-sm zoom-out" aria-label="Zoom out" title="Zoom out"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
                 <button type="button" class="btn ghost small zoom-fit" title="Fit to the box / actual size">Fit</button>
                 <button type="button" class="btn ghost icon-sm zoom-in" aria-label="Zoom in" title="Zoom in"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button>
               </span>
-              <button type="button" class="btn ghost icon-sm bg-toggle" aria-label="Preview background: checkerboard" title="Preview background"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h9V3M12 21v-9h9" fill="currentColor" opacity=".35"/><rect x="3" y="3" width="9" height="9" rx="2" fill="currentColor" opacity=".7"/><rect x="12" y="12" width="9" height="9" rx="2" fill="currentColor" opacity=".7"/></svg></button>
+              <span class="seg bg-seg" role="group" aria-label="Preview background">
+                <button type="button" class="seg-btn" data-bgset="light" aria-pressed="false" aria-label="White background" title="White"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+                <button type="button" class="seg-btn" data-bgset="dark" aria-pressed="false" aria-label="Black background" title="Black"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
+                <button type="button" class="seg-btn" data-bgset="checker" aria-pressed="true" aria-label="Checkerboard (shows transparency)" title="Checkerboard"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3" y="3" width="9" height="9" rx="2" fill="currentColor" opacity=".75"/><rect x="12" y="12" width="9" height="9" rx="2" fill="currentColor" opacity=".75"/></svg></button>
+                <label class="seg-btn bg-custom" title="Pick a colour" aria-pressed="false"><span class="swatch" aria-hidden="true"></span><input type="color" class="bg-color" value="#ff6a3d" aria-label="Custom background colour"></label>
+              </span>
+              <span class="spacer"></span>
+              <label class="pv-field" title="Frames per second"><input type="number" class="pv-fps" min="1" max="120" step="any" inputmode="decimal" aria-label="Frames per second"><span>fps</span></label>
+              <label class="pv-field pv-repeat" title="How many times it plays (empty = forever)"><span>Repeat</span><input type="number" class="pv-loops" min="1" max="999" inputmode="numeric" placeholder="∞" aria-label="Repeat count, empty means forever"><span>×</span></label>
             </div>
           </div>
           </div>

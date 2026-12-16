@@ -279,6 +279,20 @@ class Card {
 
     // player
     $('.play', el).onclick = () => this.togglePlay();
+    // fps / repeat / loop in the player edit the same settings as the Timing section
+    const sf = $('.settings', el);
+    $('.pv-fps', el).oninput = (e) => { if (e.target.value === '' || Number(e.target.value) <= 0) return; sf.fps.value = e.target.value; this.readForm(sf.fps); };
+    $('.pv-fps', el).onchange = () => this.syncPlayerControls();
+    $('.pv-loops', el).oninput = (e) => {
+      const n = Math.round(Number(e.target.value));
+      this.settings.loop_count = e.target.value === '' || !(n >= 1) ? 0 : Math.min(999, n);
+      this.applyLoop(); this.readForm(sf.loop_count);
+    };
+    $('.pv-loop', el).onclick = () => {
+      // on = forever; off = play the number in Repeat (1 if it is empty)
+      this.settings.loop_count = this.settings.loop_count ? 0 : Math.max(1, Number($('.pv-loops', el).value) || 1);
+      this.applyLoop(); this.readForm(sf.loop_count);
+    };
     $('.scrub', el).oninput = (e) => {
       const v = Number(e.target.value);
       if (this.view.mode === 'lottie') { this.dotLottie?.pause(); this.setPlaying(false); this.dotLottie?.setFrame(v); this.counter(v, Number(e.target.max) + 1); return; }
@@ -287,11 +301,10 @@ class Card {
     $('.zoom-in', el).onclick = () => this.stepZoom(1);
     $('.zoom-out', el).onclick = () => this.stepZoom(-1);
     $('.zoom-fit', el).onclick = () => { this.zoom = this.zoom === 'fit' ? 1 : 'fit'; this.applyZoom(); };
-    $('.bg-toggle', el).onclick = () => {
-      const st = $('.stage', el); const order = ['checker', 'light', 'dark'];
-      st.dataset.bg = order[(order.indexOf(st.dataset.bg) + 1) % order.length];
-      $('.bg-toggle', el).setAttribute('aria-label', `Preview background: ${{ checker: 'checkerboard', light: 'white', dark: 'black' }[st.dataset.bg]}`);
-    };
+    // Preview background: white, black, checkerboard or any colour (remembered with the card's settings).
+    $$('[data-bgset]', el).forEach((btn) => { btn.onclick = () => { this.settings.preview_bg = btn.dataset.bgset; saveSettings(this.settings); this.applyBg(); }; });
+    $('.bg-color', el).oninput = (e) => { this.settings.preview_bg = 'custom'; this.settings.preview_color = e.target.value; saveSettings(this.settings); this.applyBg(); };
+    $('.bg-color', el).onclick = () => { if (this.settings.preview_bg !== 'custom') { this.settings.preview_bg = 'custom'; saveSettings(this.settings); this.applyBg(); } };
 
     // settings
     const form = $('.settings', el);
@@ -312,7 +325,7 @@ class Card {
     f.scale.value = s.scale_pct == null ? '' : s.scale_unit === 'x' ? +(s.scale_pct / 100).toFixed(4) : s.scale_pct;
     f.scale.placeholder = s.scale_unit === 'x' ? '1' : '100';
     for (const k of ['delta', 'dedupe', 'reverse', 'pingpong', 'flatten']) f[k].checked = !!s[k];
-    this.applyLock(); this.applyThumb();
+    this.applyLock(); this.applyThumb(); this.applyBg();
     this.caption();
   }
 
@@ -330,7 +343,7 @@ class Card {
     }
     s.formats = $$('input[name=fmt]:checked', f).map((c) => c.value);
     if (f.quality.value === '0') f.quality.value = '1';
-    s.quality = num(f.quality.value); s.fps = num(f.fps.value) || 24; if (!f.loop_count.hidden) s.loop_count = Math.max(1, num(f.loop_count.value) || 1);
+    s.quality = num(f.quality.value); s.fps = num(f.fps.value) || 24; if (target?.name === 'fps') this.syncPlayerControls(); if (!f.loop_count.hidden) s.loop_count = Math.max(1, num(f.loop_count.value) || 1);
     if (target?.name === 'scale_unit') {
       // keep the same scale, just show it in the other unit
       s.scale_unit = f.scale_unit.value; this.writeForm();
@@ -443,6 +456,26 @@ class Card {
     $$('[data-loop]', this.el).forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.loop === 'forever') === forever)));
     f.loop_count.hidden = forever;
     if (!forever) f.loop_count.value = this.settings.loop_count;
+    this.syncPlayerControls();
+  }
+
+  syncPlayerControls() {
+    const s = this.settings; const el = this.el; const forever = !s.loop_count;
+    const fps = $('.pv-fps', el); if (document.activeElement !== fps) fps.value = s.fps ?? 24;
+    const loops = $('.pv-loops', el); if (document.activeElement !== loops) loops.value = forever ? '' : s.loop_count;
+    const b = $('.pv-loop', el);
+    b.setAttribute('aria-pressed', String(forever));
+    b.title = forever ? 'Loop forever (click to play a set number of times)' : `Plays ${s.loop_count}× (click to loop forever)`;
+    b.setAttribute('aria-label', forever ? 'Loop forever' : `Loop off, plays ${s.loop_count} times`);
+  }
+
+  applyBg() {
+    const s = this.settings; const bg = s.preview_bg || 'checker'; const color = s.preview_color || '#ff6a3d';
+    const stage = $('.stage', this.el);
+    stage.dataset.bg = bg; stage.style.setProperty('--stage-color', color);
+    $$('[data-bgset]', this.el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.bgset === bg)));
+    const custom = $('.bg-custom', this.el); custom.setAttribute('aria-pressed', String(bg === 'custom'));
+    custom.style.setProperty('--swatch', color); $('.bg-color', this.el).value = color;
   }
 
   applyThumb() {
@@ -562,7 +595,8 @@ class Card {
     if (this.view.mode === 'img') return;
     this.setPlaying(on);
     if (!on) return;
-    p.last = performance.now(); p.acc = 0;
+    p.last = performance.now(); p.acc = 0; p.plays = 0;
+    if (p.ended) { p.i = 0; p.ended = false; }
     const loop = Symbol('loop'); p.loop = loop;
     const step = (now) => {
       if (!p.playing || p.loop !== loop || !this.el.isConnected || !p.imgs.length) return;
@@ -570,7 +604,15 @@ class Card {
       // per-frame durations for decoded outputs, the card's fps for source frames
       const dur = () => (p.durs ? Math.max(10, p.durs[p.i] || 100) : 1000 / Math.max(0.1, this.settings.fps || 24));
       let moved = false;
-      for (let guard = 0; p.acc >= dur() && guard < 1000; guard++) { p.acc -= dur(); p.i = (p.i + 1) % p.imgs.length; moved = true; }
+      const times = p.durs ? 0 : this.settings.loop_count || 0;
+      for (let guard = 0; p.acc >= dur() && guard < 1000; guard++) {
+        p.acc -= dur();
+        if (p.i + 1 >= p.imgs.length) {
+          p.plays += 1;
+          if (times && p.plays >= times) { p.ended = true; this.setPlaying(false); this.draw(); return; }
+        }
+        p.i = (p.i + 1) % p.imgs.length; moved = true;
+      }
       if (moved) this.draw();
       requestAnimationFrame(step);
     };
