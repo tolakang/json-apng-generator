@@ -1294,3 +1294,9 @@ label.adv:hover { background: var(--bg-subtle); }
   .zoom-pct { min-width: 36px; }
   .stage-wrap .zoom-fit { border-left: 0; }
 }
+/* button groups in Advanced: text centred in each button */
+.adv .radio-seg { align-items: stretch; }
+.adv .radio-seg .seg-btn { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.adv .radio-seg .seg-btn span { display: block; line-height: 1; }
+.export-row .cancel-job { min-width: 120px; }
+.export-row .cancel-job:disabled { opacity: .55; }
