@@ -1616,3 +1616,20 @@ svg.icon-replaced { display: none !important; }
 .fit-pic, .fit-pic:hover { border-color: transparent; }
 .fit-pic:has(input:checked) { border-color: transparent; box-shadow: none; }
 .fit-pic:hover:not(:has(input:checked)) { background: var(--surface-2); }
+/* before any images: the Frames card spans the full width and keeps its title */
+.card.no-frames .frames-head { display: flex !important; }
+.card.no-frames .frames-head .count, .card.no-frames .frames-head .view-seg { display: none; }
+.card.no-frames .sec-frames { display: block; }
+@media (min-width: 960px) { .card.no-frames .card-body > .media > .frames-block { grid-column: 1 / -1; } }
+/* aspect-ratio chain: no tinted box, only the icon colour shows it's on */
+.wh .btn.link, .wh .btn.link:hover, .wh .btn.link[aria-pressed="true"] { background: transparent !important; border-color: transparent !important; box-shadow: none; }
+.wh .btn.link[aria-pressed="true"] { color: var(--accent); }
+.wh .btn.link[aria-pressed="false"] { color: var(--muted); }
+/* Fit pictures: no tinted box either; the chosen one shows only in the highlight colour */
+.fit-pic, .fit-pic:hover, .fit-pic:has(input:checked), .fit-pic:hover:not(:has(input:checked)) { background: transparent; border-color: transparent; box-shadow: none; }
+.fit-pic:hover:not(:has(input:checked)) { color: var(--text); }
+.fit-pic:has(input:checked) { color: var(--accent); }
+/* a clear break between the Frames/Preview part and the export settings part */
+.card-body { row-gap: var(--s4); }
+.card-body > .settings { margin-top: 48px; }
+@media (max-width: 959px) { .card-body > .settings { margin-top: 40px; } }
