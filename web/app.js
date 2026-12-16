@@ -113,6 +113,7 @@ class Card {
     this.id = `c${++seq}`;
     this.frames = []; // {file, url}
     this.settings = { ...loadSettings(), ...(init.settings || {}) };
+    this.settings.scale_pct = null; // Scale was removed from the UI; Export scales and Width/Height cover it
     this.status = 'empty';
     this.job = null;
     this.report = null;
@@ -209,6 +210,28 @@ class Card {
     // File size optimizer: the three words under the slider are buttons too.
     $$('[data-effort]', el).forEach((b) => { b.onclick = () => { const f = $('.settings', el); f.effort.value = b.dataset.effort; this.readForm(f.effort); }; });
     $('.cancel-job', el).onclick = () => this.cancel();
+    // Formats: chosen ones show as filled chips (click to remove); "+ Add format" lists the rest.
+    const fmtMenu = $('.fmt-menu', el); const addFmt = $('.add-format', el);
+    const closeFmt = () => { fmtMenu.hidden = true; addFmt.setAttribute('aria-expanded', 'false'); };
+    addFmt.onclick = (e) => {
+      e.stopPropagation();
+      if (!fmtMenu.hidden) { closeFmt(); return; }
+      const off = $$('input[name=fmt]', el).filter((c) => !c.checked);
+      fmtMenu.innerHTML = off.map((c) => `<button type="button" role="menuitem" data-add-fmt="${c.value}">${FMT_LABEL[c.value]}</button>`).join('');
+      fmtMenu.hidden = false; addFmt.setAttribute('aria-expanded', 'true'); fmtMenu.querySelector('button')?.focus();
+    };
+    fmtMenu.onclick = (e) => {
+      const b = e.target.closest('[data-add-fmt]'); if (!b) return;
+      const c = $(`input[name=fmt][value="${b.dataset.addFmt}"]`, el); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true }));
+      closeFmt(); addFmt.focus();
+    };
+    fmtMenu.onkeydown = (e) => { if (e.key === 'Escape') { closeFmt(); addFmt.focus(); } };
+    document.addEventListener('click', (e) => { if (!e.target.closest('.add-format-wrap')) closeFmt(); });
+    // The preview's FPS field and Playback FPS are one setting.
+    const pvFps = $('.pv-fps', el);
+    pvFps.oninput = () => { const v = Number(pvFps.value); if (!(v > 0)) return; const f = $('.settings', el); f.fps.value = pvFps.value; this.readForm(f.fps); };
+    pvFps.onchange = () => this.syncPlayerControls();
+    pvFps.onkeydown = (e) => { if (e.key === 'Enter') pvFps.blur(); };
     // Repeat in the settings works like the player: loop on = forever; off = a Repeat field (1 or more).
     $('[data-loop]', el).onclick = () => {
       const f = $('.settings', el); const forever = !this.settings.loop_count;
@@ -482,7 +505,8 @@ class Card {
   syncPlayerControls() {
     const s = this.settings; const el = this.el; const n = s.loop_count || 0; const forever = !n;
     if (n) this.lastRepeat = n;
-    $('.fps-badge', el).textContent = `${+(Number(s.fps) || 24).toFixed(2)} FPS`;
+    const pv = $('.pv-fps', el); if (document.activeElement !== pv) pv.value = +(Number(s.fps) || 24).toFixed(2);
+    pv.style.width = `calc(${Math.max(2, String(pv.value).length)}ch + 12px)`;
     const b = $('.pv-loop', el);
     b.setAttribute('aria-pressed', String(forever));
     b.title = forever ? 'Loops forever: click to set how many times' : `Plays ${n}×: click to loop forever`;
@@ -952,6 +976,7 @@ class Card {
     pill.dataset.state = this.status; pill.textContent = labels[this.status] || this.status;
     this.updateSave();
     const gen = $('.generate', this.el); gen.disabled = !this.canGenerate();
+    $('.add-format-wrap', this.el).hidden = this.settings.formats.length >= 4;
     const busy = this.status === 'running' || this.status === 'queued'; const k = this.assetCount();
     gen.textContent = busy ? 'Exporting…' : k ? `Export ${k} ${k === 1 ? 'asset' : 'assets'}` : 'Export';
     const cx = $('.cancel-job', this.el); cx.disabled = !busy; cx.title = busy ? 'Stop this export' : 'Stops an export while it runs';
@@ -988,8 +1013,8 @@ function removeCard(c) {
 function confirmRemove(c) { return window.confirm(`Remove “${c.name}” and its ${c.frames.length} frames?`); }
 
 function updateGlobal() {
-  $('#download-all').disabled = !cards.some((c) => c.report && c.job);
-  $('#generate-all').disabled = !cards.some((c) => c.canGenerate() && c.status !== 'done');
+  const dl = $('#download-all'); if (dl) dl.disabled = !cards.some((c) => c.report && c.job);
+  const ga = $('#generate-all'); if (ga) ga.disabled = !cards.some((c) => c.canGenerate() && c.status !== 'done');
 }
 
 async function generateAll() {
@@ -1090,9 +1115,6 @@ function setStatus(state, text) {
 }
 
 async function init() {
-  $('#new-card').onclick = () => { const c = addCard(); c.el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' }); $('.name', c.el).focus({ preventScroll: true }); };
-  $('#generate-all').onclick = generateAll;
-  $('#download-all').onclick = downloadAll;
   $$('[data-theme-set]').forEach((b) => { b.onclick = () => setTheme(b.dataset.themeSet); });
   showTheme();
   $('#open-projects').onclick = () => openProjects();

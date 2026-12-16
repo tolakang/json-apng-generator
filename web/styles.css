@@ -1300,3 +1300,53 @@ label.adv:hover { background: var(--bg-subtle); }
 .adv .radio-seg .seg-btn span { display: block; line-height: 1; }
 .export-row .cancel-job { min-width: 120px; }
 .export-row .cancel-job:disabled { opacity: .55; }
+
+/* formats: chosen ones only; the rest are under "+ Add format" */
+.formats label:not(:has(input:checked)) { display: none; }
+.add-format-wrap { position: relative; display: inline-flex; }
+.chip.add-format { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: var(--fs-sm); }
+.chip.add-format[aria-expanded="true"] { background: var(--surface-2); }
+.fmt-menu {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 8; min-width: 160px; display: flex; flex-direction: column; padding: 4px;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-pop);
+}
+.fmt-menu button { appearance: none; border: 0; background: none; text-align: left; height: 34px; padding: 0 10px; border-radius: 6px; font: var(--fw-medium) var(--fs-sm) var(--font); color: var(--text); cursor: pointer; }
+.fmt-menu button:hover, .fmt-menu button:focus-visible { background: var(--surface-2); }
+
+/* bigger section titles */
+.sec-title { font-size: var(--fs-md); color: var(--text-2); letter-spacing: .05em; }
+.advanced summary .sec-title { font-size: var(--fs-md); }
+.frames-head .count { font-size: var(--fs-sm); }
+
+/* collapse sits first, left of the title */
+.card-head .collapse { margin-left: -8px; margin-right: -4px; }
+
+/* preview FPS: a real field (white box, border, pencil) */
+.sbadge.fps-field { gap: 4px; padding: 0 8px 0 4px; cursor: text; border-color: var(--border-strong); }
+.fps-field input {
+  height: 20px; min-height: 0; padding: 0 4px; margin: 0; border: 1px solid var(--border); border-radius: 5px; background: var(--bg-subtle);
+  font: 650 12px var(--mono); color: var(--text); text-align: center; letter-spacing: 0; -moz-appearance: textfield; box-shadow: none;
+}
+.fps-field input::-webkit-inner-spin-button, .fps-field input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.fps-field:hover input { border-color: var(--border-strong); }
+.fps-field:focus-within { border-color: var(--accent); box-shadow: var(--focus); }
+.fps-field:focus-within input { border-color: transparent; background: transparent; }
+.fps-field svg { color: var(--muted); }
+
+/* optimizer: bigger file icons so the size difference reads at a glance */
+.e-icons { align-items: end; }
+.e-icons .e1 { width: 48px; height: 48px; }
+.e-icons .e2 { width: 36px; height: 36px; }
+.e-icons .e3 { width: 24px; height: 24px; margin-right: 0; }
+.e-icons .e1 { margin-left: -6px; }
+
+/* Fit as pictures */
+.fit-row { padding-block: 6px; }
+.fit-pics { display: inline-flex; gap: 6px; flex: none; }
+.fit-pic { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 8px 4px; border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--muted); cursor: pointer; background: var(--surface); }
+.fit-pic input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.fit-pic small { font-size: 11px; font-weight: var(--fw-medium); }
+.fit-pic:hover { color: var(--text); border-color: var(--border-strong); }
+.fit-pic:has(input:checked) { color: var(--text); border-color: var(--text); background: var(--surface-2); }
+.fit-pic:has(input:focus-visible) { box-shadow: var(--focus); }
+@media (max-width: 520px) { .fit-row .fit-pics { margin-left: 23px; } }
