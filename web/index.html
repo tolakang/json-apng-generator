@@ -251,6 +251,13 @@
       <div class="card-body">
         <div class="col media">
           <div class="block frames-block">
+          <div class="frames-head">
+            <h3 class="sec-title sec-frames">Frames <span class="count"></span></h3>
+            <span class="seg view-seg" role="group" aria-label="Show frames as">
+              <button type="button" class="seg-btn" data-fview="grid" aria-pressed="true" aria-label="Grid" title="Grid"><svg data-icon="grid" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></button>
+              <button type="button" class="seg-btn" data-fview="list" aria-pressed="false" aria-label="List" title="List"><svg data-icon="list" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg></button>
+            </span>
+          </div>
           <div class="drop" tabindex="0" role="button" aria-label="Add frames: drop images or folders here, or press Enter to choose files">
             <svg data-icon="upload" class="drop-icon" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
             <strong>Drop frames or a folder</strong>
@@ -262,13 +269,6 @@
             <input type="file" class="file-input" multiple accept="image/*,.svg,.qoi,.tga,.pnm,.ppm,.pgm,.pbm,.pam" hidden>
             <input type="file" class="folder-input" webkitdirectory multiple hidden>
             <input type="file" class="replace-input" accept="image/*,.svg,.qoi,.tga,.pnm,.ppm,.pgm,.pbm,.pam" hidden>
-          </div>
-          <div class="frames-head">
-            <h3 class="sec-title sec-frames">Your frames <span class="count">No frames yet</span></h3>
-            <span class="seg view-seg" role="group" aria-label="Show frames as">
-              <button type="button" class="seg-btn" data-fview="grid" aria-pressed="true" aria-label="Grid" title="Grid"><svg data-icon="grid" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></button>
-              <button type="button" class="seg-btn" data-fview="list" aria-pressed="false" aria-label="List" title="List"><svg data-icon="list" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg></button>
-            </span>
           </div>
           <ol class="strip" aria-label="Frames"></ol>
           <button type="button" class="btn primary clear"><svg data-icon="close" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Clear frames</span></button>

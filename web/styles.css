@@ -1567,3 +1567,22 @@ svg.icon-replaced { display: none !important; }
   .preview-head > .pv-fps-field { margin-left: 0; width: 104px; }
   .preview-head > .pv-fps-field + .pv-tools { margin-left: auto; }
 }
+/* no "Preview" badge over the picture */
+.stage-wrap .stage-top { display: none; }
+.stage { padding-top: var(--s4); }
+@media (max-width: 640px) { .stage { padding-top: var(--s2); } }
+/* no outline around the player inside the Preview card */
+.preview-block .player { border: 0; border-radius: 0; }
+/* the drop box shows only while there are no frames; "Clear frames" brings it back */
+.card:not(.no-frames) .frames-block .drop { display: none; }
+.frames-block.over { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.frames-block.over .drop { border-color: var(--accent); background: var(--accent-soft); }
+/* Frames card: name at the top, count beside it; the drop box follows */
+.frames-block .frames-head { margin-bottom: var(--s4); }
+.card.no-frames .frames-head .view-seg { display: none; }
+.frames-block .frames-head .count { font-weight: var(--fw-medium); color: var(--muted); text-transform: none; letter-spacing: 0; font-size: var(--fs-sm); margin-left: 6px; }
+/* Frames + Preview cards get their own tone, distinct from the settings cards */
+:root { --well: #efefed; --card-in: #ffffff; --card-media: #f8f8f6; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --well: #0b0b0c; --card-in: #18181b; --card-media: #111113; } }
+:root[data-theme="dark"] { --well: #0b0b0c; --card-in: #18181b; --card-media: #111113; }
+.media > :is(.block, .outputs) { background: var(--card-media); }

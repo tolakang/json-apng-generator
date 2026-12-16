@@ -191,10 +191,13 @@ class Card {
       const files = [...folderInput.files].filter((f) => IMG_EXT.test(f.name)).sort((a, b) => collator.compare(a.name, b.name));
       this.addFiles(files, false); folderInput.value = '';
     };
-    drop.ondragover = (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); drop.classList.add('over'); } };
-    drop.ondragleave = () => drop.classList.remove('over');
-    drop.ondrop = async (e) => {
-      e.preventDefault(); drop.classList.remove('over');
+    // Files can be dropped anywhere on the frames card (the drop box hides once frames are added).
+    const zone = $('.frames-block', el);
+    zone.ondragover = (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); zone.classList.add('over'); } };
+    zone.ondragleave = (e) => { if (!zone.contains(e.relatedTarget)) zone.classList.remove('over'); };
+    zone.ondrop = async (e) => {
+      if (!e.dataTransfer.types.includes('Files')) return;
+      e.preventDefault(); zone.classList.remove('over');
       const files = await entriesToFiles(e.dataTransfer.items || []);
       files.sort((a, b) => collator.compare(a.webkitRelativePath || a.name, b.webkitRelativePath || b.name));
       this.addFiles(files, false);
@@ -579,7 +582,7 @@ class Card {
         </span>
       </li>`).join('') + (n ? `<li class="add-tile"><button type="button" aria-label="Add frames"><svg data-icon="plus" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg><span>Add frame</span></button></li>` : '');
     const total = this.frames.reduce((a, f) => a + f.file.size, 0);
-    $('.count', this.el).textContent = n ? `(${n} frame${n === 1 ? '' : 's'} · ${fmtBytes(total)})` : '';
+    $('.count', this.el).textContent = n ? `${n} image${n === 1 ? '' : 's'} · ${fmtBytes(total)}` : '';
     this.markCurrent();
   }
 
