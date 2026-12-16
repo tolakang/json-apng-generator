@@ -1485,3 +1485,38 @@ svg.icon-replaced { display: none !important; }
 /* Light and Dark colour fields line up at the top; the sample sits level with the inputs */
 .brand-colors { align-items: flex-start; }
 .brand-colors > .brand-sample { align-self: flex-start; margin-top: 27px; }
+/* choice rows (Fit, Images inside Lottie) are plain settings, not boxed like buttons */
+.settings .adv.wide { border-color: transparent; background: none; padding-inline: 0; }
+.settings .adv.wide:hover { border-color: transparent; background: none; }
+/* Images inside Lottie: separate pills, picked one looks like a chosen Format */
+.settings .adv .opt-seg { background: none; border: 0; padding: 0; gap: var(--s2); flex-wrap: wrap; box-shadow: none; }
+.settings .adv .opt-seg .seg-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 14px;
+  border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface);
+  font-size: var(--fs-sm); font-weight: var(--fw-semi); color: var(--text); box-shadow: none;
+}
+.settings .adv .opt-seg .seg-btn:hover { border-color: var(--border-strong); }
+.settings .adv .opt-seg .seg-btn input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.settings .adv .opt-seg .seg-btn:has(input:checked) { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); box-shadow: none; }
+.settings .adv .opt-seg .seg-btn:has(input:checked)::before {
+  content: ""; width: 14px; height: 14px; background: currentColor;
+  -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat;
+}
+.settings .adv .opt-seg .seg-btn:has(input:focus-visible) { box-shadow: var(--focus); }
+/* left column: Drop + Your frames in one card, Preview in another, results in a third */
+.media { gap: var(--s4); }
+.media > :is(.block, .outputs) {
+  padding: var(--s5); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface);
+}
+.media > .frames-block { padding-top: var(--s5); border-top: 1px solid var(--border); }
+@media (max-width: 640px) { .media > :is(.block, .outputs) { padding: var(--s4); } }
+/* no divider line between the columns: the cards separate them */
+.card-body > .media { border-right: 0; }
+.card-body > .settings { border-top: 0; }
+@media (min-width: 960px) { .card-body > .media { padding-right: calc(var(--s5) / 2); } .card-body > .settings { padding-left: calc(var(--s5) / 2); } }
+/* backdrop behind the section cards is a step darker than the cards */
+:root { --well: #f3f3f2; --card-in: #ffffff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --well: #0b0b0c; --card-in: #161619; } }
+:root[data-theme="dark"] { --well: #0b0b0c; --card-in: #161619; }
+.card-body { background: var(--well); border-radius: 0 0 var(--r-xl) var(--r-xl); }
+.media > :is(.block, .outputs), .settings > :is(.sgroup, .advanced) { background: var(--card-in); }
