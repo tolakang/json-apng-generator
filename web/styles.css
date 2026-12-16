@@ -1808,3 +1808,13 @@ input[type="range"] { min-height: 24px; }
 .e-labels button[aria-pressed="true"] { color: var(--text); }
 .quality-box .q-scale span:first-child { transform: none; }
 .quality-box .q-scale span:last-child { transform: translateX(-100%); }
+/* round 3b: loop button is just the icon, no outline */
+.repeat-row .loop-btn, .repeat-row .loop-btn[aria-pressed="true"], .repeat-row .loop-btn[aria-pressed="false"] { border-color: transparent; background: transparent; box-shadow: none; }
+.repeat-row .loop-btn:hover { background: var(--surface-2); border-color: transparent; }
+/* Fit pictures: same line weight as the other icons, solid frame lines, lighter grey when not chosen, black labels */
+.fit-pic svg * { vector-effect: non-scaling-stroke; }
+.fit-pic svg [stroke-width] { stroke-width: 1.75px; }
+.fit-pic .fit-frame { stroke-dasharray: none; }
+.fit-pic:not(:has(input:checked)) svg { color: color-mix(in srgb, var(--muted) 55%, var(--surface)); }
+.fit-pic:not(:has(input:checked)) .fit-frame { opacity: .4; }
+.fit-pic small, .fit-pic:has(input:checked) small, .fit-pic:hover small { color: var(--text); }
