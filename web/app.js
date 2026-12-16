@@ -324,6 +324,7 @@ class Card {
       f.preset.value = 'custom';
     }
     s.formats = $$('input[name=fmt]:checked', f).map((c) => c.value);
+    if (f.quality.value === '0') f.quality.value = '1';
     s.quality = num(f.quality.value); s.fps = num(f.fps.value) || 24; if (!f.loop_count.hidden) s.loop_count = Math.max(1, num(f.loop_count.value) || 1);
     if (target?.name === 'scale_unit') {
       // keep the same scale, just show it in the other unit
