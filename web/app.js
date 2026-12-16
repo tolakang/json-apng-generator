@@ -412,7 +412,7 @@ class Card {
     }
     s.formats = $$('input[name=fmt]:checked', f).map((c) => c.value);
     if (f.quality.value === '0') f.quality.value = '1';
-    s.quality = num(f.quality.value); s.fps = num(f.fps.value) || 24; if (target?.name === 'fps') this.syncPlayerControls(); if (!f.loop_count.hidden) s.loop_count = Math.max(1, num(f.loop_count.value) || 1);
+    s.quality = num(f.quality.value); s.fps = num(f.fps.value) || 24; if (target?.name === 'fps') this.syncPlayerControls(); if (target?.name === 'loop_count') $('.times-unit', this.el).textContent = Number(f.loop_count.value) === 1 ? 'time' : 'times'; if (!f.loop_count.hidden) s.loop_count = Math.max(1, num(f.loop_count.value) || 1);
     if (target?.name === 'loop_count' && document.activeElement === f.loop_count) this.syncPlayerControls();
     if (target?.name === 'scale_unit') {
       // keep the same scale, just show it in the other unit
@@ -546,9 +546,10 @@ class Card {
     const lb = $('[data-loop]', this.el);
     lb.setAttribute('aria-pressed', String(forever));
     lb.title = forever ? 'Loops forever: click to set how many times' : `Plays ${this.settings.loop_count}×: click to loop forever`;
-    lb.setAttribute('aria-label', forever ? 'Loop forever' : `Loop off, plays ${this.settings.loop_count} times`);
+    lb.setAttribute('aria-label', forever ? 'Loop forever' : `Loop off, plays ${this.settings.loop_count} ${this.settings.loop_count === 1 ? 'time' : 'times'}`);
     f.loop_count.hidden = forever; $('.set-repeat', this.el).hidden = forever; $('.repeat-note', this.el).hidden = !forever;
     if (!forever) f.loop_count.value = this.settings.loop_count;
+    $('.times-unit', this.el).textContent = Number(f.loop_count.value) === 1 ? 'time' : 'times';
     this.syncPlayerControls();
   }
 
@@ -1004,7 +1005,7 @@ class Card {
     }
     const min = Math.ceil(left / 60000);
     const at = new Date(this.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    el.textContent = `· deleted at ${at} (in ${min} min)`;
+    el.textContent = `deleted at ${at} (in ${min} min)`;
     el.classList.toggle('soon', min <= 5);
   }
 
