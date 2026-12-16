@@ -317,6 +317,9 @@ class Card {
         const open = thumb.classList.contains('open');
         $$('.thumb.open', strip).forEach((t) => { t.classList.remove('open'); $('.kebab', t)?.setAttribute('aria-expanded', 'false'); });
         thumb.classList.toggle('open', !open); btn.setAttribute('aria-expanded', String(!open));
+        // The menu opens to the left of the ⋮; on a tile near the left edge, open it to the right instead.
+        const menu = $('.ops', thumb); menu.classList.remove('to-right');
+        if (!open && menu.getBoundingClientRect().left < strip.getBoundingClientRect().left) menu.classList.add('to-right');
         return;
       }
       thumb.classList.remove('open');
@@ -966,9 +969,15 @@ class Card {
         </div>`);
       }
       close();
-      for (const w of r.warnings) parts.push(`<p class="warn">⚠ ${esc(w)}</p>`);
+      // One note per kind: with several export sizes the same note comes back once per size, only the numbers differ.
+      const seen = new Set();
+      for (const w of r.warnings) {
+        const key = w.replace(/[\d.,]+/g, '#'); if (seen.has(key)) continue; seen.add(key);
+        parts.push(`<p class="warn">⚠ ${esc(w)}</p>`);
+      }
       if (r.outputs.length) {
-        parts.push(`<p class="sz summary">${r.stats.frames_in} frames → ${r.stats.frames_unique} unique · ${r.stats.width}×${r.stats.height} · ${fmtMs(r.stats.total_ms)} total</p>`);
+        const st = r.stats; const played = st.frames_timeline && st.frames_timeline !== st.frames_in ? ` → ${st.frames_timeline} with bounce` : '';
+        parts.push(`<p class="sz summary">${st.frames_in} frames${played} → ${st.frames_unique} unique · ${st.width}×${st.height} · ${fmtMs(st.total_ms)} total</p>`);
       }
     }
     box.innerHTML = parts.join('');

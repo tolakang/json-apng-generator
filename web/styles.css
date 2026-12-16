@@ -1757,3 +1757,4 @@ svg.icon-replaced { display: none !important; }
 .repeat-row .loop-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .repeat-row .loop-btn[aria-pressed="false"] { background: var(--surface); border-color: var(--border); color: var(--muted); }
 .chip.toggle.custom { display: inline-flex; align-items: center; } .chip.toggle.custom svg { flex: none; align-self: center; margin-top: 1px; }
+.strip:not([data-view="list"]) .thumb .ops.to-right { right: auto; left: 4px; }

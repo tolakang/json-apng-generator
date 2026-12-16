@@ -131,6 +131,11 @@ Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same s
 - Accounts and projects test (`tests/e2e/accounts_test.py`): sign-in, Users dashboard, members only see
   their own work, saving and reopening a project, generated files deleted when the page is reloaded, phone layout,
   Branding (colour applied, replacement icon shown, unsafe SVG refused, Reset all, only admins may change it).
+- UI sweep (`tests/e2e/ui_sweep_test.py`): phone and desktop, light and dark, signed in as admin; every page
+  (sign-in, sign-up, converter, Users, Branding, saved projects, account menu, password dialog) and a card with
+  mixed inputs (animated GIF, JPEG, transparent PNG), all four formats, every fit, three sizes, a running export
+  cancelled. Fails on page or console errors, failed requests, sideways scrolling, controls off screen,
+  unlabeled controls, clipped text or broken images.
 - GitHub Actions: CI (all of the above) and the multi-arch (amd64 + arm64) Docker image build to GHCR pass.
 - Benchmarks and baseline comparison (`scripts/bench.py`): numbers above are from real runs.
 - Tauri desktop shell launched on Linux under Xvfb
