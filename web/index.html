@@ -352,8 +352,9 @@
                 </span>
                 <input type="number" name="loop_count" min="1" max="65535" value="1" inputmode="numeric" aria-label="Number of times to play" hidden>
               </div>
-              <div class="field"><span class="flabel">Compression</span>
-                <span class="seg seg-wide radio-seg " role="radiogroup" aria-label="Compression: Max is smallest but slowest"><label class="seg-btn"><input type="radio" name="effort" value="1"><span>Quick</span></label><label class="seg-btn"><input type="radio" name="effort" value="2" checked><span>Standard</span></label><label class="seg-btn"><input type="radio" name="effort" value="3"><span>Max</span></label></span>
+              <div class="field"><span class="flabel">File size optimizer</span>
+                <span class="seg seg-wide radio-seg " role="radiogroup" aria-label="File size optimizer: same look either way, Smallest takes longer"><label class="seg-btn" title="Quickest to make, slightly bigger file"><input type="radio" name="effort" value="1"><span>Fast</span></label><label class="seg-btn" title="Good balance of time and size"><input type="radio" name="effort" value="2" checked><span>Normal</span></label><label class="seg-btn" title="Smallest file, takes longer"><input type="radio" name="effort" value="3"><span>Smallest</span></label></span>
+                <small class="hint" aria-hidden="true">Same look either way. Smallest takes longer.</small>
               </div>
               <div class="field"><label>Target size, KB</label><input type="number" name="target_kb" min="1" placeholder="none" inputmode="numeric"></div>
             </div>
