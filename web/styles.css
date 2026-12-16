@@ -880,8 +880,10 @@ dialog.wide { width: min(620px, 94vw); }
 .thumb .pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
 
 /* number + actions sit over the picture and only show on hover, keyboard focus or tap */
+/* frame number always shown, small, in the corner of the picture */
 .strip:not([data-view="list"]) .thumb .idx {
-  top: 8px; left: 8px; z-index: 2; opacity: 0; transition: opacity var(--t-fast) var(--ease);
+  top: 7px; left: 7px; z-index: 2; min-width: 18px; line-height: 16px; padding: 0 4px; font-size: 10.5px;
+  border-radius: 5px; background: color-mix(in srgb, var(--surface) 90%, transparent);
 }
 .strip:not([data-view="list"]) .thumb .ops {
   position: absolute; inset: 4px; z-index: 1; margin: 0; border-radius: 7px;
@@ -889,11 +891,11 @@ dialog.wide { width: min(620px, 94vw); }
   background: color-mix(in srgb, #0b0b0c 45%, transparent); opacity: 0; pointer-events: none;
   transition: opacity var(--t-fast) var(--ease);
 }
-.strip:not([data-view="list"]) .thumb:is(:hover, :focus-within, .open) :is(.ops, .idx) { opacity: 1; }
+.strip:not([data-view="list"]) .thumb:is(:hover, :focus-within, .open) .ops { opacity: 1; }
 .strip:not([data-view="list"]) .thumb:is(:hover, :focus-within, .open) .ops { pointer-events: auto; }
-@media (hover: none) { .strip:not([data-view="list"]) .thumb:hover:not(.open):not(:focus-within) :is(.ops, .idx) { opacity: 0; } }
+@media (hover: none) { .strip:not([data-view="list"]) .thumb:hover:not(.open):not(:focus-within) .ops { opacity: 0; } }
 .thumb .op {
-  display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%;
+  flex: none; aspect-ratio: 1; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%;
   border: 1px solid color-mix(in srgb, #fff 30%, transparent); background: color-mix(in srgb, #fff 92%, transparent);
   color: #18181b; cursor: pointer; box-shadow: 0 1px 3px rgb(0 0 0 / .25);
   transition: transform var(--t-fast) var(--ease), background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
@@ -912,13 +914,14 @@ dialog.wide { width: min(620px, 94vw); }
 
 @media (max-width: 640px) {
   .strip:not([data-view="list"]) { --th: 62px; gap: var(--s2); max-height: 280px; }
-  .strip:not([data-view="list"]) .thumb .op { width: 30px; height: 30px; }
-  .strip:not([data-view="list"]) .thumb .op svg { width: 14px; height: 14px; }
-  .strip:not([data-view="list"]) .thumb .idx { display: none; }
+  .strip:not([data-view="list"]) .thumb .op { width: 25px; height: 25px; }
+  .strip:not([data-view="list"]) .thumb .op svg { width: 13px; height: 13px; }
+  .strip:not([data-view="list"]) .thumb .idx { top: 5px; left: 5px; min-width: 15px; line-height: 13px; padding: 0 3px; font-size: 9.5px; border-radius: 4px; }
   .toolbar .count { flex-basis: auto; }
   .strip:not([data-view="list"]) .thumb { padding: 3px; }
-  .strip:not([data-view="list"]) .thumb .ops { inset: 3px; gap: 4px; }
-  .strip:not([data-view="list"]) .thumb .idx { top: 5px; left: 5px; }
+  .strip:not([data-view="list"]) .thumb .ops { inset: 3px; gap: 3px; }
   .strip[data-view="list"] .thumb { grid-template-columns: 44px minmax(0, 1fr) auto; }
   .strip[data-view="list"] .thumb .ops { display: flex; grid-column: 3; grid-row: 1 / span 2; }
 }
+/* a frame that was dragged to a new place shows where it came from, e.g. 3→5 */
+.strip .thumb .idx.moved { background: var(--accent); border-color: var(--accent); color: #fff; }

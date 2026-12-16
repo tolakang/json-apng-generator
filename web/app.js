@@ -198,7 +198,7 @@ class Card {
       this.addFiles(files, false);
     };
 
-    $('.rev', el).onclick = () => { this.frames.reverse(); this.framesChanged(); };
+    $('.rev', el).onclick = () => { this.frames.reverse(); this.frames.forEach((f) => delete f.movedFrom); this.framesChanged(); };
     $('.clear', el).onclick = () => { this.frames.forEach((f) => URL.revokeObjectURL(f.url)); this.frames = []; this.framesChanged(); };
     $$('[data-loop]', el).forEach((b) => {
       b.onclick = () => {
@@ -269,7 +269,11 @@ class Card {
       if (dragFrom < 0) return; e.preventDefault();
       const t = e.target.closest('.thumb'); if (!t) return;
       const to = Number(t.dataset.i);
+      if (to === dragFrom) return;
       const [m] = this.frames.splice(dragFrom, 1); this.frames.splice(to, 0, m);
+      // Leave a mark like "3→5" on the moved frame (its first place → its place now); moving it back clears it.
+      m.movedFrom ??= dragFrom + 1;
+      if (m.movedFrom === to + 1) delete m.movedFrom;
       this.framesChanged();
     };
 
@@ -486,7 +490,7 @@ class Card {
     strip.innerHTML = this.frames.map((f, i) => `
       <li class="thumb" data-i="${i}" draggable="${desktop}" title="${esc(f.file.name)}${f.w ? ` · ${f.w}×${f.h}` : ''} · ${fmtBytes(f.file.size)}">
         <span class="pic checker"><img src="${f.url}" alt="Frame ${i + 1}" loading="lazy" decoding="async"></span>
-        <span class="idx">${i + 1}</span>
+        <span class="idx${f.movedFrom ? ' moved' : ''}"${f.movedFrom ? ` title="Moved from ${f.movedFrom} to ${i + 1}"` : ''}>${f.movedFrom ? `${f.movedFrom}→` : ''}${i + 1}</span>
         <span class="meta">${esc(f.file.name)}</span>
         <span class="meta dim">${f.w ? `${f.w}×${f.h} · ` : ''}${fmtBytes(f.file.size)}</span>
         <span class="ops">
