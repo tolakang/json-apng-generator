@@ -960,3 +960,8 @@ dialog.wide { width: min(620px, 94vw); }
 .bg-custom[aria-pressed="true"] { background: var(--surface); box-shadow: var(--shadow-sm), 0 0 0 1px var(--border); }
 .bg-custom .bg-color { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
 .bg-custom:has(.bg-color:focus-visible) { box-shadow: var(--focus) !important; }
+
+/* Repeat sits right after the loop button and only shows while looping */
+.controls .pv-repeat { flex: none; height: 34px; }
+.controls .pv-repeat[hidden] { display: none; }
+@media (max-width: 640px) { .controls .pv-repeat { flex: none; justify-content: flex-start; } }

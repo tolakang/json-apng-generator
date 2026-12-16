@@ -283,15 +283,18 @@ class Card {
     const sf = $('.settings', el);
     $('.pv-fps', el).oninput = (e) => { if (e.target.value === '' || Number(e.target.value) <= 0) return; sf.fps.value = e.target.value; this.readForm(sf.fps); };
     $('.pv-fps', el).onchange = () => this.syncPlayerControls();
+    // Loop on: the Repeat field appears (empty = forever, a number = that many plays). Loop off: plays once.
     $('.pv-loops', el).oninput = (e) => {
       const n = Math.round(Number(e.target.value));
       this.settings.loop_count = e.target.value === '' || !(n >= 1) ? 0 : Math.min(999, n);
       this.applyLoop(); this.readForm(sf.loop_count);
     };
+    $('.pv-loops', el).onblur = () => this.syncPlayerControls();
     $('.pv-loop', el).onclick = () => {
-      // on = forever; off = play the number in Repeat (1 if it is empty)
-      this.settings.loop_count = this.settings.loop_count ? 0 : Math.max(1, Number($('.pv-loops', el).value) || 1);
+      const on = this.settings.loop_count !== 1;
+      this.settings.loop_count = on ? 1 : 0;
       this.applyLoop(); this.readForm(sf.loop_count);
+      if (!on) $('.pv-loops', el).focus();
     };
     $('.scrub', el).oninput = (e) => {
       const v = Number(e.target.value);
@@ -460,13 +463,16 @@ class Card {
   }
 
   syncPlayerControls() {
-    const s = this.settings; const el = this.el; const forever = !s.loop_count;
+    const s = this.settings; const el = this.el; const n = s.loop_count || 0;
     const fps = $('.pv-fps', el); if (document.activeElement !== fps) fps.value = s.fps ?? 24;
-    const loops = $('.pv-loops', el); if (document.activeElement !== loops) loops.value = forever ? '' : s.loop_count;
+    const loops = $('.pv-loops', el); const typing = document.activeElement === loops;
+    const on = n !== 1 || typing; // keep the field while someone types "1…"
+    if (!typing) loops.value = n > 1 ? n : '';
+    $('.pv-repeat', el).hidden = !on;
     const b = $('.pv-loop', el);
-    b.setAttribute('aria-pressed', String(forever));
-    b.title = forever ? 'Loop forever (click to play a set number of times)' : `Plays ${s.loop_count}× (click to loop forever)`;
-    b.setAttribute('aria-label', forever ? 'Loop forever' : `Loop off, plays ${s.loop_count} times`);
+    b.setAttribute('aria-pressed', String(on));
+    b.title = on ? 'Loop on: click to play once' : 'Plays once: click to loop';
+    b.setAttribute('aria-label', on ? (n ? `Loop, ${n} times` : 'Loop forever') : 'Loop off, plays once');
   }
 
   applyBg() {
