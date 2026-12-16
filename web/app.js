@@ -677,6 +677,7 @@ class Card {
   counter(i, n) {
     const pad = (v) => String(v).padStart(3, '0');
     $('.live-fps', this.el).innerHTML = `<b>${pad(Math.min(i + 1, n || 1))}</b> / ${pad(n || 1)}`;
+    $('.scrub', this.el).style.setProperty('--p', `${n > 1 ? (Math.min(i, n - 1) / (n - 1)) * 100 : 0}%`);
   }
 
   setPlaying(on) {
