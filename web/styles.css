@@ -1741,3 +1741,19 @@ svg.icon-replaced { display: none !important; }
   .settings .adv-grid > :nth-child(8) { grid-column: 2; grid-row: 6; }
   .settings .adv-grid > :nth-child(9) { grid-column: 2; grid-row: 7; }
 }
+/* round 2: every format chip is shown (unchosen ones outlined), no "Add format" menu */
+.formats label:not(:has(input:checked)) { display: inline-flex; background: var(--surface); border-color: var(--border); color: var(--text); }
+.formats label:not(:has(input:checked)):hover { border-color: var(--border-strong); }
+.add-format-wrap { display: none !important; }
+/* custom export scales: a field + Add, and each custom scale as an "on" chip with a ✕ */
+.more-sizes { margin-top: var(--s2); }
+.size-add { display: flex; gap: var(--s2); align-items: stretch; }
+.size-add .size-add-input { flex: 1; min-width: 0; }
+.size-add .size-add-input[aria-invalid="true"] { border-color: var(--err); }
+.size-add .size-add-btn { flex: none; min-width: 72px; }
+.chip.toggle.custom { gap: 6px; }
+.chip.toggle.custom svg { opacity: .75; }
+/* Loop: off by default; when on it is highlighted in the accent colour */
+.repeat-row .loop-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.repeat-row .loop-btn[aria-pressed="false"] { background: var(--surface); border-color: var(--border); color: var(--muted); }
+.chip.toggle.custom { display: inline-flex; align-items: center; } .chip.toggle.custom svg { flex: none; align-self: center; margin-top: 1px; }

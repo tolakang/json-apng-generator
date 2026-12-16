@@ -47,12 +47,11 @@ def launch(p):
 
 
 def add_formats(card, fmts):
-    """Turn formats on: the chips show only the chosen ones; the rest are in the "Add format" menu."""
+    """Turn formats on by clicking their chips (every format has a chip; chosen ones are dark with a tick)."""
     for fmt in fmts:
         if card.locator(f"input[name=fmt][value={fmt}]").is_checked():
             continue
-        card.locator(".add-format").click()
-        card.locator(f"[data-add-fmt={fmt}]").click()
+        card.locator(f".formats label:has(input[value={fmt}])").click()
         expect(card.locator(f"input[name=fmt][value={fmt}]")).to_be_checked()
 
 

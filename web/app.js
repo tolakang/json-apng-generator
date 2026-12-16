@@ -18,7 +18,7 @@ const PRESETS = {
   lossless: { quality: 100, effort: 3, max_colors: null },
 };
 const DEFAULTS = {
-  preset: 'balanced', formats: ['apng', 'webp', 'dotlottie'], quality: 80, fps: 24, loop_count: 0, effort: 2,
+  preset: 'balanced', formats: ['apng', 'webp', 'dotlottie'], quality: 80, fps: 24, loop_count: 1, effort: 2,
   width: null, height: null, scale_pct: null, fit: 'contain', target_kb: null, max_colors: null, dither: 'ordered',
   lottie_image: 'auto', delta: true, dedupe: true, reverse: false, pingpong: false, flatten: false, background: '#ffffff',
   sizes: '', scale_unit: 'pct', lock_aspect: true, thumb: 'm', frames_view: 'grid', base_density: 1, densities: [],
@@ -48,7 +48,12 @@ let seq = 0;
 
 /* ---------- storage ---------- */
 function loadSettings() {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(LS_SETTINGS) || '{}') }; } catch { return { ...DEFAULTS }; }
+  try {
+    const saved = JSON.parse(localStorage.getItem(LS_SETTINGS) || '{}');
+    // Loop used to start on; it now starts off. Settings saved before that change start off once too.
+    if (!saved.loop_v2) { delete saved.loop_count; saved.loop_v2 = true; }
+    return { ...DEFAULTS, ...saved };
+  } catch { return { ...DEFAULTS, loop_v2: true }; }
 }
 function saveSettings(s) { try { localStorage.setItem(LS_SETTINGS, JSON.stringify(s)); } catch { /* private mode */ } }
 const getToken = () => { try { return localStorage.getItem(LS_TOKEN) || ''; } catch { return ''; } };
@@ -209,8 +214,30 @@ class Card {
     $('.add-scale', el).onclick = (e) => {
       const box = $('.more-sizes', el); box.hidden = !box.hidden; this.moreSizes = !box.hidden;
       e.currentTarget.setAttribute('aria-expanded', String(!box.hidden)); this.applySizeChips();
-      if (!box.hidden) $('input[name=sizes]', el).focus();
+      if (!box.hidden) $('.size-add-input', el).focus();
     };
+    // A custom scale typed here becomes a chip in the Export scales row (click the chip to take it off).
+    const sizeIn = $('.size-add-input', el);
+    const addCustom = () => {
+      const txt = sizeIn.value.trim(); if (!txt) { sizeIn.removeAttribute('aria-invalid'); return; }
+      const add = parseSizes(txt);
+      if (!add.length) { sizeIn.setAttribute('aria-invalid', 'true'); return; }
+      const f = $('.settings', el); const have = parseSizes(f.sizes.value);
+      for (const k of add) if (Math.abs(k - 1) > 1e-4 && !have.some((h) => Math.abs(h - k) < 1e-4)) have.push(k);
+      f.sizes.value = have.map((k) => +k.toFixed(4)).join(',');
+      sizeIn.value = ''; sizeIn.removeAttribute('aria-invalid');
+      this.readForm(f.sizes);
+    };
+    sizeIn.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } };
+    sizeIn.oninput = () => sizeIn.removeAttribute('aria-invalid');
+    sizeIn.onchange = addCustom;
+    $('.size-add-btn', el).onclick = addCustom;
+    $('.chips[aria-label="Export scales"]', el).addEventListener('click', (e) => {
+      const c = e.target.closest('[data-custom]'); if (!c) return;
+      const f = $('.settings', el); const k = Number(c.dataset.custom);
+      f.sizes.value = parseSizes(f.sizes.value).filter((h) => Math.abs(h - k) > 1e-4).join(',');
+      this.readForm(f.sizes);
+    });
     // File size optimizer: the three words under the slider are buttons too.
     $$('[data-effort]', el).forEach((b) => { b.onclick = () => { const f = $('.settings', el); f.effort.value = b.dataset.effort; this.readForm(f.effort); }; });
     $('.cancel-job', el).onclick = () => this.cancel();
@@ -364,7 +391,6 @@ class Card {
     for (const k of ['delta', 'dedupe', 'reverse', 'pingpong', 'flatten']) f[k].checked = !!s[k];
     f.smooth.checked = s.dither !== 'none';
     f.limit_size.checked = !!s.target_kb; f.target_kb.disabled = !s.target_kb;
-    if (parseSizes(s.sizes).length || s.sizes) { $('.more-sizes', this.el).hidden = false; this.moreSizes = true; }
     this.applyLock(); this.applyThumb(); this.applyBg();
     this.caption();
   }
@@ -377,7 +403,7 @@ class Card {
       Object.assign(s, PRESETS[f.preset.value]);
       s.preset = f.preset.value;
       this.writeForm();
-    } else if (target && !NON_PRESET.includes(target.name)) {
+    } else if (target?.name && !NON_PRESET.includes(target.name)) {
       s.preset = 'custom';
       f.preset.value = 'custom';
     }
@@ -468,6 +494,14 @@ class Card {
     });
     $('.src-badge b', this.el).textContent = `@${base}x`;
     $('[data-density="4"]', this.el).hidden = !(this.moreSizes || base === 4 || (st.densities || []).includes(4));
+    // custom scales show as chips, on, before the "+" button
+    const row = $('.chips[aria-label="Export scales"]', this.el);
+    $$('.chip.custom', row).forEach((c) => c.remove());
+    const plus = $('.add-scale', row);
+    for (const k of parseSizes(st.sizes)) {
+      const v = +k.toFixed(4);
+      plus.insertAdjacentHTML('beforebegin', `<button type="button" class="chip toggle custom" data-custom="${v}" aria-pressed="true" aria-label="Custom scale ${v}x, click to take it off" title="Custom scale: click to take it off"><span>${v}x</span><svg data-icon="close" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`);
+    }
   }
 
   sizeCaption() {

@@ -40,11 +40,10 @@ def frame_menu(card, i, op):
 
 
 def add_formats(card, fmts):
-    """The chips show only the chosen formats; the rest are in the "Add format" menu."""
+    """Turn formats on by clicking their chips."""
     for fmt in fmts:
         if not card.locator(f"input[name=fmt][value={fmt}]").is_checked():
-            card.locator(".add-format").click()
-            card.locator(f"[data-add-fmt={fmt}]").click()
+            card.locator(f".formats label:has(input[value={fmt}])").click()
 
 
 def main():
@@ -137,12 +136,18 @@ def main():
             check("moving the slider clears the preset pills",
                   not any(card.locator("input[name=preset]").nth(i).is_checked() for i in range(4)))
             loops = lambda: page.evaluate("JSON.parse(localStorage.getItem('janimate:last-settings')).loop_count")
-            check("loop defaults to forever with no number shown", card.locator("input[name=loop_count]").is_hidden() and loops() == 0)
-            card.locator(".settings [data-loop]").click()
+            check("loop is off by default and shows the repeat count", card.locator("input[name=loop_count]").is_visible()
+                  and card.locator(".settings [data-loop]").get_attribute("aria-pressed") == "false")
             card.locator("input[name=loop_count]").fill("3")
             check("loop off stores the repeat count", loops() == 3)
             card.locator(".settings [data-loop]").click()
             check("loop on hides the count and stores 0", card.locator("input[name=loop_count]").is_hidden() and loops() == 0)
+            card.locator(".add-scale").click()
+            card.locator(".size-add-input").fill("0.5")
+            card.locator(".size-add-input").press("Enter")
+            check("custom scale becomes a chip", card.locator(".chip.custom").all_inner_texts() == ["0.5x"], str(card.locator(".chip.custom").all_inner_texts()))
+            card.locator(".chip.custom").click()
+            check("clicking the custom chip takes it off", card.locator(".chip.custom").count() == 0)
             check("advanced options open by default", card.locator("details.advanced").get_attribute("open") is not None)
             card.locator("input[name=flatten]").check()
             card.locator("input[name=background]").fill("#336699")
