@@ -15,7 +15,7 @@ export const ICONS = [
   ['App', [
     ['folder', 'Saved projects'], ['sun', 'Light theme, white background'], ['moon', 'Dark theme, black background'],
     ['chevron-down', 'Menus and collapse'], ['shield', 'Admin option'], ['image', 'Card title'],
-    ['save', 'Save'], ['duplicate', 'Duplicate'], ['close', 'Close, remove, clear'], ['edit', 'Editable value'],
+    ['save', 'Save'], ['duplicate', 'Duplicate'], ['close', 'Close, remove, clear'],
   ]],
   ['Frames', [
     ['upload', 'Drop frames'], ['grid', 'Grid view'], ['list', 'List view'], ['more', 'Frame menu (⋮)'],

@@ -508,7 +508,6 @@ class Card {
     const s = this.settings; const el = this.el; const n = s.loop_count || 0; const forever = !n;
     if (n) this.lastRepeat = n;
     const pv = $('.pv-fps', el); if (document.activeElement !== pv) pv.value = +(Number(s.fps) || 24).toFixed(2);
-    pv.style.width = `calc(${Math.max(2, String(pv.value).length)}ch + 12px)`;
     const b = $('.pv-loop', el);
     b.setAttribute('aria-pressed', String(forever));
     b.title = forever ? 'Loops forever: click to set how many times' : `Plays ${n}×: click to loop forever`;
