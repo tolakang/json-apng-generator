@@ -1692,3 +1692,22 @@ svg.icon-replaced { display: none !important; }
   .settings > section.sgroup:nth-of-type(3) { grid-row: 4; }
   .settings > .quality-box { grid-row: 2 / span 3; }
 }
+/* part titles in capitals */
+.part-title, .outputs .results-head .sec-title { text-transform: uppercase; letter-spacing: .04em; }
+/* desktop: Clear frames is a normal-width button, not full width */
+@media (min-width: 960px) { .frames-block .clear { align-self: flex-start; width: auto; padding-inline: var(--s5); } }
+.fit-pic svg, .fit-pic .icon-mask { width: 60px; height: 56px; }
+.export-row .cancel-job[hidden] { display: none !important; }
+/* desktop: Fit and Images inside Lottie sit side by side under the switches */
+@media (min-width: 721px) {
+  .settings .adv-grid > .adv.wide.fit-row { grid-column: 1; margin-top: var(--s3); }
+  .settings .adv-grid > .adv.wide:not(.fit-row) { grid-column: 2; margin-top: var(--s3); }
+}
+/* phone: Generated files head stacks — title, expiry note, then the two buttons side by side */
+@media (max-width: 720px) {
+  .outputs .results-head { flex-wrap: wrap; row-gap: var(--s2); }
+  .outputs .results-head > h3 { flex: 1 1 100%; }
+  .outputs .results-head > .expiry { flex: 1 1 100%; margin: 0; white-space: normal; }
+  .outputs .results-head > .spacer { display: none; }
+  .outputs .results-head > .btn { flex: 1 1 0; justify-content: center; margin-top: var(--s2); }
+}

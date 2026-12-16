@@ -891,7 +891,7 @@ class Card {
       const ICON = {
         eye: '<svg data-icon="play" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4.5v15l13-7.5z"/></svg>',
         down: '<svg data-icon="download" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
-        del: '<svg data-icon="close" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+        del: '<svg data-icon="trash" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
       };
       // One box per size. With several sizes each box folds; on phones only the first starts open.
       const wide = matchMedia('(min-width: 641px)').matches;
@@ -989,8 +989,8 @@ class Card {
     const gen = $('.generate', this.el); gen.disabled = !this.canGenerate();
     $('.add-format-wrap', this.el).hidden = this.settings.formats.length >= 4;
     const busy = this.status === 'running' || this.status === 'queued'; const k = this.assetCount();
-    gen.innerHTML = `<span>${busy ? 'Exporting…' : k ? `Export ${k} ${k === 1 ? 'asset' : 'assets'}` : 'Export'}</span>`;
-    const cx = $('.cancel-job', this.el); cx.disabled = !busy; cx.title = busy ? 'Stop this export' : 'Stops an export while it runs';
+    gen.innerHTML = `<span>${busy ? 'Exporting…' : this.status === 'done' && k ? 'Export again' : k ? `Export ${k} ${k === 1 ? 'asset' : 'assets'}` : 'Export'}</span>`;
+    const cx = $('.cancel-job', this.el); cx.disabled = !busy; cx.hidden = !busy; cx.title = busy ? 'Stop this export' : 'Stops an export while it runs';
     this.el.classList.toggle('no-frames', !this.frames.length);
     const hint = !this.frames.length ? 'Add frames above to generate.'
       : !this.settings.formats.length ? 'Pick at least one output format.' : '';
