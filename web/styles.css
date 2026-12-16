@@ -1646,3 +1646,20 @@ svg.icon-replaced { display: none !important; }
   .settings > .export-row .cancel-job { flex: none; width: auto; min-width: 110px; }
   .settings > .gen-hint { text-align: right; }
 }
+
+/* ---------- Frames + Preview in one card ---------- */
+.card-body { grid-template-areas: "work" "settings" "outputs"; grid-template-columns: minmax(0, 1fr); }
+.card-body > .media > .workspace { grid-area: work; display: grid; grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "preview" "frames";
+  background: var(--card-media); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
+.workspace > :is(.frames-block, .preview-block) { background: transparent !important; border: 0 !important; border-radius: 0 !important; padding: var(--s5); }
+.workspace > .frames-block { grid-area: frames; border-top: 1px solid var(--border) !important; }
+.workspace > .preview-block { grid-area: preview; }
+@media (min-width: 960px) {
+  .card-body { grid-template-areas: "work" "settings" "outputs"; }
+  .card-body > .media > .workspace { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "frames preview"; }
+  .workspace > .frames-block { border-top: 0 !important; border-right: 1px solid var(--border) !important; }
+  .card.no-frames .workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "frames"; }
+  .card.no-frames .workspace > .frames-block { border-right: 0 !important; }
+}
+@media (max-width: 640px) { .workspace > :is(.frames-block, .preview-block) { padding: var(--s4); } }
