@@ -68,7 +68,7 @@ pub fn build(
         if b < a {
             chosen = (patch, "patch");
         } else {
-            notes.push(format!("lottie: patch layers were not smaller ({b} vs {a} bytes); using full frames"));
+            notes.push(format!("Lottie: whole frames were smaller than base + changes layers ({a} vs {b} bytes), so whole frames were used"));
         }
     } else if s.delta && !opaque {
         notes.push("Lottie: the frames are transparent, so each frame is stored whole (the smaller background + changes layout only works on opaque frames)".into());

@@ -1741,3 +1741,44 @@ svg.icon-replaced { display: none !important; }
   .settings .adv-grid > :nth-child(8) { grid-column: 2; grid-row: 6; }
   .settings .adv-grid > :nth-child(9) { grid-column: 2; grid-row: 7; }
 }
+/* round 2: every format chip is shown (unchosen ones outlined), no "Add format" menu */
+.formats label:not(:has(input:checked)) { display: inline-flex; background: var(--surface); border-color: var(--border); color: var(--text); }
+.formats label:not(:has(input:checked)):hover { border-color: var(--border-strong); }
+.add-format-wrap { display: none !important; }
+/* custom export scales: a field + Add, and each custom scale as an "on" chip with a ✕ */
+.more-sizes { margin-top: var(--s2); }
+.size-add { display: flex; gap: var(--s2); align-items: stretch; }
+.size-add .size-add-input { flex: 1; min-width: 0; }
+.size-add .size-add-input[aria-invalid="true"] { border-color: var(--err); }
+.size-add .size-add-btn { flex: none; min-width: 72px; }
+.chip.toggle.custom { gap: 6px; }
+.chip.toggle.custom svg { opacity: .75; }
+/* Loop: off by default; when on it is highlighted in the accent colour */
+.repeat-row .loop-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.repeat-row .loop-btn[aria-pressed="false"] { background: var(--surface); border-color: var(--border); color: var(--muted); }
+.chip.toggle.custom { display: inline-flex; align-items: center; } .chip.toggle.custom svg { flex: none; align-self: center; margin-top: 1px; }
+.strip:not([data-view="list"]) .thumb .ops.to-right { right: auto; left: 4px; }
+/* ---- audit fixes (WCAG 2.2 AA) ---- */
+/* 1.4.3: accent and green text on light backgrounds reached only 3.0–4.4:1; a darker ink of the same
+   colour is used for small text (icons and large text keep the brand colour) */
+:root { --accent-text: color-mix(in srgb, var(--accent) 70%, #000); --ok: #0f7a45; }
+:root[data-theme="dark"] { --accent-text: var(--accent); --ok: #4cc38a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --accent-text: var(--accent); --ok: #4cc38a; } }
+.preset-pills .seg-btn:has(input:checked), .preset-pills .seg-btn:has(input:checked) span,
+.fit-pic:has(input:checked) small, .you, .bs-pill, .e-labels button[aria-pressed="true"] { color: var(--accent-text); }
+/* 1.4.11 / 2.4.7: the focus ring was the accent at 35 % (about 1.5:1 on white); now a solid ring with a gap */
+:root { --focus: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+/* 2.5.8: targets under 24 × 24 px */
+.src-badge { min-height: 24px; }
+.e-labels button { min-height: 24px; padding: 4px 2px; }
+#brand-dark-auto { min-height: 24px; }
+.kebab { min-width: 24px; min-height: 24px; }
+@media (max-width: 640px) { .kebab { width: 28px; height: 28px; } }
+input[type="range"] { min-height: 24px; }
+.adv input[type="color"] { min-width: 28px; min-height: 24px; }
+/* the "·" before the expiry note is drawn by CSS, so it can go when the note wraps to its own line */
+.expiry:not(:empty)::before { content: "· "; }
+@media (max-width: 720px) { .outputs .results-head > .expiry::before { content: none; } }
+/* sliders: a 24px tall hit area (WCAG 2.5.8) without moving the thumb; the extra height is taken back with negative margins */
+.q-slider input[type="range"] { height: 24px; bottom: calc(10px - (24px - var(--thumb)) / 2); }
+.e-slider input[type="range"] { height: 24px; margin-top: calc(1px + (var(--thumb) - 24px) / 2); margin-bottom: calc((var(--thumb) - 24px) / 2); }
