@@ -283,18 +283,19 @@ class Card {
     const sf = $('.settings', el);
     $('.pv-fps', el).oninput = (e) => { if (e.target.value === '' || Number(e.target.value) <= 0) return; sf.fps.value = e.target.value; this.readForm(sf.fps); };
     $('.pv-fps', el).onchange = () => this.syncPlayerControls();
-    // Loop on: the Repeat field appears (empty = forever, a number = that many plays). Loop off: plays once.
+    // Loop on: plays forever, no field. Loop off: the Repeat field appears and sets how many plays (1 or more).
     $('.pv-loops', el).oninput = (e) => {
       const n = Math.round(Number(e.target.value));
-      this.settings.loop_count = e.target.value === '' || !(n >= 1) ? 0 : Math.min(999, n);
+      if (!(n >= 1)) return; // keep the last number while the field is being edited
+      this.settings.loop_count = Math.min(999, n);
       this.applyLoop(); this.readForm(sf.loop_count);
     };
     $('.pv-loops', el).onblur = () => this.syncPlayerControls();
     $('.pv-loop', el).onclick = () => {
-      const on = this.settings.loop_count !== 1;
-      this.settings.loop_count = on ? 1 : 0;
+      const forever = !this.settings.loop_count;
+      this.settings.loop_count = forever ? Math.max(1, this.lastRepeat || 1) : 0;
       this.applyLoop(); this.readForm(sf.loop_count);
-      if (!on) $('.pv-loops', el).focus();
+      if (forever) $('.pv-loops', el).select();
     };
     $('.scrub', el).oninput = (e) => {
       const v = Number(e.target.value);
@@ -463,16 +464,15 @@ class Card {
   }
 
   syncPlayerControls() {
-    const s = this.settings; const el = this.el; const n = s.loop_count || 0;
+    const s = this.settings; const el = this.el; const n = s.loop_count || 0; const forever = !n;
+    if (n) this.lastRepeat = n;
     const fps = $('.pv-fps', el); if (document.activeElement !== fps) fps.value = s.fps ?? 24;
-    const loops = $('.pv-loops', el); const typing = document.activeElement === loops;
-    const on = n !== 1 || typing; // keep the field while someone types "1…"
-    if (!typing) loops.value = n > 1 ? n : '';
-    $('.pv-repeat', el).hidden = !on;
+    const loops = $('.pv-loops', el); if (document.activeElement !== loops && n) loops.value = n;
+    $('.pv-repeat', el).hidden = forever;
     const b = $('.pv-loop', el);
-    b.setAttribute('aria-pressed', String(on));
-    b.title = on ? 'Loop on: click to play once' : 'Plays once: click to loop';
-    b.setAttribute('aria-label', on ? (n ? `Loop, ${n} times` : 'Loop forever') : 'Loop off, plays once');
+    b.setAttribute('aria-pressed', String(forever));
+    b.title = forever ? 'Loops forever: click to set how many times' : `Plays ${n}×: click to loop forever`;
+    b.setAttribute('aria-label', forever ? 'Loop forever' : `Loop off, plays ${n} times`);
   }
 
   applyBg() {
