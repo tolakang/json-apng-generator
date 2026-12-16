@@ -52,6 +52,10 @@
 | GET/POST | `/api/projects` | list / save a project (multipart `project` JSON + `frames`) |
 | GET/POST/DELETE | `/api/projects/{id}` | open / overwrite / delete a saved project |
 | GET | `/api/projects/{id}/frames/{n}` | one saved frame |
+| GET | `/api/branding` | public: `{accent, accent_dark, icons, version}` |
+| GET | `/api/branding/icons/{name}` | public: one replacement icon (SVG) |
+| PUT/DELETE | `/api/branding` | admin: set the brand colours / reset everything |
+| PUT/DELETE | `/api/branding/icons/{name}` | admin: upload a replacement SVG (≤ 64 KB, checked) / remove it |
 | GET | `/api/info` | version, limits, `ttl_min`, `auth_required`, `accounts`, `signup`, `projects` (public) |
 | GET | `/healthz` | `ok` (public) |
 
@@ -63,7 +67,7 @@ Accounts (`crates/server/src/accounts.rs`, on when `JANIMATE_DATA_DIR` is set): 
 sessions in memory behind an HttpOnly SameSite=Strict cookie `fc_session` (7 days). The `auth` middleware
 puts an `Identity` (Open / Token / User) on each request; jobs remember their owner and a member only sees
 their own (others get 404); admins and the shared token see all. Public: `/api/info`, `/api/me`, `/api/login`,
-`/api/logout`, `/api/register`, `/api/jobs/{id}/discard`. Admin only: `/api/users*`.
+`/api/logout`, `/api/register`, `/api/jobs/{id}/discard`. Admin only: `/api/users*` and changing `/api/branding*` (reading it is public).
 Sign-up (`POST /api/register`, off with `JANIMATE_SIGNUP=0`) adds a member with `pending: true`; a pending user
 cannot sign in (403 "waiting for an admin") until an admin sends `PATCH /api/users/{id} {"pending": false}`;
 rejecting is `DELETE`. At most 50 sign-ups wait at once. Guards: no one can disable, demote or delete themselves, and the

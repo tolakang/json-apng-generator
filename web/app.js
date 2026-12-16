@@ -254,6 +254,7 @@ class Card {
         const st = this.settings; st.base_density = Number(btn.dataset.base);
         st.densities = (st.densities || []).filter((d) => d !== st.base_density);
         this.readForm({ name: 'base' });
+        $('.src-menu', el).hidden = true; $('.src-badge', el).setAttribute('aria-expanded', 'false');
       };
     });
     $$('[data-density]', el).forEach((c) => {

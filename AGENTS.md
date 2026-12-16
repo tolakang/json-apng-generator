@@ -20,10 +20,12 @@ crates/server/    axum 0.8 API + rust-embed UI (lib) and `janimate` bin (serve |
   src/lib.rs        routes, auth middleware, job store + reaper, security headers
   src/accounts.rs   users.json, Argon2id, sessions, roles, sign-up approval
   src/projects.rs   saved projects on disk (per owner, quota)
+  src/branding.rs   brand colour + replacement icons (SVG checked before saving)
   tests/api.rs      API tests (jobs, accounts, sign-up, projects, expiry)
 web/              dependency-free ES-module UI + PWA (no build step); vendor/dotlottie-web (MIT)
   app.js            cards, frames, preview, results, expiry, cleanup on leave
   accounts.js       sign-in / sign-up, account menu, Users dashboard
+  brand.js          Branding page (admin): brand colour + replacement SVG icons
   projects.js       saved projects (server API or IndexedDB)
   theme.js          theme before first paint + one-time FrameCraft→janimate localStorage move
 src-tauri/        Tauri 2 desktop/mobile shell (NOT part of the cargo workspace)

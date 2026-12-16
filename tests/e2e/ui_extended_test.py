@@ -30,7 +30,21 @@ def check(name, cond, detail=""):
 
 
 def names(card):
-    return card.locator(".thumb .meta[title]").all_inner_texts()
+    return card.locator(".thumb .meta:not(.dim)").all_inner_texts()
+
+
+def frame_menu(card, i, op):
+    """Open frame i's ⋮ menu and pick an action (show, replace, del)."""
+    card.locator(".thumb").nth(i).locator(".kebab").click()
+    card.locator(f".thumb.open [data-op={op}]").click()
+
+
+def add_formats(card, fmts):
+    """The chips show only the chosen formats; the rest are in the "Add format" menu."""
+    for fmt in fmts:
+        if not card.locator(f"input[name=fmt][value={fmt}]").is_checked():
+            card.locator(".add-format").click()
+            card.locator(f"[data-add-fmt={fmt}]").click()
 
 
 def main():
@@ -72,7 +86,7 @@ def main():
             expect(card).to_be_visible()
             # --- accessibility basics ---
             unlabeled = page.evaluate("""() => [...document.querySelectorAll('.card input:not([type=file]), .card select, button')]
-                .filter(el => !(el.labels && el.labels.length) && !el.getAttribute('aria-label') && !el.textContent.trim())
+                .filter(el => !el.closest('[hidden]') && !(el.labels && el.labels.length) && !el.getAttribute('aria-label') && !el.textContent.trim())
                 .map(el => el.outerHTML.slice(0, 80))""")
             check("every control has an accessible name", not unlabeled, str(unlabeled[:3]))
             page.locator("body").click(position={"x": 5, "y": 5})
@@ -89,74 +103,70 @@ def main():
             check("drop zone opens file chooser from keyboard", True)
             check("card name taken from files", card.locator(".name").input_value() == "ball", card.locator(".name").input_value())
 
-            # --- frame operations ---
+            # --- frame operations (⋮ menu on each tile, drag to reorder) ---
             first = os.path.basename(BALL[0])
-            card.locator(".thumb").nth(0).locator("[data-op=right]").click()
-            check("move right", names(card)[1] == first, str(names(card)[:2]))
-            card.locator(".thumb").nth(1).locator("[data-op=del]").click()
+            frame_menu(card, 0, "del")
             expect(card.locator(".thumb")).to_have_count(len(BALL) - 1)
             check("delete frame", first not in names(card))
             with page.expect_file_chooser() as fc:
-                card.locator(".thumb").nth(0).locator("[data-op=replace]").click()
+                frame_menu(card, 0, "replace")
             fc.value.set_files(BALL[0])
             check("replace frame", names(card)[0] == first and card.locator(".thumb").count() == len(BALL) - 1,
                   f"{names(card)[0]} count={card.locator('.thumb').count()}")
+            check("drop box hidden once there are frames", card.locator(".drop").is_hidden())
             opened = []
             on_fc = opened.append
             page.on("filechooser", on_fc)
-            card.locator(".pick-files").click()
+            card.locator(".add-tile button").click()
             page.wait_for_timeout(300)
-            check("Choose files opens exactly one picker", len(opened) == 1, str(len(opened)))
+            check("Add frame tile opens exactly one picker", len(opened) == 1, str(len(opened)))
             page.remove_listener("filechooser", on_fc)
-            src = card.locator(".thumb").nth(0)
-            dst = card.locator(".thumb").nth(3)
             before = names(card)
-            src.drag_to(dst)
+            card.locator(".thumb").nth(0).drag_to(card.locator(".thumb").nth(3))
             after = names(card)
             check("drag reorder", after != before and after[3] == before[0], f"{before[:4]} -> {after[:4]}")
-            card.locator(".rev").click()
-            check("reverse", names(card)[0] == after[-1])
-            card.locator(".sort").click()
-            check("natural sort", names(card) == sorted(names(card)))
+            check("moved frame is marked", "→" in card.locator(".thumb").nth(3).locator(".idx").inner_text())
 
-            # --- presets and settings ---
+            # --- quality presets, loop, advanced options ---
             card.locator("input[name=preset][value='lossless']").check()
             check("lossless preset sets quality 100", card.locator("input[name=quality]").input_value() == "100")
             check("quality caption updates", "Lossless" in card.locator(".caption").inner_text())
             card.locator("input[name=preset][value='mobile-tiny']").check()
-            check("mobile-tiny sets max colours", card.locator("input[name=max_colors]").input_value() == "96")
+            check("Tiny sets max colours", card.locator("input[name=max_colors]").input_value() == "96")
             card.locator("input[name=quality]").fill("70")
-            check("editing quality switches preset to Custom", card.locator("input[name=preset][value=custom]").is_checked())
+            check("moving the slider clears the preset pills",
+                  not any(card.locator("input[name=preset]").nth(i).is_checked() for i in range(4)))
             loops = lambda: page.evaluate("JSON.parse(localStorage.getItem('janimate:last-settings')).loop_count")
-            check("repeat defaults to Forever with no number shown", card.locator("input[name=loop_count]").is_hidden() and loops() == 0)
-            card.locator("[data-loop=count]").click()
+            check("loop defaults to forever with no number shown", card.locator("input[name=loop_count]").is_hidden() and loops() == 0)
+            card.locator(".settings [data-loop]").click()
             card.locator("input[name=loop_count]").fill("3")
-            check("Set times stores the count", loops() == 3)
-            card.locator("[data-loop=forever]").click()
-            check("Forever hides the count and stores 0", card.locator("input[name=loop_count]").is_hidden() and loops() == 0)
-            card.locator("details.advanced summary").click()
+            check("loop off stores the repeat count", loops() == 3)
+            card.locator(".settings [data-loop]").click()
+            check("loop on hides the count and stores 0", card.locator("input[name=loop_count]").is_hidden() and loops() == 0)
+            check("advanced options open by default", card.locator("details.advanced").get_attribute("open") is not None)
             card.locator("input[name=flatten]").check()
             card.locator("input[name=background]").fill("#336699")
             card.locator("input[name=pingpong]").check()
             card.locator("input[name=width]").fill("96")
-            card.locator("input[name=effort][value='1']").check()
+            card.locator("[data-effort='1']").click()
+            card.locator("input[name=limit_size]").check()
             card.locator("input[name=target_kb]").fill("30")
-            for f in ["apng", "webp", "dotlottie", "lottie"]:
-                card.locator(f"input[name=fmt][value={f}]").check()
+            add_formats(card, ["apng", "webp", "dotlottie", "lottie"])
             card.locator(".generate").click()
             expect(card.locator(".pill")).to_have_text("Done", timeout=120_000)
             stats = card.locator(".results .sz").last.inner_text()
             check("ping-pong + width applied", "96×96" in stats and "→" in stats, stats)
             sizes = page.evaluate("""() => [...document.querySelectorAll('.card:first-child .result .sz')].map(e => e.textContent)""")
             check("4 results with sizes", len(sizes) == 4, str(sizes))
-            img_px = page.evaluate("""async () => { const r = await fetch(document.querySelector('.card .result a').href);
+            img_px = page.evaluate("""async () => { const r = await fetch(document.querySelector('.card .result a[download]').href);
                 const b = await createImageBitmap(await r.blob()); const c = new OffscreenCanvas(b.width, b.height);
                 const g = c.getContext('2d'); g.drawImage(b, 0, 0); const d = g.getImageData(0, 0, 1, 1).data; return [...d]; }""")
             check("flatten colour applied (corner = #336699)", abs(img_px[0] - 0x33) < 8 and abs(img_px[2] - 0x99) < 8 and img_px[3] == 255, str(img_px))
+            check("button says Export again after export", card.locator(".generate").inner_text() == "Export again")
             card.locator("input[name=fps]").fill("12")
             check("changing settings marks results stale", card.locator(".pill").inner_text() == "Ready")
 
-            # --- size tools: aspect lock, scale in ×, several export sizes, deleting results ---
+            # --- size tools: aspect lock, export scales, deleting results ---
             cap = card.locator(".size-caption")
             card.locator("input[name=width]").fill("200")
             check("aspect lock fills height", card.locator("input[name=height]").input_value() == "200")
@@ -165,55 +175,49 @@ def main():
             card.locator("input[name=height]").fill("100")
             check("unlocked height leaves width", card.locator("input[name=width]").input_value() == "200")
             card.locator(".link").click()
-            card.locator("input[name=scale_unit][value='x']").check()
-            card.locator("input[name=scale]").fill("0.5")
-            check("scale clears width/height", card.locator("input[name=width]").input_value() == "" and card.locator("input[name=height]").input_value() == "")
-            check("scale 0.5× gives 128×128", "Size: 128×128 px" in cap.inner_text(), cap.inner_text())
-            card.locator("input[name=scale_unit][value='pct']").check()
-            check("unit switch shows 50 %", card.locator("input[name=scale]").input_value() == "50")
+            card.locator("input[name=width]").fill("")
+            card.locator("input[name=height]").fill("")
+            card.locator(".src-badge").click()
             card.locator("[data-base='4']").click()
             card.locator("[data-density='2']").click()
             card.locator("[data-density='1']").click()
-            check("density chips give @4x/@2x/@1x sizes", "@4x 128×128 · @2x 64×64 · @1x 32×32" in cap.inner_text(), cap.inner_text())
-            check("own density chip is always on", card.locator("[data-density='4']").get_attribute("aria-pressed") == "true")
+            check("scale chips give @4x/@2x/@1x sizes", "@4x 256 × 256 · @2x 128 × 128 · @1x 64 × 64" in cap.inner_text(), cap.inner_text())
+            check("own scale chip is always on", card.locator("[data-density='4']").get_attribute("aria-pressed") == "true")
             card.locator("input[name=flatten]").uncheck()
             card.locator("input[name=pingpong]").uncheck()
-            card.locator("input[name=target_kb]").fill("")
+            card.locator("input[name=limit_size]").uncheck()
             for f in ["webp", "dotlottie", "lottie"]:
-                card.locator(f"input[name=fmt][value={f}]").uncheck()
+                card.locator(f"input[name=fmt][value={f}]").uncheck(force=True)
             card.locator(".generate").click()
             expect(card.locator(".pill")).to_have_text("Done", timeout=120_000)
             fnames = card.locator(".result .fname").all_inner_texts()
             check("3 sizes exported with @Nx names", fnames == ["ball@4x.png", "ball@2x.png", "ball@1x.png"], str(fnames))
             check("results grouped by size", card.locator(".group-head").count() == 3)
-            dims = page.evaluate("""async () => Promise.all([...document.querySelectorAll('.card:first-child .result a')].map(async (a) => {
+            dims = page.evaluate("""async () => Promise.all([...document.querySelectorAll('.card:first-child .result a[download]')].map(async (a) => {
                 const b = await createImageBitmap(await (await fetch(a.href)).blob()); return [b.width, b.height]; }))""")
-            check("files have the right pixel sizes", dims == [[128, 128], [64, 64], [32, 32]], str(dims))
+            check("files have the right pixel sizes", dims == [[256, 256], [128, 128], [64, 64]], str(dims))
             card.locator(".result", has_text="ball@2x.png").locator("[data-delete]").click()
             expect(card.locator(".result")).to_have_count(2)
-            gone = page.evaluate("""async () => (await fetch(document.querySelector('.card:first-child .result a').href.replace('ball@4x', 'ball@2x').replace('ball%404x', 'ball%402x'), { cache: 'no-store' })).status""")
+            gone = page.evaluate("""async () => (await fetch(document.querySelector('.card:first-child .result a[download]').href.replace('ball@4x', 'ball@2x').replace('ball%404x', 'ball%402x'), { cache: 'no-store' })).status""")
             check("deleted file is gone on the server", gone == 404, str(gone))
             card.locator(".clear-results").click()
             expect(card.locator(".result")).to_have_count(0)
             check("Delete all clears results and header", card.locator(".results-head").is_hidden() and card.locator(".pill").inner_text() == "Ready")
-            check("Delete all disables Download all", page.locator("#download-all").is_disabled())
             card.locator("[data-density='2']").click()
             card.locator("[data-density='1']").click()
+            card.locator(".src-badge").click()
             card.locator("[data-base='1']").click()
-            check("toggling chips off leaves one size", "Size: " in cap.inner_text(), cap.inner_text())
-            card.locator("input[name=scale]").fill("")
-            for f in ["webp", "dotlottie"]:
-                card.locator(f"input[name=fmt][value={f}]").check()
+            check("toggling chips off leaves one size", "Output resolution: 256 × 256 px" in cap.inner_text(), cap.inner_text())
+            add_formats(card, ["webp", "dotlottie"])
             card.locator("input[name=fps]").fill("12")
 
             # --- frames as a list, then back to the grid ---
             card.locator("[data-fview=list]").click()
-            check("list view shows names", card.locator(".strip[data-view=list] .thumb .meta").first.is_visible()
-                  and card.locator(".size-seg").is_hidden())
-            check("list view keeps frame actions", card.locator(".thumb [data-op=del]").first.is_visible())
+            check("list view shows names", card.locator(".strip[data-view=list] .thumb .meta").first.is_visible())
+            check("list view shows frame actions inline", card.locator(".thumb [data-op=del]").first.is_visible())
             card.screenshot(path=os.path.join(SHOTS, "frames-list.png"))
             card.locator("[data-fview=grid]").click()
-            check("grid view shows actions, not names", card.locator(".thumb [data-op=replace]").first.is_visible()
+            check("grid view shows actions, not names", card.locator(".thumb .kebab").first.is_visible()
                   and card.locator(".thumb .meta").first.is_hidden())
 
             # --- save a project in this browser (no data folder on this server) and reopen it ---
@@ -242,8 +246,9 @@ def main():
             expect(page.locator(".card")).to_have_count(1)
 
             # --- error paths ---
-            page.locator("#new-card").click()
+            card.locator(".dup").click()
             c3 = page.locator(".card").nth(1)
+            c3.locator(".clear").click()
             garbage = os.path.join(tmp, "broken.png")
             open(garbage, "wb").write(b"this is not a png")
             c3.locator(".file-input").set_input_files(garbage)
@@ -258,12 +263,11 @@ def main():
             check("oversized upload blocked with a clear message", "MB" in c3.locator(".error").inner_text(), c3.locator(".error").inner_text())
             c3.locator(".clear").click()
             for f in ["apng", "webp", "dotlottie", "lottie"]:
-                c3.locator(f"input[name=fmt][value={f}]").uncheck()
+                if c3.locator(f"input[name=fmt][value={f}]").is_checked():
+                    c3.locator(f"input[name=fmt][value={f}]").uncheck(force=True)
             c3.locator(".file-input").set_input_files(BALL[:2])
-            check("no formats → Generate disabled", c3.locator(".generate").is_disabled())
-            # restore remembered formats for later runs
-            for f in ["apng", "webp", "dotlottie"]:
-                c3.locator(f"input[name=fmt][value={f}]").check()
+            check("no formats → Export disabled", c3.locator(".generate").is_disabled())
+            add_formats(c3, ["apng", "webp", "dotlottie"])  # restore remembered formats for later runs
 
             # --- wrong token → dialog again ---
             page.evaluate("localStorage.setItem('janimate:token', 'wrong')")

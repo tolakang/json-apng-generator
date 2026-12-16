@@ -44,6 +44,12 @@ People can also **create their own account** from the sign-in page. It stays "Wa
 admin presses Approve (or Reject) on the Users page; the Users link shows how many are waiting. Turn this off
 with `JANIMATE_SIGNUP=0` if only admins should add people.
 
+**Branding** (needs `JANIMATE_DATA_DIR`): admins open **Branding** in the top bar to set the brand colour for
+light and dark mode and to replace icons with their own SVGs. It is stored in `<data dir>/branding/`
+(`branding.json` and `icons/<name>.svg`). Anyone may read it (`GET /api/branding`); only admins may change it.
+Uploaded SVGs are at most 64 KB and are refused if they hold scripts, event handlers or outside links.
+Back the folder up with the rest of the data folder.
+
 **Saved projects** (needs `JANIMATE_DATA_DIR`) are kept in `<data dir>/projects/<person>/`: frames and settings
 only, never generated files. Each person may use `JANIMATE_PROJECT_QUOTA_MB` (500). Without a data folder,
 projects are saved in the browser instead. Generated files are deleted `JANIMATE_TTL_MIN` (60) minutes after they

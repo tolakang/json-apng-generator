@@ -9,7 +9,7 @@ CLI; a Tauri 2 shell packages the same thing as a desktop and Android app (iOS n
 More screens: [phone](docs/screenshots/mobile-390-2-generated-dotlottie.png) ·
 [sign-in](docs/screenshots/sign-in.png) · [sign-up](docs/screenshots/phone-sign-up.png) ·
 [Users page](docs/screenshots/users-pending.png) · [saved projects](docs/screenshots/projects.png) ·
-[frame list view](docs/screenshots/frames-list.png).
+[frame list view](docs/screenshots/frames-list.png) · [Branding page](docs/screenshots/desktop-branding.png).
 
 janimate was called FrameCraft until December 2026. Old `FRAMECRAFT_*` settings still work (see
 [Renamed from FrameCraft](docs/DEPLOY.md#renamed-from-framecraft)).
@@ -48,15 +48,22 @@ docker compose up -d                                       # or the Docker image
   clips, per-asset codec Auto/PNG/WebP/JPEG.
 - **Quality:** 1–100 (100 = pixel-exact lossless), effort 1–3, optional target size in KB (quality is
   binary-searched). Hard rule: a lossy file is never shipped if the lossless one is smaller.
-- **Web UI:** many project cards (batch/queue), folder drag-and-drop, thumbnail strip with reorder/replace/
-  delete, preview player, output previews (incl. a vendored dotLottie player), presets, dark/light theme,
-  PWA, "Generate all" with a worker pool, "Download all" as one zip, settings remembered.
+- **Web UI:** each animation is a card in three parts: **Frames & preview** (frame tiles with a ⋮ menu for
+  preview/replace/delete, drag to reorder, an Add frame tile, and the player beside them on desktop or above
+  them on phones), **Outputs** (Formats, Dimensions & scaling, Playback, Compression & file size, Advanced
+  options) and **Generated files** (play, download or delete each file, Delete all, Download all as one zip).
+  The drop box shows only while a card has no frames. The Export button says "Exporting…" while it runs and
+  "Export again" afterwards; Cancel shows only during an export. Output previews include a vendored dotLottie
+  player; dark/light theme, PWA, settings remembered.
 - **Saved projects:** a card's Save button keeps its frames and settings (never the generated files). On a
   server with a data folder they are saved per person on the server; otherwise in the browser.
 - **Generated files are temporary:** deleted 1 hour after they finish (`JANIMATE_TTL_MIN`), and at once when
   the page is closed or reloaded without saving. Each card shows when its files will go.
 - **Accounts (optional):** sign-in page, account menu, an admin **Users** page (add, disable, roles, reset
   password, delete), and self sign-up that an admin must approve. Each person only sees their own work.
+- **Branding (with accounts):** an admin **Branding** page sets the brand colour (light and dark mode) and
+  replaces any of the app's icons with an uploaded SVG. Icons are drawn as one-colour CSS masks and every
+  SVG is checked before it is saved (no scripts, event handlers or outside links).
 
 ## Results (real numbers, see [docs/knowledge/benchmarks.md](docs/knowledge/benchmarks.md))
 | Clip | Source PNGs | APNG | WebP | dotLottie |
@@ -112,15 +119,18 @@ Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same s
   truncated files; each output is decoded and checked.
 - API smoke test (`tests/smoke/api_smoke.py`) against a real server: auth, limits (413 on oversize
   uploads), bad settings, job lifecycle, file/zip downloads, path traversal attempts.
-- Playwright e2e (`tests/e2e/ui_test.py`) at 1360 px and 390 px: upload, reorder, generate 4 formats,
-  preview, downloads, theme, settings persistence, 0 console errors; Chrome's `ImageDecoder` decodes the
+- Playwright e2e (`tests/e2e/ui_test.py`) at 1360 px and 390 px: upload, drag reorder, delete from the ⋮ menu,
+  Clear frames brings the drop box back, add a format, Export / Exporting… / Export again and Cancel only while
+  running, preview, single and Download all zip downloads, duplicate card, theme, settings persistence, 0 console errors; Chrome's `ImageDecoder` decodes the
   lossless APNG pixel-exact (48/48 frames).
 - Extended UI test (`tests/e2e/ui_extended_test.py`): token dialog and 401 retry, keyboard file picker,
-  accessible names, move/replace/delete/drag frames, sort/reverse, presets, advanced settings (flatten,
-  ping-pong, width, target size), duplicate/collapse/remove card, decode errors, oversize-upload message,
+  accessible names, replace/delete/drag frames, Add frame tile, quality presets, loop, advanced settings
+  (flatten, ping-pong, width, target size), aspect lock, @1x–@4x export scales, per-file and Delete all,
+  list/grid frame views, duplicate/collapse/remove card, decode errors, oversize-upload message,
   PWA service worker and offline shell.
 - Accounts and projects test (`tests/e2e/accounts_test.py`): sign-in, Users dashboard, members only see
-  their own work, saving and reopening a project, generated files deleted when the page is reloaded, phone layout.
+  their own work, saving and reopening a project, generated files deleted when the page is reloaded, phone layout,
+  Branding (colour applied, replacement icon shown, unsafe SVG refused, Reset all, only admins may change it).
 - GitHub Actions: CI (all of the above) and the multi-arch (amd64 + arm64) Docker image build to GHCR pass.
 - Benchmarks and baseline comparison (`scripts/bench.py`): numbers above are from real runs.
 - Tauri desktop shell launched on Linux under Xvfb
