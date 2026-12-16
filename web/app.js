@@ -356,7 +356,6 @@ class Card {
     slider.style.setProperty('--q', q);
     slider.dataset.edge = q <= 12 ? 'start' : q >= 90 ? 'end' : '';
     f.qout.value = `${q}% (${name})`;
-    $$('.q-mark', f).forEach((m) => m.classList.toggle('on', m.dataset.for === this.settings.preset));
     $('.caption', f).textContent =
       q >= 100 ? 'Lossless: pixel-exact, biggest files.'
       : q >= 90 ? 'Near-lossless: differences are very hard to see.'

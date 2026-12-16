@@ -793,15 +793,7 @@ dialog.wide { width: min(620px, 94vw); }
   background: color-mix(in srgb, var(--primary) 80%, transparent); transition: width var(--t-fast) var(--ease);
 }
 /* 0-100 % across the track: the same formula the browser uses for the knob */
-.q-mark, .q-bubble, .q-ticks i { left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--pos) / 100); }
-.q-mark {
-  --pos: var(--at); position: absolute; bottom: 16px; width: 4px; height: 10px; margin-left: -2px;
-  border-radius: 2px; background: var(--muted); pointer-events: none;
-  transition: background var(--t) var(--ease), box-shadow var(--t) var(--ease);
-}
-.q-mark.on {
-  background: var(--accent);
-}
+.q-bubble, .q-ticks i { left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--pos) / 100); }
 .q-bubble {
   --pos: var(--q); position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap;
   padding: 4px 9px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--border);
