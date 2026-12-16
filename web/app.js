@@ -200,14 +200,13 @@ class Card {
 
     $('.rev', el).onclick = () => { this.frames.reverse(); this.frames.forEach((f) => delete f.movedFrom); this.framesChanged(); };
     $('.clear', el).onclick = () => { this.frames.forEach((f) => URL.revokeObjectURL(f.url)); this.frames = []; this.framesChanged(); };
-    $$('[data-loop]', el).forEach((b) => {
-      b.onclick = () => {
-        const f = $('.settings', el);
-        this.settings.loop_count = b.dataset.loop === 'forever' ? 0 : Math.max(1, Number(f.loop_count.value) || 1);
-        this.applyLoop(); this.readForm(f.loop_count);
-        if (b.dataset.loop === 'count') f.loop_count.focus();
-      };
-    });
+    // Repeat in the settings works like the player: loop on = forever; off = a Repeat field (1 or more).
+    $('[data-loop]', el).onclick = () => {
+      const f = $('.settings', el); const forever = !this.settings.loop_count;
+      this.settings.loop_count = forever ? Math.max(1, this.lastRepeat || Number(f.loop_count.value) || 1) : 0;
+      this.applyLoop(); this.readForm(f.loop_count);
+      if (forever) f.loop_count.select();
+    };
     $$('.seg-btn[data-fview]', el).forEach((b) => { b.onclick = () => { this.settings.frames_view = b.dataset.fview; saveSettings(this.settings); this.applyThumb(); }; });
     $('.link', el).onclick = () => {
       this.settings.lock_aspect = !this.settings.lock_aspect; saveSettings(this.settings);
@@ -348,6 +347,7 @@ class Card {
     s.formats = $$('input[name=fmt]:checked', f).map((c) => c.value);
     if (f.quality.value === '0') f.quality.value = '1';
     s.quality = num(f.quality.value); s.fps = num(f.fps.value) || 24; if (target?.name === 'fps') this.syncPlayerControls(); if (!f.loop_count.hidden) s.loop_count = Math.max(1, num(f.loop_count.value) || 1);
+    if (target?.name === 'loop_count' && document.activeElement === f.loop_count) this.syncPlayerControls();
     if (target?.name === 'scale_unit') {
       // keep the same scale, just show it in the other unit
       s.scale_unit = f.scale_unit.value; this.writeForm();
@@ -457,8 +457,11 @@ class Card {
   /** Repeat: "Forever" (loop_count 0) or a number of plays, so the UI never shows a bare 0 meaning forever. */
   applyLoop() {
     const f = $('.settings', this.el); const forever = !this.settings.loop_count;
-    $$('[data-loop]', this.el).forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.loop === 'forever') === forever)));
-    f.loop_count.hidden = forever;
+    const lb = $('[data-loop]', this.el);
+    lb.setAttribute('aria-pressed', String(forever));
+    lb.title = forever ? 'Loops forever: click to set how many times' : `Plays ${this.settings.loop_count}×: click to loop forever`;
+    lb.setAttribute('aria-label', forever ? 'Loop forever' : `Loop off, plays ${this.settings.loop_count} times`);
+    f.loop_count.hidden = forever; $('.set-repeat', this.el).hidden = forever; $('.repeat-note', this.el).hidden = !forever;
     if (!forever) f.loop_count.value = this.settings.loop_count;
     this.syncPlayerControls();
   }

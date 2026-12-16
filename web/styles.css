@@ -929,7 +929,7 @@ dialog.wide { width: min(620px, 94vw); }
 /* player: second row with zoom, background, fps and repeat; loop toggle next to the counter */
 .controls-2 { border-top: 1px solid var(--border); gap: var(--s2); }
 .controls-2 .zoom { border-left: 0; padding-left: 0; }
-.pv-loop[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); background: var(--accent-soft); }
+.pv-loop[aria-pressed="true"], .loop-btn[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); background: var(--accent-soft); }
 .pv-loop { flex: none; }
 .pv-field {
   display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px solid var(--border);
@@ -965,3 +965,12 @@ dialog.wide { width: min(620px, 94vw); }
 .controls .pv-repeat { flex: none; height: 34px; }
 .controls .pv-repeat[hidden] { display: none; }
 @media (max-width: 640px) { .controls .pv-repeat { flex: none; justify-content: flex-start; } }
+
+/* settings Repeat: loop toggle + Repeat field (only when not looping), same as the player */
+.field:has([data-loop]) { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.repeat-row { display: flex; align-items: center; gap: var(--s2); min-height: 40px; }
+.repeat-row .loop-btn { width: 40px; height: 40px; min-height: 40px; }
+.repeat-row .set-repeat { height: 40px; }
+.repeat-row .set-repeat[hidden], .repeat-row .repeat-note[hidden] { display: none; }
+.repeat-row .set-repeat input { width: 3.5em; }
+.repeat-note { font-size: var(--fs-sm); color: var(--muted); }
