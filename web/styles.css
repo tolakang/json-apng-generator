@@ -1728,3 +1728,16 @@ svg.icon-replaced { display: none !important; }
   .settings .adv-grid > :nth-child(8) { grid-column: 2; grid-row: 3; }
   .settings .adv-grid > :nth-child(9) { grid-column: 2; grid-row: 4; }
 }
+/* desktop: Fit + Lottie images in the left column, all switches stacked in the right column */
+@media (min-width: 721px) {
+  .settings .adv-grid { column-gap: var(--s6); align-items: start; }
+  .settings .adv-grid > .adv.wide:nth-child(1) { grid-column: 1; grid-row: 1 / span 4; margin-bottom: 0; }
+  .settings .adv-grid > .adv.wide:nth-child(2) { grid-column: 1; grid-row: 5 / span 3; margin-bottom: 0; }
+  .settings .adv-grid > :nth-child(3) { grid-column: 2; grid-row: 1; }
+  .settings .adv-grid > :nth-child(4) { grid-column: 2; grid-row: 2; }
+  .settings .adv-grid > :nth-child(5) { grid-column: 2; grid-row: 3; }
+  .settings .adv-grid > :nth-child(6) { grid-column: 2; grid-row: 4; }
+  .settings .adv-grid > :nth-child(7) { grid-column: 2; grid-row: 5; }
+  .settings .adv-grid > :nth-child(8) { grid-column: 2; grid-row: 6; }
+  .settings .adv-grid > :nth-child(9) { grid-column: 2; grid-row: 7; }
+}
