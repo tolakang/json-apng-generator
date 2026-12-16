@@ -1482,3 +1482,6 @@ svg.icon-replaced { display: none !important; }
   .wh .affix { gap: 4px; }
   .wh .affix input { min-width: 0; }
 }
+/* Light and Dark colour fields line up at the top; the sample sits level with the inputs */
+.brand-colors { align-items: flex-start; }
+.brand-colors > .brand-sample { align-self: flex-start; margin-top: 27px; }
