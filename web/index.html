@@ -41,9 +41,9 @@
         <div class="menu" id="account-menu" role="menu" hidden>
           <div class="menu-head"><strong class="menu-user"></strong><span class="menu-role"></span></div>
           <a href="#users" role="menuitem" class="menu-item admin-only">Manage users</a>
-          <button type="button" role="menuitem" class="menu-item" id="change-password">Change password</button>
+          <button type="button" role="menuitem" class="menu-item" id="change-password"><span>Change password</span></button>
           <hr>
-          <button type="button" role="menuitem" class="menu-item" id="sign-out">Sign out</button>
+          <button type="button" role="menuitem" class="menu-item" id="sign-out"><span>Sign out</span></button>
         </div>
       </div>
     </div>
@@ -59,9 +59,9 @@
       <label for="login-pass">Password</label>
       <input id="login-pass" name="password" type="password" autocomplete="current-password" required>
       <p class="form-error" id="login-error" role="alert" hidden></p>
-      <button type="submit" class="btn primary block">Sign in</button>
+      <button type="submit" class="btn primary block"><span>Sign in</span></button>
       <p class="auth-note" id="login-note">Forgot your password? Ask an admin of this server to reset it.</p>
-      <p class="auth-switch" id="signup-link" hidden>New here? <button type="button" class="link-btn" data-auth="signup">Create an account</button></p>
+      <p class="auth-switch" id="signup-link" hidden>New here? <button type="button" class="link-btn" data-auth="signup"><span>Create an account</span></button></p>
     </form>
     <form class="auth-card" id="signup-form" autocomplete="on" novalidate hidden>
       <img src="icons/icon.svg" alt="" width="40" height="40">
@@ -76,14 +76,14 @@
       <label for="su-pass2">Repeat password</label>
       <input id="su-pass2" name="password2" type="password" autocomplete="new-password" required minlength="8">
       <p class="form-error" id="signup-error" role="alert" hidden></p>
-      <button type="submit" class="btn primary block">Create account</button>
-      <p class="auth-switch">Have an account? <button type="button" class="link-btn" data-auth="login">Sign in</button></p>
+      <button type="submit" class="btn primary block"><span>Create account</span></button>
+      <p class="auth-switch">Have an account? <button type="button" class="link-btn" data-auth="login"><span>Sign in</span></button></p>
     </form>
     <div class="auth-card" id="signup-done" hidden role="status" tabindex="-1">
       <img src="icons/icon.svg" alt="" width="40" height="40">
       <h1>Request sent</h1>
       <p class="auth-sub" id="signup-done-text">An admin needs to approve your account. You can sign in once they have.</p>
-      <button type="button" class="btn block" data-auth="login">Back to sign in</button>
+      <button type="button" class="btn block" data-auth="login"><span>Back to sign in</span></button>
     </div>
   </section>
 
@@ -93,7 +93,7 @@
         <h1 id="users-title">Users</h1>
         <p class="lede">Who can sign in to this server. Each person only sees the animations they make; admins can open this page.</p>
       </div>
-      <button type="button" class="btn primary" id="add-user">Add user</button>
+      <button type="button" class="btn primary" id="add-user"><span>Add user</span></button>
     </header>
     <div class="tiles" id="user-stats"></div>
     <div class="table-wrap">
@@ -127,8 +127,8 @@
       <label for="token-input">Token</label>
       <input id="token-input" type="password" autocomplete="current-password" required>
       <div class="row end">
-        <button value="cancel" class="btn" formnovalidate>Cancel</button>
-        <button value="ok" class="btn primary">Save</button>
+        <button value="cancel" class="btn" formnovalidate><span>Cancel</span></button>
+        <button value="ok" class="btn primary"><span>Save</span></button>
       </div>
     </form>
   </dialog>
@@ -140,12 +140,12 @@
       <label for="nu-name">Username</label>
       <input id="nu-name" type="text" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" required>
       <label for="nu-pass">Password</label>
-      <div class="pw-row"><input id="nu-pass" name="password" type="text" autocomplete="new-password" minlength="8" required><button type="button" class="btn small" id="nu-gen">Generate</button></div>
+      <div class="pw-row"><input id="nu-pass" name="password" type="text" autocomplete="new-password" minlength="8" required><button type="button" class="btn small" id="nu-gen"><span>Generate</span></button></div>
       <label class="opt"><span class="opt-icon"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/></svg></span><span class="opt-text"><strong>Admin</strong><small>Can add, change and remove users.</small></span><input type="checkbox" class="switch" role="switch" name="admin"></label>
       <p class="form-error" role="alert" hidden></p>
       <div class="row end">
-        <button value="cancel" class="btn" formnovalidate>Cancel</button>
-        <button value="ok" class="btn primary">Add user</button>
+        <button value="cancel" class="btn" formnovalidate><span>Cancel</span></button>
+        <button value="ok" class="btn primary"><span>Add user</span></button>
       </div>
     </form>
   </dialog>
@@ -163,8 +163,8 @@
       <small class="hint">At least 8 characters.</small>
       <p class="form-error" role="alert" hidden></p>
       <div class="row end">
-        <button value="cancel" class="btn" formnovalidate>Cancel</button>
-        <button value="ok" class="btn primary">Save password</button>
+        <button value="cancel" class="btn" formnovalidate><span>Cancel</span></button>
+        <button value="ok" class="btn primary"><span>Save password</span></button>
       </div>
     </form>
   </dialog>
@@ -175,7 +175,7 @@
       <p class="projects-where">Frames and settings you saved. Open one to keep working on it.</p>
       <ul class="project-list" id="project-list"></ul>
       <p class="form-error" role="alert" hidden></p>
-      <div class="row end"><button value="close" class="btn">Close</button></div>
+      <div class="row end"><button value="close" class="btn"><span>Close</span></button></div>
     </form>
   </dialog>
 
@@ -184,8 +184,8 @@
       <h2 id="confirm-title"></h2>
       <p id="confirm-text"></p>
       <div class="row end">
-        <button value="cancel" class="btn">Cancel</button>
-        <button value="ok" class="btn primary danger-fill" id="confirm-ok">Confirm</button>
+        <button value="cancel" class="btn"><span>Cancel</span></button>
+        <button value="ok" class="btn primary danger-fill" id="confirm-ok"><span>Confirm</span></button>
       </div>
     </form>
   </dialog>
@@ -215,8 +215,8 @@
             <strong>Drop frames or a folder</strong>
             <span>PNG, JPG, GIF, WebP, BMP, TIFF, ICO, TGA, QOI, PNM, SVG</span>
             <span class="row">
-              <button type="button" class="btn small pick-files">Choose files</button>
-              <button type="button" class="btn small pick-folder">Choose folder</button>
+              <button type="button" class="btn small pick-files"><span>Choose files</span></button>
+              <button type="button" class="btn small pick-folder"><span>Choose folder</span></button>
             </span>
             <input type="file" class="file-input" multiple accept="image/*,.svg,.qoi,.tga,.pnm,.ppm,.pgm,.pbm,.pam" hidden>
             <input type="file" class="folder-input" webkitdirectory multiple hidden>
@@ -230,7 +230,7 @@
             </span>
           </div>
           <ol class="strip" aria-label="Frames"></ol>
-          <button type="button" class="btn primary clear"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>Clear frames</button>
+          <button type="button" class="btn primary clear"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Clear frames</span></button>
           </div>
           <div class="block preview-block">
           <h3 class="sec-title sec-preview">Preview</h3>
@@ -270,7 +270,7 @@
           <div class="outputs">
             <div class="results-head" hidden>
               <h3 class="sec-title">Generated files</h3><span class="expiry" aria-live="polite"></span><span class="spacer"></span>
-              <button type="button" class="btn small ghost clear-results">Delete all</button>
+              <button type="button" class="btn small ghost clear-results"><span>Delete all</span></button>
             </div>
             <div class="results" aria-live="polite"></div>
           </div>
@@ -280,12 +280,12 @@
             <h3 class="sec-title">Outputs</h3>
             <span class="flabel">Formats</span>
             <fieldset class="formats" aria-label="Formats">
-              <label><input type="checkbox" name="fmt" value="apng"> APNG</label>
-              <label><input type="checkbox" name="fmt" value="webp"> WebP</label>
-              <label><input type="checkbox" name="fmt" value="dotlottie"> dotLottie</label>
-              <label><input type="checkbox" name="fmt" value="lottie"> Lottie JSON</label>
+              <label><input type="checkbox" name="fmt" value="apng"><span>APNG</span></label>
+              <label><input type="checkbox" name="fmt" value="webp"><span>WebP</span></label>
+              <label><input type="checkbox" name="fmt" value="dotlottie"><span>dotLottie</span></label>
+              <label><input type="checkbox" name="fmt" value="lottie"><span>Lottie JSON</span></label>
               <span class="add-format-wrap">
-                <button type="button" class="chip add-format" aria-haspopup="true" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg>Add format</button>
+                <button type="button" class="chip add-format" aria-haspopup="true" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg><span>Add format</span></button>
                 <span class="fmt-menu" role="menu" hidden></span>
               </span>
             </fieldset>
@@ -301,9 +301,7 @@
             </span>
             <div class="wh">
               <label class="affix"><span>Width:</span><input type="number" name="width" min="1" max="4096" placeholder="auto" inputmode="numeric" aria-label="Width in pixels"><span>px</span></label>
-              <button type="button" class="btn ghost icon-sm link" aria-pressed="true" aria-label="Keep aspect ratio" title="Keep aspect ratio">
-                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="l-on" d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path class="l-on" d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/><path class="l-off" d="M15 9l3-3M9 15l-3 3M17 13h2M11 7V5M7 11H5M13 17v2"/></svg>
-              </button>
+              <button type="button" class="btn ghost icon-sm link" aria-pressed="true" aria-label="Keep aspect ratio" title="Keep aspect ratio"><svg class="l-on" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><svg class="l-off" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.8 13.2l1.7-1.7a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M5.2 10.8l-1.7 1.7a5 5 0 0 0 7 7l1.7-1.7"/><path d="M8 2v3M2 8h3M16 22v-3M22 16h-3"/></svg></button>
               <label class="affix"><span>Height:</span><input type="number" name="height" min="1" max="4096" placeholder="auto" inputmode="numeric" aria-label="Height in pixels"><span>px</span></label>
             </div>
             <span class="flabel">Export scales</span>
@@ -358,7 +356,7 @@
               </span>
               <span class="e-track" aria-hidden="true"><span class="e-fill"></span><i style="--pos:0"></i><i style="--pos:50"></i><i style="--pos:100"></i></span>
               <input type="range" name="effort" min="1" max="3" step="1" value="2" aria-label="File size optimizer" aria-valuetext="Normal">
-              <span class="e-labels"><button type="button" data-effort="1">Fast</button><button type="button" data-effort="2">Normal</button><button type="button" data-effort="3">Smallest</button></span>
+              <span class="e-labels"><button type="button" data-effort="1"><span>Fast</span></button><button type="button" data-effort="2"><span>Normal</span></button><button type="button" data-effort="3"><span>Smallest</span></button></span>
             </div>
             <small class="hint e-caption"></small>
           </section>
@@ -379,8 +377,8 @@
           <div hidden><input type="number" name="scale" aria-hidden="true" tabindex="-1"><input type="radio" name="scale_unit" value="pct" checked tabindex="-1"><input type="radio" name="scale_unit" value="x" tabindex="-1"></div>
           <div class="progress" hidden><div class="bar"></div><span class="stage-label"></span></div>
           <div class="export-row">
-            <button type="submit" class="btn primary generate">Export</button>
-            <button type="button" class="btn cancel-job" disabled>Cancel</button>
+            <button type="submit" class="btn primary generate"><span>Export</span></button>
+            <button type="button" class="btn cancel-job" disabled><span>Cancel</span></button>
           </div>
           <small class="gen-hint hint" aria-live="polite"></small>
         </form>

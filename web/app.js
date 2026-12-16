@@ -978,7 +978,7 @@ class Card {
     const gen = $('.generate', this.el); gen.disabled = !this.canGenerate();
     $('.add-format-wrap', this.el).hidden = this.settings.formats.length >= 4;
     const busy = this.status === 'running' || this.status === 'queued'; const k = this.assetCount();
-    gen.textContent = busy ? 'Exporting…' : k ? `Export ${k} ${k === 1 ? 'asset' : 'assets'}` : 'Export';
+    gen.innerHTML = `<span>${busy ? 'Exporting…' : k ? `Export ${k} ${k === 1 ? 'asset' : 'assets'}` : 'Export'}</span>`;
     const cx = $('.cancel-job', this.el); cx.disabled = !busy; cx.title = busy ? 'Stop this export' : 'Stops an export while it runs';
     this.el.classList.toggle('no-frames', !this.frames.length);
     const hint = !this.frames.length ? 'Add frames above to generate.'

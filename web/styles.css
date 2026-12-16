@@ -1350,3 +1350,44 @@ label.adv:hover { background: var(--bg-subtle); }
 .fit-pic:has(input:checked) { color: var(--text); border-color: var(--text); background: var(--surface-2); }
 .fit-pic:has(input:focus-visible) { box-shadow: var(--focus); }
 @media (max-width: 520px) { .fit-row .fit-pics { margin-left: 23px; } }
+
+/* preview: the backdrop (checker / white / black / colour) sits on the image only; the rest of the box is solid */
+.stage, .stage[data-bg] { background: var(--surface-2); background-image: none; }
+.stage > :is(canvas, img) { box-shadow: 0 0 0 1px var(--border) !important; }
+.stage[data-bg="checker"] > :is(canvas, img) {
+  background-color: var(--surface) !important;
+  background-image: linear-gradient(45deg, var(--checker) 25%, transparent 25%, transparent 75%, var(--checker) 75%),
+    linear-gradient(45deg, var(--checker) 25%, transparent 25%, transparent 75%, var(--checker) 75%) !important;
+  background-size: 16px 16px !important; background-position: 0 0, 8px 8px !important;
+}
+.stage[data-bg="light"] > :is(canvas, img) { background: #ffffff !important; }
+.stage[data-bg="dark"] > :is(canvas, img) { background: #0b0b0c !important; }
+.stage[data-bg="custom"] > :is(canvas, img) { background: var(--stage-color, #ff6a3d) !important; }
+
+/* ---------- review round 3 ---------- */
+/* text sits optically in the middle of every button: trim the line box to cap height */
+:is(.btn, .chip, .seg-btn, .formats label, .sbadge, .fit-pic, .fmt-menu button, .e-labels button, .tab, .menu-item) > span,
+.chip, .seg-btn, .src-badge, .fit-pic small, .fmt-menu button, .e-labels button, .zoom-pct, .live-fps { text-box: trim-both cap alphabetic; }
+.save-label { text-box: trim-both cap alphabetic; }
+
+/* much larger section titles */
+.sec-title { font-size: var(--fs-lg); font-weight: 700; color: var(--text); letter-spacing: .04em; }
+.advanced summary .sec-title { font-size: var(--fs-lg); }
+.frames-head .count { font-size: var(--fs-md); font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.sgroup { gap: 14px; }
+
+/* chain: linked = accent, broken = plain */
+.btn.link .l-on, .btn.link .l-off { display: none; }
+.btn.link[aria-pressed="true"] .l-on, .btn.link[aria-pressed="false"] .l-off { display: block; }
+.btn.link[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+.btn.link[aria-pressed="false"] { color: var(--muted); background: transparent; }
+
+/* selected = highlight colour (same soft orange as the quality presets) */
+.fit-pic:has(input:checked) { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: var(--accent-soft); }
+.adv .radio-seg .seg-btn:has(input:checked) { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
+/* advanced: the icon lights up when its switch is on */
+.adv:has(.switch:checked) > svg { color: var(--accent); }
+.adv > svg { transition: color var(--t) var(--ease); }
+.adv > span:first-of-type, .limit-row .check, .affix > span { text-box: trim-both cap alphabetic; }
+/* these labels clip (ellipsis), so trimming would cut descenders: centre them with the line box instead */
+.adv > span:first-of-type { text-box: none; line-height: 20px; padding-top: 1px; }
