@@ -1586,3 +1586,33 @@ svg.icon-replaced { display: none !important; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --well: #0b0b0c; --card-in: #18181b; --card-media: #111113; } }
 :root[data-theme="dark"] { --well: #0b0b0c; --card-in: #18181b; --card-media: #111113; }
 .media > :is(.block, .outputs) { background: var(--card-media); }
+
+/* ---------- layout v3: Frames + Preview on top, settings cards below, results last ----------
+   Desktop: Frames | Preview, then settings (two columns of cards), then files.
+   Phone/tablet: Preview, Frames, settings, files. */
+.card-body { display: grid; gap: var(--s4); padding: var(--s5); grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "preview" "frames" "settings" "outputs"; }
+.card-body > .media { display: contents; }
+.card-body > .media > .frames-block { grid-area: frames; order: 0; }
+.card-body > .media > .preview-block { grid-area: preview; order: 0; }
+.card-body > .media > .outputs { grid-area: outputs; order: 0; }
+.card-body > .settings { grid-area: settings; order: 0; padding: 0; }
+@media (min-width: 960px) {
+  .card-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "frames preview" "settings settings" "outputs outputs"; }
+  .card-body > .media > :is(.frames-block, .preview-block) { align-self: stretch; }
+  .settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); align-items: stretch; }
+  .settings > :is(.advanced, .progress, .export-row, .gen-hint, div[hidden]) { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) { .card-body { padding: var(--s3); } }
+@media (min-width: 960px) {
+  /* Outputs, Dimensions, Playback stacked on the left; Compression beside them on the right */
+  .settings { grid-template-rows: auto auto 1fr; }
+  .settings > .sgroup:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .settings > .sgroup:nth-child(2) { grid-column: 1; grid-row: 2; }
+  .settings > .sgroup:nth-child(3) { grid-column: 1; grid-row: 3; }
+  .settings > .quality-box { grid-column: 2; grid-row: 1 / span 3; }
+}
+/* Fit pictures: no outline; only the chosen one is tinted */
+.fit-pic, .fit-pic:hover { border-color: transparent; }
+.fit-pic:has(input:checked) { border-color: transparent; box-shadow: none; }
+.fit-pic:hover:not(:has(input:checked)) { background: var(--surface-2); }
