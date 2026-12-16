@@ -1,6 +1,7 @@
 //! janimate HTTP server: axum API + embedded web UI. Also used by the Tauri shell.
 
 pub mod accounts;
+pub mod branding;
 pub mod projects;
 
 use accounts::{AccountError, Accounts, Role, UserPatch, UserView, SESSION_COOKIE};
@@ -10,7 +11,7 @@ use axum::{
     http::{header, HeaderMap, HeaderValue, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, patch, post},
+    routing::{get, patch, post, put},
     Json, Router,
 };
 use janimate_core::{InputFile, Report, Settings};
@@ -123,6 +124,8 @@ pub struct AppState {
     cfg: Config,
     accounts: Option<Accounts>,
     projects: Option<projects::Store>,
+    /// Brand colour + replacement icons (needs `data_dir`).
+    branding: Option<branding::Branding>,
     /// Argon2 is deliberately slow: cap how many password checks run at once so a login flood cannot eat every core.
     hashing: Arc<Semaphore>,
     jobs: Mutex<HashMap<String, Arc<Job>>>,
@@ -155,12 +158,14 @@ pub fn try_router(cfg: Config) -> anyhow::Result<Router> {
         );
     }
     let projects = cfg.data_dir.as_ref().map(|d| projects::Store::new(d, cfg.project_quota_mb));
+    let branding = cfg.data_dir.as_ref().map(|d| branding::Branding::open(d));
     let state = Arc::new(AppState {
         sem: Arc::new(Semaphore::new(cfg.max_jobs)),
         hashing: Arc::new(Semaphore::new(2)),
         cfg,
         accounts,
         projects,
+        branding,
         jobs: Mutex::new(HashMap::new()),
     });
     spawn_reaper(state.clone());
@@ -177,6 +182,11 @@ pub fn try_router(cfg: Config) -> anyhow::Result<Router> {
         .route("/projects", get(list_projects).post(save_project))
         .route("/projects/{id}", get(get_project).post(save_project_as).delete(delete_project))
         .route("/projects/{id}/frames/{n}", get(project_frame))
+        .route("/branding", put(set_brand_colors).delete(reset_branding).layer(DefaultBodyLimit::max(SMALL_BODY)))
+        .route(
+            "/branding/icons/{name}",
+            put(set_brand_icon).delete(reset_brand_icon).layer(DefaultBodyLimit::max(branding::MAX_SVG + 1024)),
+        )
         .route_layer(middleware::from_fn_with_state(state.clone(), auth))
         .route("/info", get(info))
         // A closing page sends this with navigator.sendBeacon, which browsers may send without the sign-in cookie.
@@ -184,6 +194,9 @@ pub fn try_router(cfg: Config) -> anyhow::Result<Router> {
         // and this can only delete temporary files (nothing is returned).
         .route("/jobs/{id}/discard", post(discard_job))
         .route("/me", get(me))
+        // Branding is public: the sign-in page uses the brand colour and icons too.
+        .route("/branding", get(get_branding))
+        .route("/branding/icons/{name}", get(brand_icon))
         .route("/login", post(login).layer(DefaultBodyLimit::max(SMALL_BODY)))
         .route("/register", post(register).layer(DefaultBodyLimit::max(SMALL_BODY)))
         .route("/logout", post(logout))
@@ -1029,4 +1042,105 @@ async fn static_file(req: Request) -> Response {
         }
         None => (StatusCode::NOT_FOUND, "not found").into_response(),
     }
+}
+
+/* ---------- branding (brand colour + replacement icons) ---------- */
+
+fn branding_of(st: &AppState) -> ApiResult<&branding::Branding> {
+    st.branding
+        .as_ref()
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "branding needs user accounts (set JANIMATE_DATA_DIR)"))
+}
+
+fn brand_err(e: branding::BrandError) -> (StatusCode, String) {
+    let code = match e {
+        branding::BrandError::BadRequest(_) => StatusCode::BAD_REQUEST,
+        branding::BrandError::NotFound => StatusCode::NOT_FOUND,
+        branding::BrandError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    (code, e.to_string())
+}
+
+/// What the page needs: the colours and a URL per replaced icon (with the version, so caches refresh).
+fn brand_json(st: &AppState, b: &branding::Brand) -> serde_json::Value {
+    let icons: serde_json::Map<String, serde_json::Value> = b
+        .icons
+        .iter()
+        .map(|n| (n.clone(), serde_json::Value::String(format!("/api/branding/icons/{n}.svg?v={}", b.version))))
+        .collect();
+    serde_json::json!({
+        "editable": st.branding.is_some(),
+        "accent": b.accent,
+        "accent_dark": b.accent_dark,
+        "icons": icons,
+        "version": b.version,
+    })
+}
+
+async fn get_branding(State(st): State<Arc<AppState>>) -> Response {
+    let b = st.branding.as_ref().map(|b| b.get()).unwrap_or_default();
+    let mut res = Json(brand_json(&st, &b)).into_response();
+    res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    res
+}
+
+async fn brand_icon(State(st): State<Arc<AppState>>, Path(file): Path<String>) -> ApiResult<Response> {
+    let name = file.strip_suffix(".svg").unwrap_or(&file);
+    let bytes = branding_of(&st)?.icon(name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such icon"))?;
+    let mut h = HeaderMap::new();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/svg+xml"));
+    // The URL carries ?v=<version>, so a long cache is safe.
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+    // Opened directly, an icon must never run anything on this site.
+    h.insert(
+        "content-security-policy",
+        HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+    );
+    Ok((h, Body::from(bytes)).into_response())
+}
+
+#[derive(Deserialize)]
+struct BrandColors {
+    accent: Option<String>,
+    accent_dark: Option<String>,
+}
+
+async fn set_brand_colors(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Json(b): Json<BrandColors>,
+) -> ApiResult<Json<serde_json::Value>> {
+    require_admin(&who)?;
+    let out = branding_of(&st)?.set_colors(b.accent.as_deref(), b.accent_dark.as_deref()).map_err(brand_err)?;
+    Ok(Json(brand_json(&st, &out)))
+}
+
+async fn reset_branding(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+) -> ApiResult<Json<serde_json::Value>> {
+    require_admin(&who)?;
+    let out = branding_of(&st)?.reset_all().map_err(brand_err)?;
+    Ok(Json(brand_json(&st, &out)))
+}
+
+async fn set_brand_icon(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Path(name): Path<String>,
+    body: axum::body::Bytes,
+) -> ApiResult<Json<serde_json::Value>> {
+    require_admin(&who)?;
+    let out = branding_of(&st)?.set_icon(&name, &body).map_err(brand_err)?;
+    Ok(Json(brand_json(&st, &out)))
+}
+
+async fn reset_brand_icon(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    Path(name): Path<String>,
+) -> ApiResult<Json<serde_json::Value>> {
+    require_admin(&who)?;
+    let out = branding_of(&st)?.reset_icon(&name).map_err(brand_err)?;
+    Ok(Json(brand_json(&st, &out)))
 }

@@ -3,6 +3,7 @@
 
 import { initAccounts, sessionEnded, accountsOn } from './accounts.js';
 import { projectStore } from './projects.js';
+import { initBranding } from './brand.js';
 
 const LS_SETTINGS = 'janimate:last-settings';
 const LS_TOKEN = 'janimate:token';
@@ -410,6 +411,7 @@ class Card {
     f.qout.value = `${q}% (${name})`;
     const e = Number(this.settings.effort) || 2; const ew = ['Fast', 'Normal', 'Smallest'][e - 1];
     $('.e-slider', f).style.setProperty('--e', e - 1);
+    $('.e-slider', f).dataset.e = String(e);
     $$('[data-effort]', f).forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.effort) === e)));
     f.effort.setAttribute('aria-valuetext', ew);
     $('.e-caption', f).textContent = `${ew}: ${['quickest to make, slightly bigger file', 'good balance of time and file size', 'smallest file, takes longer'][e - 1]}. Same look either way.`;
@@ -570,13 +572,13 @@ class Card {
         <span class="idx${f.movedFrom ? ' moved' : ''}"${f.movedFrom ? ` title="Moved from ${f.movedFrom} to ${i + 1}"` : ''}>${f.movedFrom ? `${f.movedFrom}→` : ''}${i + 1}</span>
         <span class="meta">${esc(f.file.name)}</span>
         <span class="meta dim">${f.w ? `${f.w}×${f.h} · ` : ''}${fmtBytes(f.file.size)}</span>
-        <button type="button" class="kebab" data-op="menu" aria-label="Actions for frame ${i + 1}" aria-haspopup="true" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+        <button type="button" class="kebab" data-op="menu" aria-label="Actions for frame ${i + 1}" aria-haspopup="true" aria-expanded="false"><svg data-icon="more" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
         <span class="ops" role="menu">
-          <button type="button" class="op" role="menuitem" data-op="show" aria-label="Preview frame ${i + 1}" title="Preview"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Preview</span></button>
-          <button type="button" class="op" role="menuitem" data-op="replace" aria-label="Replace frame ${i + 1}" title="Replace"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2"/><path d="M20 4v4h-4"/><path d="M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M4 20v-4h4"/></svg><span>Replace</span></button>
-          <button type="button" class="op danger" role="menuitem" data-op="del" aria-label="Delete frame ${i + 1}" title="Delete"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg><span>Delete</span></button>
+          <button type="button" class="op" role="menuitem" data-op="show" aria-label="Preview frame ${i + 1}" title="Preview"><svg data-icon="eye" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Preview</span></button>
+          <button type="button" class="op" role="menuitem" data-op="replace" aria-label="Replace frame ${i + 1}" title="Replace"><svg data-icon="replace" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2"/><path d="M20 4v4h-4"/><path d="M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M4 20v-4h4"/></svg><span>Replace</span></button>
+          <button type="button" class="op danger" role="menuitem" data-op="del" aria-label="Delete frame ${i + 1}" title="Delete"><svg data-icon="trash" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg><span>Delete</span></button>
         </span>
-      </li>`).join('') + (n ? `<li class="add-tile"><button type="button" aria-label="Add frames"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg><span>Add frame</span></button></li>` : '');
+      </li>`).join('') + (n ? `<li class="add-tile"><button type="button" aria-label="Add frames"><svg data-icon="plus" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg><span>Add frame</span></button></li>` : '');
     const total = this.frames.reduce((a, f) => a + f.file.size, 0);
     $('.count', this.el).textContent = n ? `(${n} frame${n === 1 ? '' : 's'} · ${fmtBytes(total)})` : '';
     this.markCurrent();
@@ -878,9 +880,9 @@ class Card {
     if (r) {
       const multi = this.multiSize();
       const ICON = {
-        eye: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4.5v15l13-7.5z"/></svg>',
-        down: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
-        del: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+        eye: '<svg data-icon="play" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4.5v15l13-7.5z"/></svg>',
+        down: '<svg data-icon="download" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+        del: '<svg data-icon="close" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
       };
       // One box per size. With several sizes each box folds; on phones only the first starts open.
       const wide = matchMedia('(min-width: 641px)').matches;
@@ -1052,7 +1054,7 @@ async function openProjects() {
       return `<li data-id="${esc(p.id)}">
         <img class="p-thumb checker" src="${esc(src)}" alt="" loading="lazy">
         <span><strong>${esc(p.name)}</strong><small>${p.frames} frame${p.frames === 1 ? '' : 's'} · ${fmtBytes(p.bytes)} · saved ${esc(new Date(p.updated * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}</small></span>
-        <span class="p-actions"><button type="button" class="btn small primary" data-open>Open</button><button type="button" class="btn small icon-sm danger" data-del aria-label="Delete ${esc(p.name)}" title="Delete"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></span>
+        <span class="p-actions"><button type="button" class="btn small primary" data-open>Open</button><button type="button" class="btn small icon-sm danger" data-del aria-label="Delete ${esc(p.name)}" title="Delete"><svg data-icon="trash" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></span>
       </li>`;
     }).join('');
     dlg.addEventListener('close', () => urls.forEach((u) => URL.revokeObjectURL(u)), { once: true });
@@ -1122,6 +1124,7 @@ async function init() {
   discardLeftovers();
   setInterval(() => cards.forEach((c) => c.tickExpiry()), 30000);
   addCard();
+  initBranding();
   await initAccounts({
     // The next person on this browser must not see the previous person's frames or files.
     onSignedOut: () => { cards.splice(0).forEach((c) => c.destroy()); addCard(); },
