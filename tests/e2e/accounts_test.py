@@ -73,7 +73,7 @@ def main():
             expect(page.locator("#login-error")).to_contain_text("wrong username or password")
             sign_in(page, "Tola", "admin-pass-1")
             expect(page.locator(".hero")).to_be_visible()
-            check("account menu shows the name", page.locator(".account-name").inner_text() == "tola")
+            check("account menu shows the name", page.locator("#account-btn").get_attribute("aria-label") == "Menu, signed in as tola")
             check("Users link for admins", page.locator("#nav-users").is_visible())
 
             # --- dashboard: add two people ---

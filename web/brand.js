@@ -13,7 +13,7 @@ export const DEFAULT_ACCENT_DARK = '#ff6a3d';
 /** Every replaceable icon: name → where it is used. Groups keep the Branding page easy to scan. */
 export const ICONS = [
   ['App', [
-    ['folder', 'Saved projects'], ['sun', 'Light theme, white background'], ['moon', 'Dark theme, black background'],
+    ['menu', 'Menu (☰)'], ['folder', 'Saved projects'], ['sun', 'Light theme, white background'], ['moon', 'Dark theme, black background'],
     ['chevron-down', 'Menus and collapse'], ['shield', 'Admin option'], ['image', 'Card title'],
     ['save', 'Save'], ['duplicate', 'Duplicate'], ['close', 'Close, remove, clear'],
   ]],

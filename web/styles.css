@@ -1935,3 +1935,7 @@ img.app-logo { object-fit: contain; }
 .theme-toggle:not([data-current]) svg[data-icon="moon"] { display: block; }
 .theme-toggle .icon-mask { display: none; }
 .theme-toggle[data-current="light"] .icon-mask[data-for="moon"], .theme-toggle[data-current="dark"] .icon-mask[data-for="sun"] { display: inline-block; }
+/* the account menu opens from a hamburger button, same size and style as the theme button */
+.account-btn.menu-btn { width: var(--control-h-sm); height: var(--control-h-sm); padding: 0; gap: 0; justify-content: center; border: 1px solid transparent; border-radius: var(--r-md); background: transparent; color: var(--text); }
+.account-btn.menu-btn:hover, .account-btn.menu-btn[aria-expanded="true"] { background: var(--surface-2); border-color: transparent; }
+@media (max-width: 720px) { .account-btn.menu-btn { padding: 0; } }

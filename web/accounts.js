@@ -102,9 +102,7 @@ function renderAccount() {
   $('#nav-users').hidden = !isAdmin();
   $('#nav-branding').hidden = !isAdmin();
   if (!state.user) return;
-  $('.avatar', box).textContent = initial(state.user.username);
-  $('.account-name', box).textContent = state.user.username;
-  $('#account-btn').setAttribute('aria-label', `Account: ${state.user.username}`);
+  $('#account-btn').setAttribute('aria-label', `Menu, signed in as ${state.user.username}`);
   $('.menu-user', box).textContent = state.user.username;
   $('.menu-role', box).textContent = isAdmin() ? 'Admin' : 'Member';
   for (const a of box.querySelectorAll('.admin-only')) a.hidden = !isAdmin();
