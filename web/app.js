@@ -364,7 +364,7 @@ class Card {
     $('.scrub', el).oninput = (e) => {
       const v = Number(e.target.value);
       if (this.view.mode === 'lottie') { this.dotLottie?.pause(); this.setPlaying(false); this.dotLottie?.setFrame(v); this.counter(v, Number(e.target.max) + 1); return; }
-      this.player.playing && this.togglePlay(false); this.player.i = v; this.draw();
+      this.player.playing && this.togglePlay(false); this.player.i = v; this.picked = true; this.draw();
     };
     $('.zoom-in', el).onclick = () => this.stepZoom(1);
     $('.zoom-out', el).onclick = () => this.stepZoom(-1);
@@ -582,7 +582,7 @@ class Card {
 
   /** Show one source frame in the preview, paused. */
   showFrame(i) {
-    this.player.i = i; if (this.view.tab !== 'source') this.showTab('source');
+    this.player.i = i; this.picked = true; if (this.view.tab !== 'source') this.showTab('source');
     this.togglePlay(false); this.draw();
     if (!matchMedia('(min-width: 960px)').matches) $('.preview-block', this.el)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
@@ -637,6 +637,15 @@ class Card {
   markCurrent() {
     const cur = $('.thumb.current', this.el); const next = this.view.tab === 'source' ? $(`.thumb[data-i="${this.player.i}"]`, this.el) : null;
     if (cur !== next) { cur?.classList.remove('current'); next?.classList.add('current'); }
+    // A frame the person picked (tile, timeline or arrow keys while paused) gets a brand outline, and its
+    // details show under the Preview title. Playing again clears both.
+    const i = this.player.i; const f = this.frames[i];
+    const picked = !!(this.picked && f && this.view.tab === 'source' && !this.player.playing);
+    const was = $('.thumb.picked', this.el); const now = picked ? next : null;
+    if (was !== now) { was?.classList.remove('picked'); now?.classList.add('picked'); }
+    const info = $('.pv-frame-info', this.el); if (!info) return;
+    info.hidden = !picked;
+    if (picked) info.textContent = `Frame ${i + 1} of ${this.frames.length} · ${f.file.name}${f.w ? ` · ${f.w}×${f.h}` : ''} · ${fmtBytes(f.file.size)}`;
   }
 
   /* --- preview player (source frames) --- */
@@ -684,6 +693,8 @@ class Card {
 
   setPlaying(on) {
     this.player.playing = on;
+    if (on) this.picked = false;
+    this.markCurrent();
     const btn = $('.play', this.el);
     btn.classList.toggle('playing', on);
     btn.setAttribute('aria-label', on ? 'Pause' : 'Play');
