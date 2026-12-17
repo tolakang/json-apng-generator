@@ -1900,3 +1900,20 @@ input[type="range"] { min-height: 24px; }
 .quality-box .e-caption { margin-top: var(--s2); }
 /* desktop: Fit and optimizer tiles share one width; phone: each row fills the width */
 @media (min-width: 641px) { .fit-pic, .e-tile { flex: none; width: 112px; } }
+/* ---------- Quality: live picture preview that blurs as quality drops ---------- */
+.q-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s3); }
+.q-preview {
+  flex: none; width: 88px; height: 60px; border-radius: var(--r-md); overflow: hidden;
+  border: 1px solid var(--border); background: var(--surface-2);
+}
+.q-preview svg { display: block; width: 100%; height: 100%; transform: scale(1.12); filter: blur(var(--qblur, 0.3px)); transition: filter 80ms linear; }
+.q-preview .qp-sky { fill: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.q-preview .qp-sun { fill: var(--accent); }
+.q-preview .qp-cloud { fill: var(--surface); stroke: color-mix(in srgb, var(--text-2) 35%, transparent); stroke-width: 1; }
+.q-preview .qp-back { fill: color-mix(in srgb, var(--text-2) 45%, var(--surface)); }
+.q-preview .qp-front { fill: var(--text-2); }
+.q-preview .qp-line { stroke: var(--surface); stroke-width: 1.5; stroke-linecap: round; opacity: .6; }
+@media (prefers-reduced-motion: reduce) { .q-preview svg { transition: none; } }
+.q-head .flabel { font-size: var(--fs-md); font-weight: var(--fw-semi); color: var(--text); align-self: center; }
+.q-head { align-items: center; margin-bottom: calc(var(--s2) * -1); }
+.q-preview { width: 80px; height: 54px; }

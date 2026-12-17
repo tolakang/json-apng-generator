@@ -447,6 +447,9 @@ class Card {
     const name = { 'mobile-tiny': 'Tiny', balanced: 'Balanced', high: 'High', lossless: 'Lossless' }[this.settings.preset] || 'Custom';
     const slider = $('.q-slider', f);
     slider.style.setProperty('--q', q);
+    // live preview: 1% very blurry, 50% a little soft, 100% sharp. blur = 6px * t^1.6, t = distance from 100% (0..1)
+    const t = Math.min(1, Math.max(0, (100 - q) / 99));
+    $('.q-preview svg', f)?.style.setProperty('--qblur', `${(6 * t ** 1.6).toFixed(2)}px`);
     slider.dataset.edge = q <= 12 ? 'start' : q >= 90 ? 'end' : '';
     f.qout.value = `${q}% (${name})`;
     const e = Number(this.settings.effort) || 2; const ew = ['Fast', 'Normal', 'Smallest'][e - 1];
