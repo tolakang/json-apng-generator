@@ -376,7 +376,7 @@
           </section>
           <section class="sgroup quality-box">
             <h3 class="sec-title">Compression &amp; file size</h3>
-            <span class="flabel">Quality</span>
+            <div class="q-head"><span class="flabel">Quality</span><span class="q-preview" aria-hidden="true" title="How sharp the picture stays at this quality"><svg viewBox="0 0 88 60" preserveAspectRatio="xMidYMid slice"><rect class="qp-sky" width="88" height="60"/><circle class="qp-sun" cx="66" cy="17" r="8"/><path class="qp-cloud" d="M14 20a5 5 0 0 1 9.6-2A4 4 0 1 1 26 26H15a3 3 0 0 1-1-6z"/><path class="qp-back" d="M0 46 L22 26 L36 38 L52 22 L88 50 V60 H0Z"/><path class="qp-front" d="M0 54 L18 40 L32 50 L50 36 L70 48 L88 42 V60 H0Z"/><path class="qp-line" d="M8 57h20M40 56h30"/></svg></span></div>
             <div class="q-slider" style="--q:80">
               <span class="q-track" aria-hidden="true"><span class="q-fill"></span></span>
               <span class="q-ticks" aria-hidden="true"><i class="end" style="--pos:0"></i><i style="--pos:10"></i><i style="--pos:20"></i><i style="--pos:30"></i><i style="--pos:40"></i><i style="--pos:50"></i><i style="--pos:60"></i><i style="--pos:70"></i><i style="--pos:80"></i><i style="--pos:90"></i><i class="end" style="--pos:100"></i></span>
@@ -391,16 +391,7 @@
               <input type="number" name="target_kb" min="1" placeholder="none" inputmode="numeric" aria-label="Largest file size in KB" disabled>
             </div>
             <span class="flabel">File size optimizer</span>
-            <div class="e-slider" style="--e:1">
-              <span class="e-icons" aria-hidden="true">
-                <svg data-icon="file" class="e1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M6 2.5h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z"/><path d="M14 2.5v5h5"/></svg>
-                <svg data-icon="file" class="e2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M6 2.5h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z"/><path d="M14 2.5v5h5"/></svg>
-                <svg data-icon="file" class="e3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M6 2.5h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z"/><path d="M14 2.5v5h5"/></svg>
-              </span>
-              <span class="e-track" aria-hidden="true"><span class="e-fill"></span><i style="--pos:0"></i><i style="--pos:50"></i><i style="--pos:100"></i></span>
-              <input type="range" name="effort" min="1" max="3" step="1" value="2" aria-label="File size optimizer" aria-valuetext="Normal">
-              <span class="e-labels"><button type="button" data-effort="1"><span>Fast</span></button><button type="button" data-effort="2"><span>Normal</span></button><button type="button" data-effort="3"><span>Smallest</span></button></span>
-            </div>
+            <div class="e-tiles" role="group" aria-label="File size optimizer"><input type="hidden" name="effort" value="2"><button type="button" class="e-tile" data-effort="1" aria-pressed="false" title="Fast: quickest to make, slightly bigger file"><span class="e-art e1"><svg data-icon="file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z"/><path d="M14 2.5v5h5"/></svg></span><small>Fast</small></button><button type="button" class="e-tile" data-effort="2" aria-pressed="true" title="Normal: good balance of time and file size"><span class="e-art e2"><svg data-icon="file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z"/><path d="M14 2.5v5h5"/></svg></span><small>Normal</small></button><button type="button" class="e-tile" data-effort="3" aria-pressed="false" title="Smallest: smallest file, takes longer"><span class="e-art e3"><svg data-icon="file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z"/><path d="M14 2.5v5h5"/></svg></span><small>Smallest</small></button></div>
             <small class="hint e-caption"></small>
           </section>
           <details class="advanced" open>

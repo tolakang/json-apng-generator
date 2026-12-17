@@ -84,7 +84,7 @@ def main():
             card = page.locator(".card").first
             expect(card).to_be_visible()
             # --- accessibility basics ---
-            unlabeled = page.evaluate("""() => [...document.querySelectorAll('.card input:not([type=file]), .card select, button')]
+            unlabeled = page.evaluate("""() => [...document.querySelectorAll('.card input:not([type=file]):not([type=hidden]), .card select, button')]
                 .filter(el => !el.closest('[hidden]') && !(el.labels && el.labels.length) && !el.getAttribute('aria-label') && !el.textContent.trim())
                 .map(el => el.outerHTML.slice(0, 80))""")
             check("every control has an accessible name", not unlabeled, str(unlabeled[:3]))

@@ -1782,3 +1782,138 @@ input[type="range"] { min-height: 24px; }
 /* sliders: a 24px tall hit area (WCAG 2.5.8) without moving the thumb; the extra height is taken back with negative margins */
 .q-slider input[type="range"] { height: 24px; bottom: calc(10px - (24px - var(--thumb)) / 2); }
 .e-slider input[type="range"] { height: 24px; margin-top: calc(1px + (var(--thumb) - 24px) / 2); margin-bottom: calc((var(--thumb) - 24px) / 2); }
+/* ---------- round 3 (tola, 2026-12-17) ---------- */
+/* 1. loop on: no fill, just the icon in the brand colour */
+.repeat-row .loop-btn[aria-pressed="true"] { background: var(--surface); border-color: var(--border); color: var(--accent); }
+.repeat-row .loop-btn[aria-pressed="true"]:hover { border-color: var(--border-strong); }
+/* 2. quality preset chosen = the same black chip with a tick as Formats */
+.radio-seg.preset-pills .seg-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.radio-seg.preset-pills .seg-btn:has(input:checked),
+.radio-seg.preset-pills .seg-btn:has(input:checked) span { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.radio-seg.preset-pills .seg-btn:has(input:checked)::before {
+  content: ""; flex: none; width: 14px; height: 14px; background: currentColor;
+  -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat;
+}
+@media (max-width: 520px) { .radio-seg.preset-pills .seg-btn { gap: 4px; padding: 0 6px; } .radio-seg.preset-pills .seg-btn:has(input:checked)::before { width: 12px; height: 12px; } }
+/* quality slider as long as the file size optimizer: the track runs edge to edge, the knob centre reaches both ends */
+.quality-box .q-slider { margin-left: calc(var(--thumb) / -2); margin-right: calc(var(--thumb) / -2); }
+/* both slider knobs in the brand colour */
+.q-slider input[type="range"]::-webkit-slider-thumb { background: var(--accent); border: 4px solid var(--surface); box-shadow: 0 0 0 1.5px var(--accent), var(--shadow-md); }
+.q-slider input[type="range"]::-moz-range-thumb { background: var(--accent); border: 4px solid var(--surface); box-shadow: 0 0 0 1.5px var(--accent), var(--shadow-md); }
+.e-slider input[type="range"]::-webkit-slider-thumb { background: var(--accent); box-shadow: 0 0 0 1.5px var(--accent); }
+.e-slider input[type="range"]::-moz-range-thumb { background: var(--accent); box-shadow: 0 0 0 1.5px var(--accent); }
+.q-slider input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1.5px var(--accent), var(--focus); }
+.e-slider input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1.5px var(--accent), var(--focus); }
+/* 3. chosen optimizer label: normal text colour, only the weight shows it */
+.e-labels button[aria-pressed="true"] { color: var(--text); }
+.quality-box .q-scale span:first-child { transform: none; }
+.quality-box .q-scale span:last-child { transform: translateX(-100%); }
+/* round 3b: loop button is just the icon, no outline */
+.repeat-row .loop-btn, .repeat-row .loop-btn[aria-pressed="true"], .repeat-row .loop-btn[aria-pressed="false"] { border-color: transparent; background: transparent; box-shadow: none; }
+.repeat-row .loop-btn:hover { background: var(--surface-2); border-color: transparent; }
+/* Fit pictures: same line weight as the other icons, solid frame lines, lighter grey when not chosen, black labels */
+.fit-pic svg * { vector-effect: non-scaling-stroke; }
+.fit-pic svg [stroke-width] { stroke-width: 1.75px; }
+.fit-pic .fit-frame { stroke-dasharray: none; }
+.fit-pic:not(:has(input:checked)) svg { color: color-mix(in srgb, var(--muted) 55%, var(--surface)); }
+.fit-pic:not(:has(input:checked)) .fit-frame { opacity: .4; }
+.fit-pic small, .fit-pic:has(input:checked) small, .fit-pic:hover small { color: var(--text); }
+/* ---------- one slider look everywhere (quality, file size optimizer, preview timeline) ----------
+   4px track, solid fill, 20px brand-colour knob with a surface ring, same end ticks */
+:root { --sl-track: color-mix(in srgb, var(--text) 12%, transparent); --sl-thumb: 20px; }
+.q-slider, .e-slider { --thumb: var(--sl-thumb); }
+.q-track { height: 4px; border-radius: 2px; bottom: 18px; background: var(--sl-track); }
+.q-fill { background: var(--primary); }
+.e-track { height: 4px; border-radius: 2px; background: var(--sl-track); }
+.e-fill { background: var(--primary); }
+.q-slider input[type="range"]::-webkit-slider-thumb, .e-slider input[type="range"]::-webkit-slider-thumb, .controls .scrub::-webkit-slider-thumb {
+  -webkit-appearance: none; width: var(--sl-thumb); height: var(--sl-thumb); border-radius: 50%; box-sizing: border-box;
+  background: var(--accent); border: 4px solid var(--surface); box-shadow: 0 0 0 1.5px var(--accent);
+}
+.q-slider input[type="range"]::-moz-range-thumb, .e-slider input[type="range"]::-moz-range-thumb, .controls .scrub::-moz-range-thumb {
+  width: var(--sl-thumb); height: var(--sl-thumb); border-radius: 50%; box-sizing: border-box;
+  background: var(--accent); border: 4px solid var(--surface); box-shadow: 0 0 0 1.5px var(--accent);
+}
+.q-slider input[type="range"]:focus-visible::-webkit-slider-thumb, .e-slider input[type="range"]:focus-visible::-webkit-slider-thumb, .controls .scrub:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1.5px var(--accent), var(--focus); }
+/* end ticks the same on both settings sliders */
+.q-ticks i.end, .e-track i { width: 1.5px; height: 14px; margin-left: -.75px; border-radius: 1px; background: color-mix(in srgb, var(--muted) 60%, transparent); }
+.q-ticks i.end { bottom: 13px; }
+.q-ticks i:not(.end) { bottom: 15px; }
+.e-track i { top: -5px; }
+/* preview timeline: drawn like the others (fill set from JS as --p) */
+.stage-wrap .controls .scrub, .controls .scrub {
+  -webkit-appearance: none; appearance: none; height: 24px; min-height: 24px; background: transparent; cursor: pointer; accent-color: auto;
+}
+.controls .scrub::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--primary) 0 var(--p, 0%), var(--sl-track) var(--p, 0%)); }
+.controls .scrub::-webkit-slider-thumb { margin-top: -8px; }
+.controls .scrub::-moz-range-track { height: 4px; border-radius: 2px; background: var(--sl-track); }
+.controls .scrub::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--primary); }
+.controls .scrub:disabled { opacity: .5; cursor: default; }
+.controls .scrub:focus-visible { outline: none; box-shadow: none; }
+/* Fit options read as choices: each is a bordered tile; the chosen one has a dark outline and the same tick badge as the chips */
+.fit-pic, .fit-pic:hover, .fit-pic:has(input:checked), .fit-pic:hover:not(:has(input:checked)) {
+  border: 1px solid var(--border); background: var(--surface); border-radius: var(--r-md); box-shadow: none;
+  transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), background var(--t) var(--ease);
+}
+.fit-pic:hover:not(:has(input:checked)) { border-color: var(--border-strong); background: var(--surface-2); }
+.fit-pic:has(input:checked) { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.fit-pic:has(input:focus-visible) { box-shadow: var(--focus); }
+.fit-pic:has(input:checked)::after {
+  content: ""; position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--primary) var(--tick-ink, none); pointer-events: none;
+}
+.fit-pic:has(input:checked)::before {
+  content: ""; position: absolute; top: 10px; right: 10px; width: 10px; height: 10px; z-index: 1; background: var(--primary-ink);
+  -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat; pointer-events: none;
+}
+.fit-pic { cursor: pointer; }
+.fit-pic small { font-weight: var(--fw-semi); }
+/* ---------- Fit tiles: every picture fully visible; brand-colour frame, dark grey picture, regular-weight label ---------- */
+.fit-pic svg, .fit-pic:not(:has(input:checked)) svg, .fit-pic:has(input:checked) svg { color: var(--text-2); }
+.fit-pic .fit-frame, .fit-pic:not(:has(input:checked)) .fit-frame, .fit-pic:has(input:checked) .fit-frame { stroke: var(--accent); opacity: 1; }
+.fit-pic small { font-weight: var(--fw-regular, 400); }
+/* ---------- File size optimizer: three tappable tiles, same look as Fit ---------- */
+.e-tiles { display: flex; gap: var(--s2); margin-top: var(--s1); }
+.e-tile {
+  position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px;
+  min-height: 112px; padding: 14px 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface);
+  color: var(--text); font: inherit; cursor: pointer; appearance: none;
+  transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), background var(--t) var(--ease);
+}
+.e-tile:hover:not([aria-pressed="true"]) { border-color: var(--border-strong); background: var(--surface-2); }
+.e-tile[aria-pressed="true"] { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.e-tile:focus-visible { outline: none; box-shadow: var(--focus); }
+.e-tile[aria-pressed="true"]::after {
+  content: ""; position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; border-radius: 50%; background: var(--primary); pointer-events: none;
+}
+.e-tile[aria-pressed="true"]::before {
+  content: ""; position: absolute; top: 10px; right: 10px; width: 10px; height: 10px; z-index: 1; background: var(--primary-ink);
+  -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat; pointer-events: none;
+}
+.e-tile small { font-size: var(--fs-sm); font-weight: var(--fw-regular, 400); color: var(--text); }
+.e-art { display: grid; place-items: end center; height: 52px; color: var(--text-2); }
+.e-art svg { display: block; }
+.e-art svg * { vector-effect: non-scaling-stroke; stroke-width: 1.75px; }
+.e-art.e1 svg { width: 48px; height: 48px; }
+.e-art.e2 svg { width: 36px; height: 36px; }
+.e-art.e3 svg { width: 24px; height: 24px; }
+.quality-box .e-caption { margin-top: var(--s2); }
+/* desktop: Fit and optimizer tiles share one width; phone: each row fills the width */
+@media (min-width: 641px) { .fit-pic, .e-tile { flex: none; width: 112px; } }
+/* ---------- Quality: live picture preview that blurs as quality drops ---------- */
+.q-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s3); }
+.q-preview {
+  flex: none; width: 88px; height: 60px; border-radius: var(--r-md); overflow: hidden;
+  border: 1px solid var(--border); background: var(--surface-2);
+}
+.q-preview svg { display: block; width: 100%; height: 100%; transform: scale(1.12); filter: blur(var(--qblur, 0.3px)); transition: filter 80ms linear; }
+.q-preview .qp-sky { fill: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.q-preview .qp-sun { fill: var(--accent); }
+.q-preview .qp-cloud { fill: var(--surface); stroke: color-mix(in srgb, var(--text-2) 35%, transparent); stroke-width: 1; }
+.q-preview .qp-back { fill: color-mix(in srgb, var(--text-2) 45%, var(--surface)); }
+.q-preview .qp-front { fill: var(--text-2); }
+.q-preview .qp-line { stroke: var(--surface); stroke-width: 1.5; stroke-linecap: round; opacity: .6; }
+@media (prefers-reduced-motion: reduce) { .q-preview svg { transition: none; } }
+.q-head .flabel { font-size: var(--fs-md); font-weight: var(--fw-semi); color: var(--text); align-self: center; }
+.q-head { align-items: center; margin-bottom: calc(var(--s2) * -1); }
+.q-preview { width: 80px; height: 54px; }

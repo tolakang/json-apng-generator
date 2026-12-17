@@ -447,13 +447,14 @@ class Card {
     const name = { 'mobile-tiny': 'Tiny', balanced: 'Balanced', high: 'High', lossless: 'Lossless' }[this.settings.preset] || 'Custom';
     const slider = $('.q-slider', f);
     slider.style.setProperty('--q', q);
+    // live preview: 1% very blurry, 50% a little soft, 100% sharp. blur = 6px * t^1.6, t = distance from 100% (0..1)
+    const t = Math.min(1, Math.max(0, (100 - q) / 99));
+    $('.q-preview svg', f)?.style.setProperty('--qblur', `${(6 * t ** 1.6).toFixed(2)}px`);
     slider.dataset.edge = q <= 12 ? 'start' : q >= 90 ? 'end' : '';
     f.qout.value = `${q}% (${name})`;
     const e = Number(this.settings.effort) || 2; const ew = ['Fast', 'Normal', 'Smallest'][e - 1];
-    $('.e-slider', f).style.setProperty('--e', e - 1);
-    $('.e-slider', f).dataset.e = String(e);
+    const et = $('.e-tiles', f); if (et) et.dataset.e = String(e);
     $$('[data-effort]', f).forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.effort) === e)));
-    f.effort.setAttribute('aria-valuetext', ew);
     $('.e-caption', f).textContent = `${ew}: ${['quickest to make, slightly bigger file', 'good balance of time and file size', 'smallest file, takes longer'][e - 1]}. Same look either way.`;
     $('.caption', f).textContent =
       q >= 100 ? 'Lossless: pixel-exact, biggest files.'
@@ -677,6 +678,7 @@ class Card {
   counter(i, n) {
     const pad = (v) => String(v).padStart(3, '0');
     $('.live-fps', this.el).innerHTML = `<b>${pad(Math.min(i + 1, n || 1))}</b> / ${pad(n || 1)}`;
+    $('.scrub', this.el).style.setProperty('--p', `${n > 1 ? (Math.min(i, n - 1) / (n - 1)) * 100 : 0}%`);
   }
 
   setPlaying(on) {
