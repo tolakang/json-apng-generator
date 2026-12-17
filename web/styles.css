@@ -1917,3 +1917,8 @@ input[type="range"] { min-height: 24px; }
 .q-head .flabel { font-size: var(--fs-md); font-weight: var(--fw-semi); color: var(--text); align-self: center; }
 .q-head { align-items: center; margin-bottom: calc(var(--s2) * -1); }
 .q-preview { width: 80px; height: 54px; }
+/* account menu: an icon before each item */
+.menu-item { display: flex; align-items: center; gap: 10px; }
+.menu-item > svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.menu-item:hover > svg, .menu-item:focus-visible > svg { color: var(--text); }
+#sign-out > svg, #sign-out:hover > svg { color: currentColor; }
