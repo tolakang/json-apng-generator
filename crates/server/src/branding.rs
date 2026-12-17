@@ -10,6 +10,8 @@ use std::sync::Mutex;
 
 /// Largest SVG accepted, in bytes. Icons are tiny; this leaves plenty of room.
 pub const MAX_SVG: usize = 64 * 1024;
+/// Largest app logo accepted, in bytes.
+pub const MAX_LOGO: usize = 512 * 1024;
 /// At most this many replaced icons (there are about 45 named icons in the app).
 const MAX_ICONS: usize = 200;
 
@@ -22,6 +24,9 @@ pub struct Brand {
     /// Names of the icons that have a replacement.
     #[serde(default)]
     pub icons: Vec<String>,
+    /// The app logo, when replaced: its file type (`svg`, `png` or `webp`), stored as `logo.<ext>`.
+    #[serde(default)]
+    pub logo: Option<String>,
     /// Goes up on every change, so browsers fetch replaced icons again.
     #[serde(default)]
     pub version: u64,
@@ -145,6 +150,34 @@ pub fn check_svg(bytes: &[u8]) -> Result<String, String> {
     Ok(text.to_string())
 }
 
+/// The file type of an uploaded logo: a plain SVG (checked like the icons), a PNG or a WebP.
+pub fn logo_kind(bytes: &[u8]) -> Result<&'static str, String> {
+    if bytes.len() > MAX_LOGO {
+        return Err(format!("that logo is {} KB; logos can be up to {} KB", bytes.len() / 1024, MAX_LOGO / 1024));
+    }
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Ok("png");
+    }
+    if bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Ok("webp");
+    }
+    check_svg(bytes).map(|_| "svg").map_err(|e| {
+        if e.starts_with("that file is not") {
+            "the logo must be an SVG, PNG or WebP file".to_string()
+        } else {
+            e.replace("SVG icons", "SVG logos")
+        }
+    })
+}
+
+pub fn logo_mime(kind: &str) -> &'static str {
+    match kind {
+        "png" => "image/png",
+        "webp" => "image/webp",
+        _ => "image/svg+xml",
+    }
+}
+
 impl Branding {
     pub fn open(data_dir: &Path) -> Branding {
         let dir = data_dir.join("branding");
@@ -234,11 +267,55 @@ impl Branding {
         Ok(next)
     }
 
-    /// Back to the built-in colours and icons.
+    /// The stored logo and its file type, if one was uploaded.
+    pub fn logo(&self) -> Option<(&'static str, Vec<u8>)> {
+        let kind = self.brand.lock().unwrap().logo.clone()?;
+        let kind = ["svg", "png", "webp"].into_iter().find(|k| *k == kind)?;
+        std::fs::read(self.dir.join(format!("logo.{kind}"))).ok().map(|b| (kind, b))
+    }
+
+    pub fn set_logo(&self, bytes: &[u8]) -> Result<Brand, BrandError> {
+        let kind = logo_kind(bytes).map_err(BrandError::BadRequest)?;
+        let mut b = self.brand.lock().unwrap();
+        std::fs::create_dir_all(&self.dir)?;
+        let tmp = self.dir.join(format!("logo.{kind}.tmp"));
+        std::fs::write(&tmp, bytes)?;
+        std::fs::rename(&tmp, self.dir.join(format!("logo.{kind}")))?;
+        for other in ["svg", "png", "webp"].iter().filter(|k| **k != kind) {
+            let _ = std::fs::remove_file(self.dir.join(format!("logo.{other}")));
+        }
+        let mut next = b.clone();
+        next.logo = Some(kind.to_string());
+        next.version += 1;
+        self.save(&next)?;
+        *b = next.clone();
+        Ok(next)
+    }
+
+    pub fn reset_logo(&self) -> Result<Brand, BrandError> {
+        let mut b = self.brand.lock().unwrap();
+        if b.logo.is_none() {
+            return Err(BrandError::NotFound);
+        }
+        for k in ["svg", "png", "webp"] {
+            let _ = std::fs::remove_file(self.dir.join(format!("logo.{k}")));
+        }
+        let mut next = b.clone();
+        next.logo = None;
+        next.version += 1;
+        self.save(&next)?;
+        *b = next.clone();
+        Ok(next)
+    }
+
+    /// Back to the built-in colours, icons and logo.
     pub fn reset_all(&self) -> Result<Brand, BrandError> {
         let mut b = self.brand.lock().unwrap();
         for n in &b.icons {
             let _ = std::fs::remove_file(self.dir.join("icons").join(format!("{n}.svg")));
+        }
+        for k in ["svg", "png", "webp"] {
+            let _ = std::fs::remove_file(self.dir.join(format!("logo.{k}")));
         }
         let next = Brand { version: b.version + 1, ..Brand::default() };
         self.save(&next)?;
@@ -260,6 +337,16 @@ mod tests {
         assert_eq!(parse_color("red"), None);
         assert_eq!(parse_color("#12345"), None);
         assert_eq!(parse_color("#12345g"), None);
+    }
+
+    #[test]
+    fn logo_types() {
+        assert_eq!(logo_kind(OK.as_bytes()), Ok("svg"));
+        assert_eq!(logo_kind(b"\x89PNG\r\n\x1a\nrest"), Ok("png"));
+        assert_eq!(logo_kind(b"RIFF\0\0\0\0WEBPVP8 "), Ok("webp"));
+        assert!(logo_kind(b"GIF89a").is_err());
+        assert!(logo_kind(br#"<svg onload="x()"></svg>"#).is_err());
+        assert!(logo_kind(&vec![0u8; MAX_LOGO + 1]).is_err());
     }
 
     #[test]

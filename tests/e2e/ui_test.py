@@ -172,9 +172,12 @@ def run_viewport(browser, base, label, viewport, mobile, results):
     expect(page.locator(".card")).to_have_count(1)
 
     # 7. Theme toggle + screenshots.
-    dark = page.evaluate("document.documentElement.dataset.theme") != "dark"
-    page.locator("[data-theme-set=dark]" if dark else "[data-theme-set=light]").first.click()
+    before = page.locator("#theme-toggle").get_attribute("data-current")
+    page.locator("#theme-toggle").click()
     page.wait_for_timeout(200)
+    after = page.evaluate("document.documentElement.dataset.theme")
+    assert after == ("light" if before == "dark" else "dark"), (before, after)
+    assert page.locator("#theme-toggle").get_attribute("data-current") == after
     page.screenshot(path=os.path.join(SHOTS, f"{label}-3-theme-toggled.png"), full_page=True)
     page.reload()
     expect(page.locator(".card").first).to_be_visible()

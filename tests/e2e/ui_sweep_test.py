@@ -149,7 +149,7 @@ def main():
                         layout_checks(pg, f'{where} {view}')
                         pg.screenshot(path=f'{OUT}/{where}-{view}.png', full_page=True)
                     pg.goto(base + '/'); pg.wait_for_selector('.card')
-                    pg.click('#open-projects'); pg.wait_for_timeout(300); layout_checks(pg, where + ' projects dialog'); pg.keyboard.press('Escape')
+                    pg.click('#account-btn'); pg.click('#menu-projects'); pg.wait_for_timeout(300); layout_checks(pg, where + ' projects dialog'); pg.keyboard.press('Escape')
                     pg.click('#account-btn'); pg.wait_for_timeout(200); layout_checks(pg, where + ' account menu')
                     pg.click('#change-password'); pg.wait_for_timeout(200); layout_checks(pg, where + ' password dialog'); pg.keyboard.press('Escape')
                     real = [l for l in log if '401' not in l]

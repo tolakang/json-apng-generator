@@ -54,8 +54,10 @@
 | GET | `/api/projects/{id}/frames/{n}` | one saved frame |
 | GET | `/api/branding` | public: `{accent, accent_dark, icons, version}` |
 | GET | `/api/branding/icons/{name}` | public: one replacement icon (SVG) |
+| GET | `/api/branding/logo/{file}` | public: the uploaded app logo (SVG, PNG or WebP) |
 | PUT/DELETE | `/api/branding` | admin: set the brand colours / reset everything |
 | PUT/DELETE | `/api/branding/icons/{name}` | admin: upload a replacement SVG (≤ 64 KB, checked) / remove it |
+| PUT/DELETE | `/api/branding/logo` | admin: upload the app logo (SVG checked like icons, PNG or WebP; ≤ 512 KB) / back to the built-in one |
 | GET | `/api/info` | version, limits, `ttl_min`, `auth_required`, `accounts`, `signup`, `projects` (public) |
 | GET | `/healthz` | `ok` (public) |
 

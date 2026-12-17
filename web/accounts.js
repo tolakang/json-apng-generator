@@ -315,7 +315,7 @@ export async function initAccounts({ onSignedIn, onSignedOut } = {}) {
   $('#account-btn').addEventListener('click', () => toggleMenu());
   document.addEventListener('click', (e) => { if (!e.target.closest('#account')) toggleMenu(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#account-menu').hidden) { toggleMenu(false); $('#account-btn').focus(); } });
-  $('#account-menu').addEventListener('click', (e) => { if (e.target.closest('a')) toggleMenu(false); });
+  $('#account-menu').addEventListener('click', (e) => { if (e.target.closest('a, #menu-projects')) toggleMenu(false); });
   $('#change-password').addEventListener('click', () => { toggleMenu(false); changePassword(); });
   $('#sign-out').addEventListener('click', signOut);
   $('#add-user').addEventListener('click', addUser);
