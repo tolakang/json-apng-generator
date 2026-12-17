@@ -1971,3 +1971,14 @@ img.app-logo { object-fit: contain; }
 .e-watch .ew-dial { stroke: var(--text-2); stroke-width: 1.75px; }
 .e-watch .ew-hand { stroke: var(--text-2); stroke-width: 1.75px; }
 .e-watch .ew-time { stroke: var(--accent); stroke-width: 2.5px; }
+/* ---------- Fit pictures v3 (tola's reference): light orange target frame, dark picture with an orange sun;
+   for Cover the part of the picture outside the frame is faded ---------- */
+.fit-pic svg [class^="fp-"] { vector-effect: non-scaling-stroke; }
+.fit-pic svg .fp-frame { fill: none; stroke: color-mix(in srgb, var(--accent) 60%, #fff); stroke-width: 2.5px; }
+.fit-pic svg .fp-pic { fill: var(--surface-2); stroke: none; }
+.fit-pic svg .fp-mtn { fill: var(--text-2); stroke: none; }
+.fit-pic svg .fp-line { fill: none; stroke: var(--text-2); stroke-width: 2.5px; }
+.fit-pic svg .fp-sun { fill: var(--accent); stroke: none; }
+.fit-pic svg .fp-ghost-pic { fill: color-mix(in srgb, var(--surface-2) 60%, var(--surface)); stroke: none; }
+.fit-pic svg .fp-ghost-mtn { fill: color-mix(in srgb, var(--text-2) 28%, var(--surface)); stroke: none; }
+.fit-pic svg .fp-ghost-line { fill: none; stroke: color-mix(in srgb, var(--text-2) 28%, var(--surface)); stroke-width: 2.5px; }
