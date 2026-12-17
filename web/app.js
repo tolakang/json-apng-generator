@@ -344,10 +344,11 @@ class Card {
       const t = e.target.closest('.thumb'); if (!t) return;
       const to = Number(t.dataset.i);
       if (to === dragFrom) return;
+      // Every frame that changes place gets a mark like "3→4" (its first place → its place now), so a swap
+      // shows on both frames; a frame back in its first place loses the mark.
+      this.frames.forEach((f, k) => { f.movedFrom ??= k + 1; });
       const [m] = this.frames.splice(dragFrom, 1); this.frames.splice(to, 0, m);
-      // Leave a mark like "3→5" on the moved frame (its first place → its place now); moving it back clears it.
-      m.movedFrom ??= dragFrom + 1;
-      if (m.movedFrom === to + 1) delete m.movedFrom;
+      this.frames.forEach((f, k) => { if (f.movedFrom === k + 1) delete f.movedFrom; });
       this.framesChanged();
     };
 

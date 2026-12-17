@@ -1939,3 +1939,13 @@ img.app-logo { object-fit: contain; }
 .account-btn.menu-btn { width: var(--control-h-sm); height: var(--control-h-sm); padding: 0; gap: 0; justify-content: center; border: 1px solid transparent; border-radius: var(--r-md); background: transparent; color: var(--text); }
 .account-btn.menu-btn:hover, .account-btn.menu-btn[aria-expanded="true"] { background: var(--surface-2); border-color: transparent; }
 @media (max-width: 720px) { .account-btn.menu-btn { padding: 0; } }
+/* preview timeline: no knob (it jumps every frame while looping); progress in a light brand colour.
+   The whole bar stays draggable; a keyboard user still gets a focus ring on the bar. */
+.controls .scrub::-webkit-slider-runnable-track { background: linear-gradient(to right, color-mix(in srgb, var(--accent) 60%, #fff) 0 var(--p, 0%), var(--sl-track) var(--p, 0%)); }
+.controls .scrub::-moz-range-progress { background: color-mix(in srgb, var(--accent) 60%, #fff); }
+.controls .scrub::-webkit-slider-thumb { width: 4px; height: 4px; margin-top: 0; border: 0; background: transparent; box-shadow: none; }
+.controls .scrub::-moz-range-thumb { width: 4px; height: 4px; border: 0; background: transparent; box-shadow: none; }
+.controls .scrub:focus-visible::-webkit-slider-thumb { box-shadow: none; }
+.controls .scrub:focus-visible { box-shadow: var(--focus); border-radius: 4px; }
+/* preview loop button: brand-colour icon when on, no fill (same as the Playback loop button) */
+.stage-wrap .controls .pv-loop[aria-pressed="true"] { color: var(--accent); background: transparent; border-color: transparent; }

@@ -76,8 +76,11 @@ def run_viewport(browser, base, label, viewport, mobile, results):
         card.locator(".thumb").nth(1).drag_to(card.locator(".thumb").first)
         expect(card.locator(".thumb").first.locator(".meta").first).to_have_text(os.path.basename(BALL[1]))
         expect(card.locator(".thumb").first.locator(".idx")).to_have_text("2→1")
+        expect(card.locator(".thumb").nth(1).locator(".idx")).to_have_text("1→2")  # a swap marks both frames
         card.locator(".thumb").first.drag_to(card.locator(".thumb").nth(1))
         expect(card.locator(".thumb").first.locator(".meta").first).to_have_text(os.path.basename(BALL[0]))
+        expect(card.locator(".thumb").first.locator(".idx")).to_have_text("1")  # back in place: marks gone
+        expect(card.locator(".thumb").nth(1).locator(".idx")).to_have_text("2")
     card.locator(".thumb").last.locator(".kebab").click()
     card.locator(".thumb.open [data-op=del]").click()
     expect(card.locator(".thumb")).to_have_count(len(BALL) - 1)
