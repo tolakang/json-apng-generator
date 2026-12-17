@@ -13,7 +13,7 @@ export const DEFAULT_ACCENT_DARK = '#ff6a3d';
 /** Every replaceable icon: name → where it is used. Groups keep the Branding page easy to scan. */
 export const ICONS = [
   ['App', [
-    ['folder', 'Saved projects'], ['sun', 'Light theme, white background'], ['moon', 'Dark theme, black background'],
+    ['menu', 'Menu (☰)'], ['folder', 'Saved projects'], ['sun', 'Light theme, white background'], ['moon', 'Dark theme, black background'],
     ['chevron-down', 'Menus and collapse'], ['shield', 'Admin option'], ['image', 'Card title'],
     ['save', 'Save'], ['duplicate', 'Duplicate'], ['close', 'Close, remove, clear'],
   ]],
@@ -34,7 +34,8 @@ export const ICONS = [
   ]],
 ];
 
-let brand = { accent: null, accent_dark: null, icons: {}, editable: false, version: 0 };
+let brand = { accent: null, accent_dark: null, icons: {}, logo: null, editable: false, version: 0 };
+const BUILTIN_LOGO = 'icons/icon.svg';
 const originals = new Map(); // name → outerHTML of the built-in icon (for the Branding page)
 
 /** Remember one built-in copy of each icon before any replacement hides it. */
@@ -84,16 +85,25 @@ export function applyIcons(root = document) {
   }
 }
 
-function remember(b) { try { localStorage.setItem(LS_BRAND, JSON.stringify({ accent: b.accent, accent_dark: b.accent_dark })); } catch { /* private mode */ } }
+function remember(b) { try { localStorage.setItem(LS_BRAND, JSON.stringify({ accent: b.accent, accent_dark: b.accent_dark, logo: b.logo || null })); } catch { /* private mode */ } }
+
+/** The app logo: top bar, sign-in dialogs and the browser tab icon. Only our own /api/branding/logo URLs are used. */
+export function applyLogo(url = brand.logo) {
+  const src = typeof url === 'string' && url.startsWith('/api/branding/logo/') ? url : BUILTIN_LOGO;
+  for (const img of $$('img.app-logo')) if (img.getAttribute('src') !== src) img.src = src;
+  const fav = $('#favicon');
+  if (fav && fav.getAttribute('href') !== src) { fav.href = src; fav.type = /\.png\b/.test(src) ? 'image/png' : /\.webp\b/.test(src) ? 'image/webp' : 'image/svg+xml'; }
+}
 
 function setBrand(b) {
-  brand = { ...brand, ...b, icons: b.icons || {} };
-  applyColors(); remember(brand); applyIcons();
+  brand = { ...brand, ...b, icons: b.icons || {}, logo: b.logo || null };
+  applyColors(); remember(brand); applyIcons(); applyLogo();
 }
 
 /** Load branding, apply it, and keep new parts of the page (frame tiles, results) branded too. */
 export async function initBranding() {
   collectOriginals(document);
+  try { applyLogo(JSON.parse(localStorage.getItem(LS_BRAND) || 'null')?.logo); } catch { /* private mode */ }
   new MutationObserver((list) => {
     if (!Object.keys(brand.icons).length) return;
     for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1 && !n.classList.contains('icon-mask')) applyIcons(n.matches?.('svg[data-icon]') ? n.parentElement : n);
@@ -138,7 +148,25 @@ function renderIcons() {
     }).join('')}</ul></section>`).join('');
 }
 
-function render() { renderColors(); renderIcons(); }
+function renderLogo() {
+  const custom = !!brand.logo;
+  $('#brand-logo-state').textContent = custom ? 'Your logo' : 'Built-in logo';
+  $('#brand-logo-upload span').textContent = custom ? 'Change' : 'Upload logo';
+  $('#brand-logo-reset').hidden = !custom;
+}
+
+function render() { renderLogo(); renderColors(); renderIcons(); }
+
+async function uploadLogo(file) {
+  showError('');
+  if (!file) return;
+  if (!/\.(svg|png|webp)$/i.test(file.name) && !/^image\/(svg\+xml|png|webp)$/.test(file.type)) { showError('Choose an SVG, PNG or WebP file.'); return; }
+  if (file.size > 512 * 1024) { showError(`That file is ${Math.round(file.size / 1024)} KB; logos can be up to 512 KB.`); return; }
+  try {
+    setBrand(await call('/api/branding/logo', { method: 'PUT', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file }));
+    renderLogo(); flash('Logo replaced');
+  } catch (e) { showError(e.message); }
+}
 
 async function saveColors() {
   showError('');
@@ -172,7 +200,7 @@ export function initBrandingPage() {
   $('#brand-dark-auto').addEventListener('click', () => { $('#brand-dark-hex').value = ''; $('#brand-dark-row').classList.add('auto'); preview(); });
   $('#brand-save').addEventListener('click', saveColors);
   $('#brand-reset-all').addEventListener('click', async () => {
-    if (!window.confirm('Go back to the built-in colours and icons? Replaced icons are deleted.')) return;
+    if (!window.confirm('Go back to the built-in logo, colours and icons? Your logo and replaced icons are deleted.')) return;
     try { setBrand(await call('/api/branding', { method: 'DELETE' })); render(); flash('Back to the built-in look'); } catch (e) { showError(e.message); }
   });
   $('#brand-icons').addEventListener('click', async (e) => {
@@ -183,6 +211,12 @@ export function initBrandingPage() {
     }
   });
   pick.addEventListener('change', () => uploadIcon(pick.files[0]));
+  const logoPick = $('#brand-logo-file');
+  $('#brand-logo-upload').addEventListener('click', () => { logoPick.value = ''; logoPick.click(); });
+  logoPick.addEventListener('change', () => uploadLogo(logoPick.files[0]));
+  $('#brand-logo-reset').addEventListener('click', async () => {
+    try { setBrand(await call('/api/branding/logo', { method: 'DELETE' })); renderLogo(); flash('Logo reset'); } catch (e) { showError(e.message); }
+  });
 }
 
 export async function loadBrandingPage() {

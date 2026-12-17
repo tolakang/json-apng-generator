@@ -102,9 +102,7 @@ function renderAccount() {
   $('#nav-users').hidden = !isAdmin();
   $('#nav-branding').hidden = !isAdmin();
   if (!state.user) return;
-  $('.avatar', box).textContent = initial(state.user.username);
-  $('.account-name', box).textContent = state.user.username;
-  $('#account-btn').setAttribute('aria-label', `Account: ${state.user.username}`);
+  $('#account-btn').setAttribute('aria-label', `Menu, signed in as ${state.user.username}`);
   $('.menu-user', box).textContent = state.user.username;
   $('.menu-role', box).textContent = isAdmin() ? 'Admin' : 'Member';
   for (const a of box.querySelectorAll('.admin-only')) a.hidden = !isAdmin();
@@ -315,7 +313,7 @@ export async function initAccounts({ onSignedIn, onSignedOut } = {}) {
   $('#account-btn').addEventListener('click', () => toggleMenu());
   document.addEventListener('click', (e) => { if (!e.target.closest('#account')) toggleMenu(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#account-menu').hidden) { toggleMenu(false); $('#account-btn').focus(); } });
-  $('#account-menu').addEventListener('click', (e) => { if (e.target.closest('a')) toggleMenu(false); });
+  $('#account-menu').addEventListener('click', (e) => { if (e.target.closest('a, #menu-projects')) toggleMenu(false); });
   $('#change-password').addEventListener('click', () => { toggleMenu(false); changePassword(); });
   $('#sign-out').addEventListener('click', signOut);
   $('#add-user').addEventListener('click', addUser);

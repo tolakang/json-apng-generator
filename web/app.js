@@ -1161,7 +1161,12 @@ function currentTheme() {
   const root = document.documentElement;
   return root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 }
-function showTheme() { const t = currentTheme(); $$('[data-theme-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeSet === t))); }
+// One button: it shows the theme you would switch to (a moon in light mode, a sun in dark mode).
+function showTheme() {
+  const t = currentTheme(); const b = $('#theme-toggle'); if (!b) return;
+  const next = t === 'dark' ? 'light' : 'dark';
+  b.dataset.current = t; b.setAttribute('aria-label', `Switch to ${next} theme`); b.title = `Switch to ${next} theme`;
+}
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem(LS_THEME, t); } catch { /* ignore */ }
@@ -1173,9 +1178,11 @@ function setStatus(state, text) {
 }
 
 async function init() {
-  $$('[data-theme-set]').forEach((b) => { b.onclick = () => setTheme(b.dataset.themeSet); });
+  $('#theme-toggle').onclick = () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', showTheme);
   showTheme();
   $('#open-projects').onclick = () => openProjects();
+  $('#menu-projects').onclick = () => openProjects();
   window.addEventListener('pagehide', clearTemporaryFiles);
   discardLeftovers();
   setInterval(() => cards.forEach((c) => c.tickExpiry()), 30000);
@@ -1190,7 +1197,9 @@ async function init() {
     $('#server-info').textContent = `janimate ${info.version} · ${info.max_jobs} parallel job${info.max_jobs === 1 ? '' : 's'} · uploads up to ${info.max_upload_mb} MB`;
     setStatus('ok', info.accounts ? 'Online' : info.auth_required ? 'Online · token' : 'Online');
     store = projectStore(info, api);
-    $('#open-projects').hidden = !store;
+    // With accounts, saved projects live in the account menu; without, the folder button stays in the top bar.
+    $('#open-projects').hidden = !store || !!info.accounts;
+    $('#menu-projects').hidden = !store;
     cards.forEach((c) => c.updateSave());
     if (info.auth_required && !info.accounts && !getToken()) await askToken();
   } catch {

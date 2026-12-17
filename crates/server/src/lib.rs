@@ -187,6 +187,10 @@ pub fn try_router(cfg: Config) -> anyhow::Result<Router> {
             "/branding/icons/{name}",
             put(set_brand_icon).delete(reset_brand_icon).layer(DefaultBodyLimit::max(branding::MAX_SVG + 1024)),
         )
+        .route(
+            "/branding/logo",
+            put(set_brand_logo).delete(reset_brand_logo).layer(DefaultBodyLimit::max(branding::MAX_LOGO + 1024)),
+        )
         .route_layer(middleware::from_fn_with_state(state.clone(), auth))
         .route("/info", get(info))
         // A closing page sends this with navigator.sendBeacon, which browsers may send without the sign-in cookie.
@@ -197,6 +201,7 @@ pub fn try_router(cfg: Config) -> anyhow::Result<Router> {
         // Branding is public: the sign-in page uses the brand colour and icons too.
         .route("/branding", get(get_branding))
         .route("/branding/icons/{name}", get(brand_icon))
+        .route("/branding/logo/{file}", get(brand_logo))
         .route("/login", post(login).layer(DefaultBodyLimit::max(SMALL_BODY)))
         .route("/register", post(register).layer(DefaultBodyLimit::max(SMALL_BODY)))
         .route("/logout", post(logout))
@@ -1073,6 +1078,7 @@ fn brand_json(st: &AppState, b: &branding::Brand) -> serde_json::Value {
         "accent": b.accent,
         "accent_dark": b.accent_dark,
         "icons": icons,
+        "logo": b.logo.as_ref().map(|k| format!("/api/branding/logo/logo.{k}?v={}", b.version)),
         "version": b.version,
     })
 }
@@ -1097,6 +1103,38 @@ async fn brand_icon(State(st): State<Arc<AppState>>, Path(file): Path<String>) -
         HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox"),
     );
     Ok((h, Body::from(bytes)).into_response())
+}
+
+async fn brand_logo(State(st): State<Arc<AppState>>, Path(_file): Path<String>) -> ApiResult<Response> {
+    let (kind, bytes) = branding_of(&st)?.logo().ok_or_else(|| err(StatusCode::NOT_FOUND, "no logo"))?;
+    let mut h = HeaderMap::new();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(branding::logo_mime(kind)));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+    h.insert(
+        "content-security-policy",
+        HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+    );
+    h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    Ok((h, Body::from(bytes)).into_response())
+}
+
+async fn set_brand_logo(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+    body: axum::body::Bytes,
+) -> ApiResult<Json<serde_json::Value>> {
+    require_admin(&who)?;
+    let out = branding_of(&st)?.set_logo(&body).map_err(brand_err)?;
+    Ok(Json(brand_json(&st, &out)))
+}
+
+async fn reset_brand_logo(
+    State(st): State<Arc<AppState>>,
+    Extension(who): Extension<Identity>,
+) -> ApiResult<Json<serde_json::Value>> {
+    require_admin(&who)?;
+    let out = branding_of(&st)?.reset_logo().map_err(brand_err)?;
+    Ok(Json(brand_json(&st, &out)))
 }
 
 #[derive(Deserialize)]
