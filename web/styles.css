@@ -1965,3 +1965,9 @@ img.app-logo { object-fit: contain; }
 .e-art svg.e-clock, .e-art.e1 svg.e-clock, .e-art.e2 svg.e-clock, .e-art.e3 svg.e-clock { position: absolute; right: -10px; bottom: -4px; width: 18px; height: 18px; }
 .e-art svg.e-clock .ec-face { fill: var(--surface); stroke: var(--text-2); stroke-width: 1.5px; }
 .e-art svg.e-clock .ec-time { fill: var(--accent); stroke: none; }
+/* optimizer: a stopwatch beside the time word, drawn like the other icons; the orange arc is how long it takes */
+.e-tile .e-sub { display: inline-flex; align-items: center; gap: 5px; margin-top: -2px; }
+.e-watch { width: 16px; height: 16px; flex: none; }
+.e-watch .ew-dial { stroke: var(--text-2); stroke-width: 1.75px; }
+.e-watch .ew-hand { stroke: var(--text-2); stroke-width: 1.75px; }
+.e-watch .ew-time { stroke: var(--accent); stroke-width: 2.5px; }
