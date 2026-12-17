@@ -6,6 +6,7 @@ Usage: python3 tests/e2e/ui_extended_test.py [path/to/janimate]
 """
 import glob
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -101,6 +102,19 @@ def main():
             expect(card.locator(".thumb")).to_have_count(len(BALL))
             check("drop zone opens file chooser from keyboard", True)
             check("card name taken from files", card.locator(".name").input_value() == "ball", card.locator(".name").input_value())
+            # size estimate: a row per output plus a total, and it refreshes after a settings change
+            est = card.locator(".est")
+            est.locator(".est-list li.est-total").wait_for(timeout=60000)
+            card.locator(".est:not(.busy)").wait_for(timeout=60000)
+            rows = est.locator(".est-list li:not(.est-total)")
+            check("size estimate lists each output", rows.count() == len(card.locator("input[name=fmt]:checked").all()), est.inner_text()[:120])
+            before = est.inner_text()
+            card.locator('[data-effort="1"]').click()
+            expect(est).to_have_class(re.compile(r"\bbusy\b"))
+            card.locator(".est:not(.busy)").wait_for(timeout=60000)
+            check("size estimate updates after a change", "~" in est.inner_text() and "frames" in est.inner_text() or "Measured" in est.inner_text(), est.inner_text()[-90:])
+            card.locator('[data-effort="2"]').click()
+            card.locator(".est:not(.busy)").wait_for(timeout=60000)
 
             # --- frame operations (⋮ menu on each tile, drag to reorder) ---
             first = os.path.basename(BALL[0])

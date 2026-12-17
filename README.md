@@ -136,6 +136,12 @@ Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same s
   mixed inputs (animated GIF, JPEG, transparent PNG), all four formats, every fit, three sizes, a running export
   cancelled. Fails on page or console errors, failed requests, sideways scrolling, controls off screen,
   unlabeled controls, clipped text or broken images.
+- File size estimate (Compression & file size): the server test-encodes 10 consecutive frames from the middle
+  with the same settings and scales up. Compared with real exports of 5 animations (8–90 frames: test card,
+  fractal, Game of Life, moving shapes, a sticker) × 5 settings (quality 100/80/40, @2x+@1x, ping-pong):
+  59 of 60 files within 20%, median error 5%, worst 26% (a Lottie at quality 40). It tends to run a little low.
+  Animations whose look changes a lot over time will be less accurate. The API smoke test and the extended
+  UI test check that it answers and refreshes.
 - GitHub Actions: CI (all of the above) and the multi-arch (amd64 + arm64) Docker image build to GHCR pass.
 - Benchmarks and baseline comparison (`scripts/bench.py`): numbers above are from real runs.
 - Tauri desktop shell launched on Linux under Xvfb

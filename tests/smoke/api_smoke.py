@@ -130,6 +130,23 @@ def main():
             time.sleep(0.1)
         check("garbage frame → job error with message", e["status"] == "error" and "decode" in (e["error"] or ""), str(e.get("error")))
         check("server still healthy after errors", requests.get(base + "/healthz").status_code == 200)
+
+        # size estimate: a few sample frames, scaled up to the total
+        st = '{"formats":["apng","webp","dotlottie"],"quality":80,"target_kb":1}'
+        r = requests.post(base + "/api/estimate", files=[("settings", (None, st)), ("total", (None, "40"))] + files(6))
+        check("estimate needs a token", r.status_code == 401)
+        r = requests.post(base + "/api/estimate", files=[("settings", (None, st)), ("total", (None, "40"))] + files(6), headers=H)
+        est = r.json() if r.ok else {}
+        check("estimate → one size per output", r.status_code == 200 and len(est.get("outputs", [])) == 3, r.text[:120])
+        check("estimate scales to the total", est.get("sample_frames") == 6 and est.get("total_frames") == 40)
+        sizes = {o["format"]: o["size"] for o in est.get("outputs", [])}
+        r6 = requests.post(base + "/api/estimate", files=[("settings", (None, st)), ("total", (None, "6"))] + files(6), headers=H).json()
+        check("more frames → bigger estimate", all(sizes[o["format"]] > o["size"] for o in r6["outputs"]), f"{sizes} vs 6 frames")
+        st_free = '{"formats":["apng","webp","dotlottie"],"quality":80}'
+        free = requests.post(base + "/api/estimate", files=[("settings", (None, st_free)), ("total", (None, "40"))] + files(6), headers=H).json()
+        check("estimate ignores the size limit (the UI caps it)", {o["format"]: o["size"] for o in free["outputs"]} == sizes)
+        r = requests.post(base + "/api/estimate", files=[("settings", (None, "{}"))] + files(13), headers=H)
+        check("estimate refuses a big sample", r.status_code == 400, r.text[:80])
         r = subprocess.run([BIN, "health", "--addr", f"127.0.0.1:{port}"])
         check("`janimate health` exit 0", r.returncode == 0)
     finally:

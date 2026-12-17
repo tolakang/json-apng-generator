@@ -278,6 +278,7 @@ Update `docs/knowledge/benchmarks.md` (re-run `scripts/bench.py`) and note trade
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/api/jobs` | multipart: `settings` (JSON) + ordered `frames` files → `{id}` |
+| POST | `/api/estimate` | multipart: `settings` + up to 12 sample `frames` + `total` → estimated size per output. Encodes the sample and half of it, fits size = fixed + per-frame × n, scales to `total`; ignores `target_kb` (the UI caps). Measured: 59 of 60 test files within 20%, median error 5%; tends to run a little low |
 | GET | `/api/jobs/{id}` | `{status: queued|running|done|error, progress, stage, error, report}` |
 | GET | `/api/jobs/{id}/files/{name}` | one output (APNG served as `image/png`) |
 | GET | `/api/jobs/{id}/zip` | all outputs of a job |
