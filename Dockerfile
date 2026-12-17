@@ -6,8 +6,11 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock rustfmt.toml ./
 COPY crates ./crates
 COPY web ./web
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
+# The amd64 and arm64 builds run at the same time: lock the shared crate cache so they never unpack
+# the same crate at once, and give each architecture its own target cache.
+ARG TARGETARCH
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/src/target,id=janimate-target-${TARGETARCH} \
     cargo build --release --locked -p janimate-server && cp target/release/janimate /janimate
 
 FROM debian:bookworm-slim
