@@ -1939,3 +1939,35 @@ img.app-logo { object-fit: contain; }
 .account-btn.menu-btn { width: var(--control-h-sm); height: var(--control-h-sm); padding: 0; gap: 0; justify-content: center; border: 1px solid transparent; border-radius: var(--r-md); background: transparent; color: var(--text); }
 .account-btn.menu-btn:hover, .account-btn.menu-btn[aria-expanded="true"] { background: var(--surface-2); border-color: transparent; }
 @media (max-width: 720px) { .account-btn.menu-btn { padding: 0; } }
+/* preview timeline: no knob (it jumps every frame while looping); progress in a light brand colour.
+   The whole bar stays draggable; a keyboard user still gets a focus ring on the bar. */
+.controls .scrub::-webkit-slider-runnable-track { background: linear-gradient(to right, color-mix(in srgb, var(--accent) 60%, #fff) 0 var(--p, 0%), var(--sl-track) var(--p, 0%)); }
+.controls .scrub::-moz-range-progress { background: color-mix(in srgb, var(--accent) 60%, #fff); }
+.controls .scrub::-webkit-slider-thumb { width: 4px; height: 4px; margin-top: 0; border: 0; background: transparent; box-shadow: none; }
+.controls .scrub::-moz-range-thumb { width: 4px; height: 4px; border: 0; background: transparent; box-shadow: none; }
+.controls .scrub:focus-visible::-webkit-slider-thumb { box-shadow: none; }
+.controls .scrub:focus-visible { box-shadow: var(--focus); border-radius: 4px; }
+/* preview loop button: brand-colour icon when on, no fill (same as the Playback loop button) */
+.stage-wrap .controls .pv-loop[aria-pressed="true"] { color: var(--accent); background: transparent; border-color: transparent; }
+/* the frame the person picked: brand outline on its tile, details under the Preview title */
+.strip .thumb.picked, .strip:not([data-view="list"]) .thumb.picked, .strip:not([data-view="list"]) .thumb.picked:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.strip[data-view="list"] .thumb.picked { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.pv-title { display: grid; gap: 2px; min-width: 0; }
+.pv-frame-info { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preview-head > .pv-title { flex: 1 1 180px; }
+@media (max-width: 959px) { .preview-head > .pv-title { flex-basis: 100%; } }
+/* optimizer tiles: the file gets smaller and the stopwatch fills up: size against time at a glance */
+.e-art { position: relative; }
+.e-clock { position: absolute; right: -9px; bottom: -3px; width: 18px; height: 18px; color: var(--text-2); }
+.e-art.e1 .e-clock { right: -8px; }
+.e-tile { justify-content: flex-end; gap: 6px; min-height: 124px; }
+.e-tile .e-sub { font-size: var(--fs-xs); color: var(--muted); margin-top: -4px; }
+.e-art svg.e-clock, .e-art.e1 svg.e-clock, .e-art.e2 svg.e-clock, .e-art.e3 svg.e-clock { position: absolute; right: -10px; bottom: -4px; width: 18px; height: 18px; }
+.e-art svg.e-clock .ec-face { fill: var(--surface); stroke: var(--text-2); stroke-width: 1.5px; }
+.e-art svg.e-clock .ec-time { fill: var(--accent); stroke: none; }
+/* optimizer: a stopwatch beside the time word, drawn like the other icons; the orange arc is how long it takes */
+.e-tile .e-sub { display: inline-flex; align-items: center; gap: 5px; margin-top: -2px; }
+.e-watch { width: 16px; height: 16px; flex: none; }
+.e-watch .ew-dial { stroke: var(--text-2); stroke-width: 1.75px; }
+.e-watch .ew-hand { stroke: var(--text-2); stroke-width: 1.75px; }
+.e-watch .ew-time { stroke: var(--accent); stroke-width: 2.5px; }

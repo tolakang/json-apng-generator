@@ -344,10 +344,11 @@ class Card {
       const t = e.target.closest('.thumb'); if (!t) return;
       const to = Number(t.dataset.i);
       if (to === dragFrom) return;
+      // Every frame that changes place gets a mark like "3→4" (its first place → its place now), so a swap
+      // shows on both frames; a frame back in its first place loses the mark.
+      this.frames.forEach((f, k) => { f.movedFrom ??= k + 1; });
       const [m] = this.frames.splice(dragFrom, 1); this.frames.splice(to, 0, m);
-      // Leave a mark like "3→5" on the moved frame (its first place → its place now); moving it back clears it.
-      m.movedFrom ??= dragFrom + 1;
-      if (m.movedFrom === to + 1) delete m.movedFrom;
+      this.frames.forEach((f, k) => { if (f.movedFrom === k + 1) delete f.movedFrom; });
       this.framesChanged();
     };
 
@@ -363,7 +364,7 @@ class Card {
     $('.scrub', el).oninput = (e) => {
       const v = Number(e.target.value);
       if (this.view.mode === 'lottie') { this.dotLottie?.pause(); this.setPlaying(false); this.dotLottie?.setFrame(v); this.counter(v, Number(e.target.max) + 1); return; }
-      this.player.playing && this.togglePlay(false); this.player.i = v; this.draw();
+      this.player.playing && this.togglePlay(false); this.player.i = v; this.picked = true; this.draw();
     };
     $('.zoom-in', el).onclick = () => this.stepZoom(1);
     $('.zoom-out', el).onclick = () => this.stepZoom(-1);
@@ -452,10 +453,10 @@ class Card {
     $('.q-preview svg', f)?.style.setProperty('--qblur', `${(6 * t ** 1.6).toFixed(2)}px`);
     slider.dataset.edge = q <= 12 ? 'start' : q >= 90 ? 'end' : '';
     f.qout.value = `${q}% (${name})`;
-    const e = Number(this.settings.effort) || 2; const ew = ['Fast', 'Normal', 'Smallest'][e - 1];
+    const e = Number(this.settings.effort) || 2; 
     const et = $('.e-tiles', f); if (et) et.dataset.e = String(e);
     $$('[data-effort]', f).forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.effort) === e)));
-    $('.e-caption', f).textContent = `${ew}: ${['quickest to make, slightly bigger file', 'good balance of time and file size', 'smallest file, takes longer'][e - 1]}. Same look either way.`;
+    $('.e-caption', f).textContent = `${['Large file, fastest to make', 'Medium file, moderate time: a good balance', 'Small file, slowest to make'][e - 1]}. The picture looks the same either way.`;
     $('.caption', f).textContent =
       q >= 100 ? 'Lossless: pixel-exact, biggest files.'
       : q >= 90 ? 'Near-lossless: differences are very hard to see.'
@@ -581,7 +582,7 @@ class Card {
 
   /** Show one source frame in the preview, paused. */
   showFrame(i) {
-    this.player.i = i; if (this.view.tab !== 'source') this.showTab('source');
+    this.player.i = i; this.picked = true; if (this.view.tab !== 'source') this.showTab('source');
     this.togglePlay(false); this.draw();
     if (!matchMedia('(min-width: 960px)').matches) $('.preview-block', this.el)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
@@ -636,6 +637,15 @@ class Card {
   markCurrent() {
     const cur = $('.thumb.current', this.el); const next = this.view.tab === 'source' ? $(`.thumb[data-i="${this.player.i}"]`, this.el) : null;
     if (cur !== next) { cur?.classList.remove('current'); next?.classList.add('current'); }
+    // A frame the person picked (tile, timeline or arrow keys while paused) gets a brand outline, and its
+    // details show under the Preview title. Playing again clears both.
+    const i = this.player.i; const f = this.frames[i];
+    const picked = !!(this.picked && f && this.view.tab === 'source' && !this.player.playing);
+    const was = $('.thumb.picked', this.el); const now = picked ? next : null;
+    if (was !== now) { was?.classList.remove('picked'); now?.classList.add('picked'); }
+    const info = $('.pv-frame-info', this.el); if (!info) return;
+    info.hidden = !picked;
+    if (picked) info.textContent = `Frame ${i + 1} of ${this.frames.length} · ${f.file.name}${f.w ? ` · ${f.w}×${f.h}` : ''} · ${fmtBytes(f.file.size)}`;
   }
 
   /* --- preview player (source frames) --- */
@@ -683,6 +693,8 @@ class Card {
 
   setPlaying(on) {
     this.player.playing = on;
+    if (on) this.picked = false;
+    this.markCurrent();
     const btn = $('.play', this.el);
     btn.classList.toggle('playing', on);
     btn.setAttribute('aria-label', on ? 'Pause' : 'Play');
