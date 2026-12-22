@@ -894,105 +894,266 @@ Then do 4.5. Adding swap on a 1 GB server:
 
 ### 5. Dokploy
 
-Dokploy is a self-hosted panel that builds and runs the app for you, with HTTPS. Works on x86-64 and ARM64
-(Oracle Cloud). Menu names below may differ slightly between Dokploy versions.
+Dokploy is a panel on your own server that runs janimate for you, with HTTPS. It works on x86-64 and ARM64 (Oracle Cloud).
+
+**How to use this page:** go from top to bottom. Every grey box is one thing to copy: press the copy button in its corner and
+paste it into the field named above it. Replace only the parts in `< >`, and drop the `< >` too. Field names can differ a little
+between Dokploy versions.
+
+| Step | What you do | Needed? |
+|---|---|---|
+| [5.1](#51-install-dokploy-skip-if-you-already-have-it) | Install Dokploy | Once per server |
+| [5.2](#52-choose-how-dokploy-gets-janimate) | Tell Dokploy where janimate comes from | Yes |
+| [5.3](#53-settings-both-ways) | Password, storage, domain, first deploy | Yes |
+| [5.4](#54-watch-paths-way-2-only) | Rebuild only when the app changes | Way 2 only, recommended |
+| [5.5](#55-swarm-settings-both-ways) | Update without taking the site offline | Recommended |
 
 #### 5.1 Install Dokploy (skip if you already have it)
-1. A fresh Ubuntu server with at least 2 GB RAM, ports **80, 443 and 3000** open (see 4.2, add 3000).
-2. ```bash
+1. Use a fresh Ubuntu server with at least 2 GB RAM and ports **80, 443 and 3000** open (see 4.2, add 3000).
+2. On the server, run:
+   ```bash
    curl -sSL https://dokploy.com/install.sh | sudo sh
    ```
-3. Open `http://<server-ip>:3000`, create the admin account.
+3. Open `http://<server-ip>:3000` and create the admin account.
 4. Point your domain's **A record** at the server (see 4.1).
 
 #### 5.2 Choose how Dokploy gets janimate
-**Way 1 — prebuilt image (fast, recommended on small/ARM servers)**
-1. **Settings → Registry → Add Registry**: name `ghcr`, URL `ghcr.io`, username `tolakang`,
-   password = a GitHub token with **read:packages** (see 4.4).
-2. **Projects → Create Project** (e.g. "janimate") → open it → **Create Service → Application**.
-3. **Provider: Docker** → image `ghcr.io/tolakang/json-apng-generator:latest`, registry `ghcr` → **Save**.
+First, in Dokploy: **Projects → Create Project** (call it `janimate`) → open it → **Create Service → Application**. Then pick **one** way:
 
-**Way 2 — build from the GitHub repo (Dokploy compiles it; 5–15 min on 2–4 CPUs)**
-1. **Settings → Git → GitHub → Create GitHub App**, follow the prompts, and install the app on the
-   `json-apng-generator` repository.
-2. **Projects → Create Project** → **Create Service → Application**.
-3. **Provider: GitHub** → repository `tolakang/json-apng-generator`, branch `main` → **Save**.
-4. **Build Type: Dockerfile**, Docker File `Dockerfile`, Docker Context Path `.` → **Save**.
-5. Add the watch paths from [5.4](#54-watch-paths-way-2-only), so only changes to the app redeploy it.
+| | Way 1: ready-made image | Way 2: build from GitHub |
+|---|---|---|
+| Best for | Small or ARM servers | Automatic updates after each push |
+| Time per deploy | Only the download | 5–15 min on 2–4 CPUs |
+| Updates | You press **Deploy** | By itself |
+
+##### Way 1: ready-made image
+**General** tab → **Provider: Docker**. Fill in, then **Save**:
+
+**Docker Image**
+```
+ghcr.io/tolakang/json-apng-generator:latest
+```
+**Registry URL**
+```
+ghcr.io
+```
+**Username**
+```
+tolakang
+```
+**Password:** a GitHub token with **read:packages** ([how to make one](#44-start-janimate-prebuilt-image-amd64-or-arm64)).
+
+##### Way 2: build from GitHub
+1. Once: **Settings → Git → GitHub → Create GitHub App**, follow the prompts, and install it on the `json-apng-generator` repository.
+2. **General** tab → **Provider: GitHub** → repository `json-apng-generator`, branch `main` → **Save**.
+3. **Build type: Dockerfile**. Fill in, then **Save**:
+
+   **Docker File**
+   ```
+   Dockerfile
+   ```
+   **Docker Context Path**
+   ```
+   .
+   ```
 
 #### 5.3 Settings (both ways)
-1. **Environment** tab, paste and **Save**:
-   ```
-   JANIMATE_TOKEN=<YOUR_ACCESS_TOKEN>
-   JANIMATE_MAX_JOBS=2
-   JANIMATE_MAX_UPLOAD_MB=200
-   JANIMATE_TTL_MIN=60
-   ```
-   Replace `<YOUR_ACCESS_TOKEN>` with a password you make up (see
-   [The access token](#the-access-token-your-sites-password)), e.g. the output of `openssl rand -hex 24`.
-   For sign-in accounts, also add `JANIMATE_DATA_DIR=/data`, `JANIMATE_ADMIN_USER=admin` and
-   `JANIMATE_ADMIN_PASSWORD=<A_PASSWORD_YOU_MAKE_UP>`, and in **Advanced → Volumes** mount a volume at `/data`.
-2. **Domains** tab → **Add Domain**: host `janimate.example.com`, path `/`, **container port `8080`**,
-   HTTPS **on**, certificate **Let's Encrypt** → **Create**.
-3. **General** tab → **Deploy**. Watch **Logs** until you see
-   `janimate 0.1.0 listening on http://0.0.0.0:8080`.
-4. Open `https://janimate.example.com` and enter the token.
-5. Way 2: keep **Auto Deploy** on (**General** tab), so a push to `main` that touches a watch path redeploys.
-   Way 1: press **Deploy** after CI publishes a new image.
+
+##### Step 1: password
+**Environment** tab. Paste **one** of these two boxes, change the part in `< >`, then **Save**.
+
+*One shared password for the site* (make one up, or use the output of `openssl rand -hex 24`):
+```
+JANIMATE_TOKEN=<YOUR_ACCESS_TOKEN>
+JANIMATE_MAX_JOBS=2
+JANIMATE_MAX_UPLOAD_MB=200
+JANIMATE_TTL_MIN=60
+```
+
+*Or a sign-in account for each person* (also needs step 2):
+```
+JANIMATE_DATA_DIR=/data
+JANIMATE_ADMIN_USER=admin
+JANIMATE_ADMIN_PASSWORD=<A_PASSWORD_YOU_MAKE_UP>
+JANIMATE_MAX_JOBS=2
+JANIMATE_MAX_UPLOAD_MB=200
+JANIMATE_TTL_MIN=60
+```
+
+##### Step 2: storage (only for sign-in accounts)
+Without this, accounts and saved projects are lost at every deploy. If you already have a volume at `/data`, keep it and skip this step.
+
+**Advanced** tab → **Volumes** → **Add mount** → **Volume**. Fill in, then save:
+
+**Volume name**
+```
+janimate-data
+```
+**Mount path**
+```
+/data
+```
+
+##### Step 3: domain
+**Domains** tab → **Add domain**. Fill in, then save:
+
+| Field | Value |
+|---|---|
+| Host | your domain, e.g. `janimate.example.com` |
+| Path | `/` |
+| Container port | `8080` |
+| HTTPS | on |
+| Certificate | **Let's Encrypt** |
+
+##### Step 4: deploy
+1. **General** tab → **Deploy**.
+2. Open **Logs** and wait for `listening on http://0.0.0.0:8080`.
+3. Open your domain and enter the password, or sign in as `admin`.
+
+Later updates: with Way 1, press **Deploy** when a new image is ready. With Way 2, keep **Auto Deploy** on (**General** tab) and pushes
+to `main` deploy by themselves.
 
 #### 5.4 Watch paths (Way 2 only)
-Without watch paths, every push rebuilds and restarts janimate, even a README edit. A restart clears files
-people have not downloaded yet, so it is worth limiting. Watch paths compare the files in a push, so they do
-nothing for Way 1 (a prebuilt image).
+These make Dokploy rebuild only when the app itself changes, not after a README edit. That matters because each deploy signs
+people out and clears files they have not downloaded yet.
 
-**General** tab → **Provider: GitHub** → **Watch Paths**. Add these one at a time (type, press Enter), then **Save**:
+**General** tab → **Provider: GitHub** → **Watch Paths**. The field takes **one line at a time**: copy a box, paste, press **Enter**,
+then do the next one. After all seven, press **Save**.
+
 ```
 crates/**
+```
+```
 !crates/*/tests/**
+```
+```
 web/**
+```
+```
 Cargo.toml
+```
+```
 Cargo.lock
+```
+```
 Dockerfile
+```
+```
 .dockerignore
 ```
-That is everything the Docker build uses. Docs, tests, screenshots, GitHub workflows and the desktop/mobile
-app (`src-tauri/`) no longer redeploy the site. The **Deploy** button always works, whatever changed.
-The same list is in [`deploy/dokploy/watch-paths.txt`](deploy/dokploy/watch-paths.txt).
+
+The second line starts with `!`, which means "ignore these". The **Deploy** button always works, whatever changed.
 
 #### 5.5 Swarm settings (both ways)
-Dokploy runs janimate as a Docker Swarm service. These settings start the new version next to the old one, switch
-over only once it answers, and go back by themselves if it does not start.
+With these, Dokploy starts the new version next to the old one, switches over once the new one answers, and goes back to the
+old one if it does not start.
 
-**Advanced** tab → **Swarm** card: set **Replicas** to `1`, then open **Swarm settings** and fill in (times are
-in seconds):
+**Advanced** tab → **Swarm** card. Set **Replicas** to `1` and **Save**. Then open **Swarm settings** and fill in the four pages
+below. Fields are in the order you see them on screen, and times are in seconds. Press **Save** on each page.
 
-| Page | Field | Value |
-|---|---|---|
-| **Health check** | Test (one per row) | `CMD` · `janimate` · `health` · `--addr` · `127.0.0.1:8080` |
-| | Interval / Timeout / Start period / Retries | `15` / `10` / `10` / `5` |
-| **Update config** | Parallelism / Delay / Monitor / Max failure ratio | `1` / `0` / `30` / `0` |
-| | Failure action / Order | **Rollback** / **Start first** |
-| **Rollback config** | Parallelism / Delay / Monitor / Max failure ratio | `1` / `0` / `30` / `0` |
-| | Failure action / Order | **Pause** / **Start first** |
-| **Stop grace period** | Grace period | `30` |
+##### Page 1 of 4: Health check
+Press **Add argument** once and paste this whole line into that one row:
+```
+["CMD","janimate","health","--addr","127.0.0.1:8080"]
+```
 
-Leave **Restart policy**, **Placement**, **Mode**, **Network**, **Labels** and **Endpoint spec** empty. **Save** each
-page, then **Deploy** once to apply them.
+| Field | Type this |
+|---|---|
+| Interval | `15` |
+| Timeout | `10` |
+| Start period | `10` |
+| Retries | `5` |
 
-Older Dokploy versions have a JSON box per setting instead, with times in nanoseconds. Copy each block from
-[`deploy/dokploy/swarm.json`](deploy/dokploy/swarm.json).
+##### Page 2 of 4: Update config
 
-Good to know:
-- **Keep Replicas at 1.** Sign-ins and running exports live in the memory of one container; with two, people
-  would be signed out and lose exports at random.
-- An update still signs everyone out and clears files that were not downloaded. What it no longer does is take the
-  site offline, and downloads already running get up to 30 seconds to finish.
-- For a short time two copies run, so leave free memory for a second one. If you set a memory **reservation** the
-  server can't fit twice, the new version cannot start.
-- Reach the app through **Domains**. A port published in **Advanced → Ports** with *host* mode can't be used by the
-  old and new copy at once, so the update would get stuck.
-- The health check is deliberately patient (about 75 seconds of no answer), because Swarm **replaces** an
-  unhealthy container and a big export can keep every CPU busy.
+| Field | Type or choose |
+|---|---|
+| Parallelism | `1` |
+| Max failure ratio | `0` |
+| Delay | `0` |
+| Monitor | `30` |
+| Failure action | **Rollback** |
+| Order | **Start first** |
+
+##### Page 3 of 4: Rollback config
+The same as page 2, except **Failure action**:
+
+| Field | Type or choose |
+|---|---|
+| Parallelism | `1` |
+| Max failure ratio | `0` |
+| Delay | `0` |
+| Monitor | `30` |
+| Failure action | **Pause** |
+| Order | **Start first** |
+
+##### Page 4 of 4: Stop grace period
+
+| Field | Type this |
+|---|---|
+| Grace period | `30` |
+
+Leave every other page empty. Now press **Deploy** once (**General** tab) to apply it all.
+
+**Did it work?** Open Swarm settings → **Health check** again: the line you pasted now shows as five rows. After the deploy, the site opens
+as usual.
+
+<details>
+<summary><b>Older Dokploy with JSON boxes instead of fields?</b> Open this and paste one block per box.</summary>
+
+Times here are in nanoseconds, so the numbers look long. That is correct.
+
+**Health check**
+```json
+{
+  "Test": ["CMD", "janimate", "health", "--addr", "127.0.0.1:8080"],
+  "Interval": 15000000000,
+  "Timeout": 10000000000,
+  "StartPeriod": 10000000000,
+  "Retries": 5
+}
+```
+**Update config**
+```json
+{
+  "Parallelism": 1,
+  "Delay": 0,
+  "FailureAction": "rollback",
+  "Monitor": 30000000000,
+  "MaxFailureRatio": 0,
+  "Order": "start-first"
+}
+```
+**Rollback config**
+```json
+{
+  "Parallelism": 1,
+  "Delay": 0,
+  "FailureAction": "pause",
+  "Monitor": 30000000000,
+  "MaxFailureRatio": 0,
+  "Order": "start-first"
+}
+```
+**Stop grace period**
+```
+30000000000
+```
+</details>
+
+**Good to know**
+- **Keep Replicas at 1.** Sign-ins and running exports live in the memory of one container. With two, people would be signed
+  out and lose exports at random.
+- **An update still signs everyone out** and clears files that were not downloaded. The site stays online, and downloads
+  already running get up to 30 seconds to finish.
+- **Leave free memory for a second copy**, because two run for a short time. If you set a memory reservation the server can't fit
+  twice, the new version cannot start.
+- **Use Domains, not Ports.** A port published in *host* mode can't be used by the old and new copy at once, so the
+  update would get stuck.
+- **The health check is patient on purpose** (about 75 seconds of no answer). Swarm replaces an unhealthy container, and a big
+  export can keep every CPU busy.
+
+The same values as files: [`watch-paths.txt`](deploy/dokploy/watch-paths.txt) and [`swarm.json`](deploy/dokploy/swarm.json).
 
 ---
 
