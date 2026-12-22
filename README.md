@@ -108,7 +108,7 @@ Tauri desktop installers, Tauri mobile, PWA: **[docs/DEPLOY.md](docs/DEPLOY.md)*
 
 ## What was tested, and what was not
 Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same suites run in GitHub CI:
-- `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test`: 18 engine tests, 2 unit tests and 5 API tests (accounts, private saved projects, expiry)
+- `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test`: 21 engine tests, 8 server unit tests and 6 API tests (accounts, private saved projects, expiry)
   (pixel-exact lossless APNG, lossy PSNR > 30 dB, alpha kept, Zopfli ≤ fast path, Lottie/dotLottie
   structure, duplicate merging, target size, SVG works and blocks file/URL hrefs, garbage rejected,
   fractional-fps timing, reverse/ping-pong, WebP decodes, animated GIF/APNG inputs, max colours, exact
@@ -144,7 +144,8 @@ Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same s
   UI test check that it answers and refreshes.
 - Move, scale & rotate (preview): engine tests check scale, offset, rotation and cropping for raster and SVG inputs; the UI test drags a corner handle (scales) and the round handle (rotates); the extended UI test
   sets 50% in the preview, exports, and measures the picture in the APNG at half the width. Reset order and the
-  swap marks in the list view are covered by the same UI test. Pinch-to-scale was not tested on a real phone.
+  swap marks in the list view are covered by the same UI test. Pinch-to-scale was tried with
+  simulated touch events in Chrome's phone mode, not on a real phone.
 - GitHub Actions: CI (all of the above) and the multi-arch (amd64 + arm64) Docker image build to GHCR pass.
 - Benchmarks and baseline comparison (`scripts/bench.py`): numbers above are from real runs.
 - Tauri desktop shell launched on Linux under Xvfb

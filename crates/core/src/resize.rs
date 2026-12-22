@@ -16,7 +16,17 @@ pub fn canvas_size(src: (u32, u32), width: Option<u32>, height: Option<u32>, sca
             ((sw * s).round(), (sh * s).round())
         }
     };
-    (w.clamp(1.0, 4096.0) as u32, h.clamp(1.0, 4096.0) as u32)
+    limit_size(w, h)
+}
+
+/// Longest side of any output.
+pub const MAX_SIDE: f64 = 4096.0;
+
+/// Shrink a size to [`MAX_SIDE`] keeping its proportions (clamping each side on its own would change the shape).
+pub fn limit_size(w: f64, h: f64) -> (u32, u32) {
+    let k = (MAX_SIDE / w.max(h)).min(1.0);
+    let side = |v: f64| (v * k).round().clamp(1.0, MAX_SIDE) as u32;
+    (side(w), side(h))
 }
 
 /// Place `src` on a `w`×`h` transparent canvas with the requested fit.

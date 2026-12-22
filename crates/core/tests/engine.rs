@@ -466,3 +466,12 @@ fn place_rotates_raster_and_svg_alike() {
     let n = Settings { place: Place { rotate: -270.0, ..Place::default() }, ..Settings::default() }.normalized();
     assert!((n.place.rotate - 90.0).abs() < 1e-3);
 }
+
+/// Frames over the size limit shrink in proportion (3375×7308 used to come out 3375×4096).
+#[test]
+fn oversize_frames_keep_their_shape() {
+    use janimate_core::resize::{canvas_size, limit_size};
+    assert_eq!(canvas_size((3375, 7308), None, None, None), (1892, 4096));
+    assert_eq!(canvas_size((1125, 2436), None, None, None), (1125, 2436));
+    assert_eq!(limit_size(8192.0, 4096.0), (4096, 2048));
+}

@@ -48,6 +48,9 @@ const normPlace = (p) => {
   let r = ((n(p?.rotate, 0) % 360) + 360) % 360; if (r > 180) r -= 360;
   return { scale: Math.min(20, Math.max(0.05, n(p?.scale, 1))), x: Math.min(2, Math.max(-2, n(p?.x, 0))), y: Math.min(2, Math.max(-2, n(p?.y, 0))), rotate: Math.round(r * 10) / 10 };
 };
+/** Longest side of an output; bigger sizes shrink in proportion, as the server does. */
+const MAX_SIDE = 4096;
+const limitSize = (w, h) => { const k = Math.min(1, MAX_SIDE / Math.max(w, h)); return [w, h].map((v) => Math.max(1, Math.round(v * k))); };
 const isIdentityPlace = (p) => Math.abs(p.scale - 1) < 1e-4 && Math.abs(p.x) < 1e-5 && Math.abs(p.y) < 1e-5 && Math.abs(p.rotate || 0) < 1e-3;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -152,7 +155,10 @@ class Card {
       this.addFiles(init.files, false);
       // A saved project remembers the import order, so Reset order still works after reopening it.
       const io = init.settings?.import_order;
-      if (Array.isArray(io) && io.length === this.frames.length) this.frames.forEach((f, k) => { f.order = Number(io[k]) || 0; });
+      if (Array.isArray(io) && io.length === this.frames.length) {
+        this.frames.forEach((f, k) => { f.order = Number(io[k]) || 0; });
+        this.imported = Math.max(this.imported, ...this.frames.map((f) => f.order)); // frames added later go last
+      }
     }
     delete this.settings.import_order;
     if (init.projectId) this.dirty = false;
@@ -494,6 +500,13 @@ class Card {
   srcSize() { const im = this.sourceImgs[0]; return im ? [im.naturalWidth, im.naturalHeight] : null; }
 
   /** Main output size as the server computes it (width/height win over scale). */
+  /** True when the size asked for is over the limit, so the output is smaller than the frames. */
+  sizeCapped() {
+    const src = this.srcSize(); const s = this.settings; if (!src) return false;
+    const k = s.width ? s.width / src[0] : s.height ? s.height / src[1] : (s.scale_pct || 100) / 100;
+    return s.width && s.height ? Math.max(s.width, s.height) > MAX_SIDE : Math.max(src[0], src[1]) * k > MAX_SIDE;
+  }
+
   outSize() {
     const src = this.srcSize(); const s = this.settings;
     if (!src) return null;
@@ -502,8 +515,7 @@ class Card {
     else if (s.width) [w, h] = [s.width, Math.round(s.width * sh / sw)];
     else if (s.height) [w, h] = [Math.round(s.height * sw / sh), s.height];
     else { const k = (s.scale_pct || 100) / 100; [w, h] = [Math.round(sw * k), Math.round(sh * k)]; }
-    const c = (v) => Math.min(4096, Math.max(1, v));
-    return [c(w), c(h)];
+    return limitSize(w, h);
   }
 
   /** Every extra size as a multiplier of the main size: density chips first, then "Other sizes". */
@@ -543,9 +555,9 @@ class Card {
     if (!out) { el.textContent = extra.length ? `Saves ${extra.length + 1} sizes. Add frames to see the pixel sizes.` : ''; return; }
     const base = this.settings.base_density || 1;
     const label = (k) => (this.settings.densities?.length && !parseSizes(this.settings.sizes).length ? `@${+(base * k).toFixed(2)}x ` : '');
-    const list = [[...out, 1], ...extra.map((k) => [Math.round(out[0] * k), Math.round(out[1] * k), k])];
+    const list = [[...out, 1], ...extra.map((k) => [...limitSize(Math.round(out[0] * k), Math.round(out[1] * k)), k])];
     el.textContent = bad ? 'Use numbers like 0.5, 0.25 or 50%.'
-      : `Output resolution: ${list.map(([w, h, k]) => `${label(k)}${w} × ${h}`).join(' · ')} px`;
+      : `Output resolution: ${list.map(([w, h, k]) => `${label(k)}${w} × ${h}`).join(' · ')} px${this.sizeCapped() ? `. Shrunk to fit the ${MAX_SIDE} px limit.` : ''}`;
   }
 
   /** With the link on, typing one side fills the other from the source (or current) aspect ratio. */
@@ -628,6 +640,8 @@ class Card {
     // The old files no longer match these frames: delete them on the server now rather than in an hour.
     if (this.job) api(`/api/jobs/${this.job}`, { method: 'DELETE' }).catch(() => {});
     this.report = null; this.job = null; this.expiresAt = 0;
+    // No frames left: the next ones start as fitted, not with the old frames' placement.
+    if (!this.frames.length) { this.place = normPlace(); this.setPlacing(false); }
     if (this.status !== 'running' && this.status !== 'queued') this.status = this.frames.length ? 'ready' : 'empty';
     this.renderStrip();
     this.loadPlayer();
@@ -764,7 +778,7 @@ class Card {
       const f = $('.settings', this.el);
       if (f.width.value && !f.height.value) this.syncAspect('width'); else if (f.height.value && !f.width.value) this.syncAspect('height');
     }
-    this.sizeCaption();
+    this.sizeCaption(); this.applyPlace();
     this.player.i = Math.min(this.player.i, Math.max(0, imgs.length - 1));
     this.showTab('source');
   }
@@ -936,6 +950,7 @@ class Card {
     });
     const up = (e) => {
       if (!ptrs.delete(e.pointerId)) return;
+      if (!this.placing) { drag = null; return; } // closed in the middle of a drag
       if (!ptrs.size) { drag = null; this.placeDragging = false; this.draw(); this.placeChanged(); } else if (drag?.kind === 'pinch') {
         const [P] = [...ptrs.values()]; drag = { kind: 'move', place: { ...this.place }, g: { ...this.placeGeom }, P0: P };
       }
@@ -965,6 +980,7 @@ class Card {
     $('.place-bar', this.el).hidden = !on;
     $('.place-btn', this.el).setAttribute('aria-expanded', String(on)); $('.place-panel', this.el).classList.toggle('open', on);
     c.tabIndex = on ? 0 : -1;
+    if (!on) { c.style.cursor = ''; c.classList.remove('placing'); this.placeDragging = false; }
     c.setAttribute('aria-label', on ? 'Move & scale: drag to move, scroll or pinch to scale, arrow keys to nudge' : 'Animation preview');
     this.applyPlace(); this.draw();
     if (on) c.focus({ preventScroll: true });
@@ -1118,6 +1134,7 @@ class Card {
     const canvas = $('.canvas', el); const img = $('.out-img', el); const lc = $('.lottie-canvas', el); const msg = $('.stage-msg', el);
     const play = $('.play', el); const scrub = $('.scrub', el);
     this.togglePlay(false);
+    if (name !== 'source' && this.placing) this.setPlacing(false); // a finished file can't be moved, only the frames
     this.dotLottie?.destroy?.(); this.dotLottie = null;
     canvas.hidden = true; img.hidden = true; lc.hidden = true; msg.hidden = true;
     play.disabled = false; scrub.disabled = false;

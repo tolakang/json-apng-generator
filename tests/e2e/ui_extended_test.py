@@ -154,9 +154,14 @@ def main():
             page.keyboard.press("ArrowRight")
             check("scale and nudge shown", card.locator(".place-val").inner_text() == "50%" and card.locator(".place-pos").inner_text().startswith("X 1 "), card.locator(".place-pos").inner_text())
             card.locator(".place-done").click()
+            check("cursor back to normal after Done", cv.evaluate("c => c.style.cursor") == "")
             check("summary shows the placement when closed", card.locator(".place-sum").inner_text().startswith("50%"), card.locator(".place-sum").inner_text())
             card.locator(".generate").click()
             card.locator(".results .result").first.wait_for(timeout=120000)
+            # opening a finished file closes the panel, so dragging on it can't change the placement
+            card.locator(".place-btn").click()
+            card.locator('.tab:not([data-tab="source"])').first.click()
+            check("opening a result closes Move & scale", not card.locator(".place-bar").is_visible())
             # the exported first frame's picture is half as wide as the source frame's
             widths = page.evaluate("""async () => {
                 const box = async (src) => { const b = await createImageBitmap(await (await fetch(src)).blob());

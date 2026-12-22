@@ -125,7 +125,7 @@ docker build -t janimate . && docker run -p 8080:8080 janimate
   files or URLs never loads; only `data:` URIs are decoded. `resources_dir` is `None`. Test:
   `svg_input_works_and_files_are_blocked`.
 - **Raster decode limits:** max 8192×8192 input, 512 MiB allocation cap (`image::Limits`); output canvas
-  ≤ 4096 px per side; ≤ 3000 frames per job.
+  ≤ 4096 px per side (bigger sizes shrink in proportion); ≤ 3000 frames per job.
 - **Uploads:** `DefaultBodyLimit` = `JANIMATE_MAX_UPLOAD_MB`; empty parts ignored; settings JSON is
   parsed then `normalized()` (clamps every numeric field, sanitises the name to `[A-Za-z0-9_-]`).
 - **Jobs** run in `spawn_blocking` under `catch_unwind`, limited by a semaphore (`JANIMATE_MAX_JOBS`).

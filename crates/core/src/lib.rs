@@ -326,7 +326,7 @@ pub fn render(files: &[InputFile], settings: &Settings, progress: Progress) -> R
     let (bw, bh) = resize::canvas_size(decode::probe_size(&first.name, &first.bytes)?, s.width, s.height, s.scale_pct);
     let mut runs = vec![((bw, bh), 1.0f32)];
     for f in &s.sizes {
-        let wh = (((bw as f32 * f).round() as u32).clamp(1, 4096), ((bh as f32 * f).round() as u32).clamp(1, 4096));
+        let wh = resize::limit_size((bw as f32 * f).round() as f64, (bh as f32 * f).round() as f64);
         if !runs.iter().any(|(r, _)| *r == wh) {
             runs.push((wh, *f));
         }
