@@ -144,6 +144,7 @@ class Card {
     this.expiresAt = 0;
     this.player = { i: 0, playing: false, imgs: [], durs: null, last: 0, acc: 0 };
     this.sourceImgs = []; this.view = { tab: 'source', mode: 'frames' }; this.zoom = 'fit'; this.decoded = new Map();
+    this.lite = new Map(); // File → small copy of a big frame, for the preview only (see makeLite)
     this.el = $('#card-tpl').content.firstElementChild.cloneNode(true);
     this.el.id = this.id;
     $('.name', this.el).value = init.name || `animation-${seq}`;
@@ -507,7 +508,8 @@ class Card {
     return s.width && s.height ? Math.max(s.width, s.height) > MAX_SIDE : Math.max(src[0], src[1]) * k > MAX_SIDE;
   }
 
-  outSize() {
+  /** The size asked for, before the size limit; the @1x frame and the export scales are taken from it. */
+  wantedSize() {
     const src = this.srcSize(); const s = this.settings;
     if (!src) return null;
     const [sw, sh] = src; let w; let h;
@@ -515,8 +517,10 @@ class Card {
     else if (s.width) [w, h] = [s.width, Math.round(s.width * sh / sw)];
     else if (s.height) [w, h] = [Math.round(s.height * sw / sh), s.height];
     else { const k = (s.scale_pct || 100) / 100; [w, h] = [Math.round(sw * k), Math.round(sh * k)]; }
-    return limitSize(w, h);
+    return [w, h];
   }
+
+  outSize() { const w = this.wantedSize(); return w && limitSize(...w); }
 
   /** Every extra size as a multiplier of the main size: density chips first, then "Other sizes". */
   extraFactors() {
@@ -547,7 +551,7 @@ class Card {
 
   sizeCaption() {
     this.applySizeChips();
-    const el = $('.size-caption', this.el); const out = this.outSize();
+    const el = $('.size-caption', this.el); const out = this.outSize(); const want = this.wantedSize();
     const extra = this.extraFactors().filter((k) => Math.abs(k - 1) > 1e-4);
     const f = $('.settings', this.el);
     const bad = this.settings.sizes && !parseSizes(this.settings.sizes).length;
@@ -555,7 +559,7 @@ class Card {
     if (!out) { el.textContent = extra.length ? `Saves ${extra.length + 1} sizes. Add frames to see the pixel sizes.` : ''; return; }
     const base = this.settings.base_density || 1;
     const label = (k) => (this.settings.densities?.length && !parseSizes(this.settings.sizes).length ? `@${+(base * k).toFixed(2)}x ` : '');
-    const list = [[...out, 1], ...extra.map((k) => [...limitSize(Math.round(out[0] * k), Math.round(out[1] * k)), k])];
+    const list = [[...out, 1], ...extra.map((k) => [...limitSize(Math.round(want[0] * k), Math.round(want[1] * k)), k])];
     el.textContent = bad ? 'Use numbers like 0.5, 0.25 or 50%.'
       : `Output resolution: ${list.map(([w, h, k]) => `${label(k)}${w} × ${h}`).join(' · ')} px${this.sizeCapped() ? `. Shrunk to fit the ${MAX_SIDE} px limit.` : ''}`;
   }
@@ -766,7 +770,7 @@ class Card {
   async loadPlayer() {
     const token = (this.playerToken = Symbol('load'));
     const imgs = await Promise.all(this.frames.map((f) => new Promise((res) => {
-      const im = new Image(); im.decoding = 'async'; im.onload = () => res(im); im.onerror = () => res(null); im.src = f.url;
+      const im = new Image(); im.decoding = 'async'; im.file = f.file; im.onload = () => res(im); im.onerror = () => res(null); im.src = f.url;
     })));
     if (token !== this.playerToken) return;
     this.sourceImgs = imgs;
@@ -781,6 +785,30 @@ class Card {
     this.sizeCaption(); this.applyPlace();
     this.player.i = Math.min(this.player.i, Math.max(0, imgs.length - 1));
     this.showTab('source');
+    this.makeLite(imgs, token);
+  }
+
+  /**
+   * Big frames (over 1.5 megapixels) are shrunk once into small copies, so playing, scrubbing and dragging don't
+   * decode the originals again and again. Exports and estimates always use the original files.
+   * The copies share a budget: fewer frames get sharper copies, at most 3 megapixels each.
+   */
+  async makeLite(imgs, token) {
+    const files = new Set(this.frames.map((f) => f.file));
+    for (const [file, b] of this.lite) if (!files.has(file)) { b.close(); this.lite.delete(file); }
+    const big = imgs.filter((im) => im && im.naturalWidth * im.naturalHeight > 1.5e6);
+    const px = Math.min(3e6, Math.max(2.5e5, 1.2e8 / (big.length || 1)));
+    for (const im of big) {
+      if (this.lite.has(im.file)) continue;
+      const k = Math.min(1, Math.sqrt(px / (im.naturalWidth * im.naturalHeight)));
+      let b = null;
+      try {
+        b = await createImageBitmap(im.file, { resizeWidth: Math.max(1, Math.round(im.naturalWidth * k)), resizeHeight: Math.max(1, Math.round(im.naturalHeight * k)), resizeQuality: 'high' });
+      } catch { /* SVG or a format this browser can't shrink: the original is drawn instead */ }
+      if (token !== this.playerToken || !this.el.isConnected) { b?.close(); return; }
+      if (b) this.lite.set(im.file, b);
+    }
+    if (big.length && this.view.tab === 'source') this.draw();
   }
 
   /** Draw the current frame of whatever the player holds: source images or decoded output frames. */
@@ -836,7 +864,7 @@ class Card {
     ctx.save();
     if (!adjusting) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); }
     ctx.imageSmoothingQuality = 'high';
-    ctx.translate(C.x, C.y); ctx.rotate(th); ctx.drawImage(im, -rw / 2, -rh / 2, rw, rh);
+    ctx.translate(C.x, C.y); ctx.rotate(th); ctx.drawImage(this.lite.get(im.file) || im, -rw / 2, -rh / 2, rw, rh);
     ctx.restore();
     const r = cw / (c.getBoundingClientRect().width || cw); // canvas pixels per screen pixel
     this.placeGeom = { mx, my, W, H, C, rw, rh, th, r };
@@ -878,14 +906,14 @@ class Card {
   }
 
   /**
-   * The preview's frame is always the @1x size: the output size divided by the density the frames are drawn
+   * The preview's frame is always the @1x size: the size asked for divided by the density the frames are drawn
    * at (Source: @3x → a third). Export scales (@2x, @3x …) multiply up from it; placement is kept as fractions
    * of the frame, so it lands the same at every scale.
    */
   frame1x() {
-    const out = this.outSize(); if (!out) return null;
+    const want = this.wantedSize(); if (!want) return null;
     const base = this.settings.base_density || 1;
-    return [Math.max(1, Math.round(out[0] / base)), Math.max(1, Math.round(out[1] / base))];
+    return limitSize(want[0] / base, want[1] / base);
   }
 
   /* --- Move & scale: drag inside to move, corners to scale, the round handle to rotate; used by the export --- */

@@ -323,11 +323,12 @@ pub fn render(files: &[InputFile], settings: &Settings, progress: Progress) -> R
     // and suffix every file name with its pixel size so they can sit side by side.
     let t0 = Instant::now();
     let first = files.first().ok_or_else(|| Error::Invalid("no frames".into()))?;
-    let (bw, bh) = resize::canvas_size(decode::probe_size(&first.name, &first.bytes)?, s.width, s.height, s.scale_pct);
-    let mut runs = vec![((bw, bh), 1.0f32)];
+    let (bw, bh) = resize::wanted_size(decode::probe_size(&first.name, &first.bytes)?, s.width, s.height, s.scale_pct);
+    let mut runs = vec![(resize::limit_size(bw, bh), 1.0f32)];
     for f in &s.sizes {
-        let wh = resize::limit_size((bw as f32 * f).round() as f64, (bh as f32 * f).round() as f64);
-        if !runs.iter().any(|(r, _)| *r == wh) {
+        let wh = resize::limit_size((bw * *f as f64).round(), (bh * *f as f64).round());
+        // Files named by density stay apart even when the limit makes two of them the same size.
+        if s.base_density.is_some() || !runs.iter().any(|(r, _)| *r == wh) {
             runs.push((wh, *f));
         }
     }

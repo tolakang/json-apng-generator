@@ -247,6 +247,7 @@ def main():
             expect(p3.locator(".hero")).to_be_visible()
             p3.goto(base + "/#users")
             expect(p3.locator("#users-view")).to_be_visible()
+            expect(p3.locator("#user-rows tr")).to_have_count(3)
             check("phone table shows labels", p3.locator("#user-rows td[data-label=Role]").first.is_visible())
             p3.screenshot(path=os.path.join(SHOTS, "phone-users.png"), full_page=True)
 

@@ -59,17 +59,25 @@ function showLogin(msg) {
   setView('login');
   authPanel('login');
   showError($('#login-error'), msg || '');
-  setTimeout(() => $('#login-user').focus(), 0);
+  focusSoon('#login-user');
 }
 
 /** Switch the sign-in page between the sign-in form, the sign-up form and the "request sent" note. */
+/** Focus a field once its panel shows, unless the person is already typing in another visible field. */
+function focusSoon(sel) {
+  setTimeout(() => {
+    const at = document.activeElement;
+    if (!(at?.matches('input') && !at.closest('[hidden]'))) $(sel).focus();
+  }, 0);
+}
+
 function authPanel(which) {
   $('#login-form').hidden = which !== 'login';
   $('#signup-form').hidden = which !== 'signup';
   $('#signup-done').hidden = which !== 'done';
   $('#signup-link').hidden = !state.signup;
   const focus = { login: '#login-user', signup: '#su-user', done: '#signup-done' }[which];
-  setTimeout(() => $(focus).focus(), 0);
+  focusSoon(focus);
 }
 
 async function signUp(e) {

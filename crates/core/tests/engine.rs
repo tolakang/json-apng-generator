@@ -474,4 +474,11 @@ fn oversize_frames_keep_their_shape() {
     assert_eq!(canvas_size((3375, 7308), None, None, None), (1892, 4096));
     assert_eq!(canvas_size((1125, 2436), None, None, None), (1125, 2436));
     assert_eq!(limit_size(8192.0, 4096.0), (4096, 2048));
+    // an over-limit @3x source still gives a true @1x
+    let mut s = settings(100, 1, vec![Format::Apng]);
+    s.sizes = vec![1.0 / 3.0];
+    s.base_density = Some(3.0);
+    let rep = render(&inputs(&[RgbaImage::new(300, 6000)]), &s, &noop).unwrap();
+    let got: Vec<_> = rep.outputs.iter().map(|o| (o.width, o.height)).collect();
+    assert_eq!(got, [(205, 4096), (100, 2000)]);
 }

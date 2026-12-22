@@ -146,6 +146,8 @@ Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same s
   sets 50% in the preview, exports, and measures the picture in the APNG at half the width. Reset order and the
   swap marks in the list view are covered by the same UI test. Pinch-to-scale was tried with
   simulated touch events in Chrome's phone mode, not on a real phone.
+- Preview of big frames: with eight 3375×7308 frames (46 MB of detailed PNG each), showing a frame took about 455 ms
+  from the originals and 15 ms from the small preview copies (headless Chrome, no GPU).
 - GitHub Actions: CI (all of the above) and the multi-arch (amd64 + arm64) Docker image build to GHCR pass.
 - Benchmarks and baseline comparison (`scripts/bench.py`): numbers above are from real runs.
 - Tauri desktop shell launched on Linux under Xvfb
