@@ -466,7 +466,7 @@ class Card {
     s.lottie_image = f.lottie_image.value; s.background = f.background.value;
     for (const k of ['delta', 'dedupe', 'reverse', 'pingpong', 'flatten']) s[k] = f[k].checked;
     this.caption();
-    this.queueEstimate();
+    this.estimateState();
     if (['flatten', 'background', 'width', 'height', 'fit', 'scale'].includes(target?.name)) { this.draw(); this.applyPlace(); }
     saveSettings(s);
     if (this.status === 'done') this.status = 'ready'; // results are now stale
@@ -652,33 +652,40 @@ class Card {
     this.renderResults();
     this.update();
     updateGlobal();
-    this.queueEstimate();
+    this.estimateState();
   }
 
-  /* --- size estimate: the server encodes a short run of frames with these settings and scales up --- */
-  queueEstimate() {
-    clearTimeout(this.estTimer);
-    const box = $('.est', this.el);
-    if (!this.frames.length || !this.settings.formats.length) { box.hidden = true; this.estSeq = (this.estSeq || 0) + 1; this.estAgain = false; return; }
-    box.hidden = false; box.classList.add('busy');
-    $('.est-state', box).textContent = 'Updating…';
-    this.estTimer = setTimeout(() => this.runEstimate(), 900);
+  /* --- size estimate, only when asked: the server encodes a short run of frames with these settings and scales up --- */
+  /** What an estimate depends on, so numbers on screen can be marked as old once something changes. */
+  estimateKey() {
+    const { name, ...rest } = this.buildSettings();
+    return JSON.stringify([rest, this.frames.map((f) => [f.file.name, f.file.size, f.file.lastModified])]);
+  }
+
+  /** Show the right state of the estimate box. Never starts one: that is the button's job. */
+  estimateState() {
+    const box = $('.est', this.el); const btn = $('.est-btn', box);
+    if (!this.frames.length || !this.settings.formats.length) { box.hidden = true; this.estKey = null; $('.est-list', box).innerHTML = ''; $('.est-note', box).textContent = ''; return; }
+    box.hidden = false;
+    const old = !!this.estKey && this.estKey !== this.estimateKey();
+    box.classList.toggle('busy', !!this.estBusy); box.classList.toggle('old', old);
+    btn.disabled = !!this.estBusy;
+    $('span', btn).textContent = this.estBusy ? 'Estimating…' : this.estKey ? 'Estimate again' : 'Estimate sizes';
+    $('.est-state', box).textContent = old && !this.estBusy ? 'Outdated' : '';
   }
 
   async runEstimate() {
-    // One request at a time per card: a change made meanwhile runs once this one returns.
-    if (this.estBusy) { this.estAgain = true; return; }
-    this.estBusy = true; this.estAgain = false;
-    try { await this.estimateOnce(); } finally {
-      this.estBusy = false;
-      if (this.estAgain) this.runEstimate();
-    }
+    if (this.estBusy) return;
+    this.estBusy = true; const key = this.estimateKey(); this.estimateState();
+    const ok = await this.estimateOnce();
+    this.estBusy = false; if (!this.el.isConnected) return;
+    this.estKey = ok && this.frames.length ? key : null;
+    this.estimateState();
   }
 
   async estimateOnce() {
-    const my = (this.estSeq = (this.estSeq || 0) + 1);
     const box = $('.est', this.el); const n = this.frames.length;
-    if (!n || !this.settings.formats.length) return;
+    if (!n || !this.settings.formats.length) return false;
     // A run of consecutive frames from the middle: frame-to-frame changes compress like the real file.
     let k = Math.min(n, ESTIMATE_SAMPLE);
     while (k > 2 && this.frames.slice(Math.floor((n - k) / 2), Math.floor((n - k) / 2) + k).reduce((a, f) => a + f.file.size, 0) > 12 * 1048576) k--;
@@ -689,14 +696,10 @@ class Card {
     for (const f of sample) fd.append('frames', f.file, f.file.name);
     try {
       const res = await (await api('/api/estimate', { method: 'POST', body: fd })).json();
-      if (my !== this.estSeq) return;
-      this.renderEstimate(res);
+      this.renderEstimate(res); return true;
     } catch (e) {
-      if (my !== this.estSeq) return;
-      box.classList.remove('busy');
-      $('.est-state', box).textContent = 'Not available';
       $('.est-list', box).innerHTML = '';
-      $('.est-note', box).textContent = `Could not estimate: ${e.message || e}`;
+      $('.est-note', box).textContent = `Could not estimate: ${e.message || e}`; return false;
     }
   }
 
@@ -715,8 +718,6 @@ class Card {
         <span class="est-bar" aria-hidden="true"><i style="width:${Math.max(2, (r.size / max) * 100).toFixed(1)}%"></i></span>
         <span class="est-size">${r.capped ? '≤ ' : '~'}${fmtBytes(r.size)}</span></li>`).join('')
       + (rows.length > 1 ? `<li class="est-total"><span class="est-name">Total</span><span class="est-size">~${fmtBytes(total)}</span></li>` : '');
-    box.classList.remove('busy');
-    $('.est-state', box).textContent = '';
     $('.est-note', box).textContent = res.sample_frames < res.total_frames
       ? `A rough guide from a test of ${res.sample_frames} of your ${res.total_frames} frames. Real files usually land within 20% of this.${rows.some((r) => r.capped) ? ' ≤ means the size limit will shrink it.' : ''}`
       : `Measured from all ${res.total_frames} frames.${rows.some((r) => r.capped) ? ' ≤ means the size limit will shrink it.' : ''}`;
@@ -816,11 +817,11 @@ class Card {
     const { imgs, i } = this.player; const c = $('.canvas', this.el);
     const im = imgs[i];
     const ctx = c.getContext('2d');
-    if (!im) { ctx.clearRect(0, 0, c.width, c.height); return; }
+    if (!im) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height); return; }
     if (this.view.tab === 'source' && this.drawPlaced(c, ctx, im)) { /* drawn at the export size and placement */ } else {
       const w = im.naturalWidth || im.width || 320; const h = im.naturalHeight || im.height || 200;
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; if (this.zoom !== 'fit') this.applyZoom(); }
-      ctx.clearRect(0, 0, w, h);
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
       ctx.drawImage(im, 0, 0, w, h);
     }
     $('.scrub', this.el).value = i;
@@ -856,18 +857,27 @@ class Card {
     }
     const my = mx;
     const cw = W + 2 * mx; const ch = H + 2 * my;
-    if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; if (this.zoom !== 'fit') this.applyZoom(); }
+    // While adjusting, only the pixels on screen are drawn (a big frame shown at 10% costs 10%), so dragging stays
+    // quick. q = drawn pixels per frame pixel; everything below still works in frame pixels.
+    let q = 1; let r = 0;
+    if (adjusting) {
+      const s = this.placeScale(cw, ch); r = 1 / s;
+      q = Math.min(s <= 1 ? s * (window.devicePixelRatio || 1) : 1, Math.sqrt(6e6 / (cw * ch)));
+      this.sizePlaceCanvas(c, cw, ch, s, q);
+    } else if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; if (this.zoom !== 'fit') this.applyZoom(); }
     c.classList.toggle('placing', !!adjusting);
-    ctx.clearRect(0, 0, cw, ch);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height);
+    ctx.setTransform(c.width / cw, 0, 0, c.height / ch, 0, 0);
     const C = { x: mx + W / 2 + p.x * W, y: my + H / 2 + p.y * H }; const th = (p.rotate * Math.PI) / 180;
     if (this.settings.flatten) { ctx.fillStyle = this.settings.background; ctx.fillRect(mx, my, W, H); }
     ctx.save();
     if (!adjusting) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); }
     ctx.imageSmoothingQuality = 'high';
-    ctx.translate(C.x, C.y); ctx.rotate(th); ctx.drawImage(this.lite.get(im.file) || im, -rw / 2, -rh / 2, rw, rh);
+    ctx.translate(C.x, C.y); ctx.rotate(th); const pic = this.lite.get(im.file) || im;
+    ctx.drawImage(adjusting && !this.player.playing ? this.screenCopy(pic, rw * q, rh * q) : pic, -rw / 2, -rh / 2, rw, rh);
     ctx.restore();
-    const r = cw / (c.getBoundingClientRect().width || cw); // canvas pixels per screen pixel
-    this.placeGeom = { mx, my, W, H, C, rw, rh, th, r };
+    r ||= cw / (c.getBoundingClientRect().width || cw); // frame pixels per screen pixel
+    this.placeGeom = { mx, my, W, H, C, rw, rh, th, r, cw };
     if (!adjusting) return true;
     const accent = getComputedStyle(this.el).getPropertyValue('--accent').trim() || '#ff5a1f';
     ctx.save();
@@ -905,6 +915,38 @@ class Card {
     return true;
   }
 
+  /** Screen pixels per frame pixel while Move & scale is on: the zoom chosen, or what fits the stage. */
+  placeScale(cw, ch) {
+    if (this.zoom !== 'fit') return this.zoom;
+    const stage = $('.stage', this.el); const cs = getComputedStyle(stage);
+    const w = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const h = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    return Math.min(1, Math.max(1, w) / cw, Math.max(1, h) / ch);
+  }
+
+  sizePlaceCanvas(c, cw, ch, s, q) {
+    const w = Math.max(1, Math.round(cw * q)); const h = Math.max(1, Math.round(ch * q));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const key = `${cw * s}x${ch * s}`;
+    if (this.placeSize === key) return;
+    this.placeSize = key; c.dataset.w = cw;
+    c.style.width = `${cw * s}px`; c.style.height = `${ch * s}px`; c.style.maxWidth = 'none'; c.style.maxHeight = 'none';
+    $('.zoom-pct', this.el).textContent = `${Math.round(s * 100) || 1}%`;
+  }
+
+  /** The paused picture at about the size it is shown, kept while dragging so each step draws few pixels. */
+  screenCopy(pic, w, h) {
+    const sw = pic.naturalWidth || pic.width; const sh = pic.naturalHeight || pic.height; const old = this.shrunk;
+    const near = old?.pic === pic && old.c.width >= Math.min(sw, w) * 0.99 && old.c.width <= Math.max(64, w * 4) && old.c.height >= Math.min(sh, h) * 0.99;
+    if (near) return old.c;
+    const cw = Math.max(1, Math.min(sw, Math.ceil(w * 1.5))); const ch = Math.max(1, Math.min(sh, Math.ceil(h * 1.5)));
+    if (cw * ch > sw * sh * 0.6 && pic instanceof ImageBitmap) return pic;
+    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(pic, 0, 0, cw, ch);
+    this.shrunk = { pic, c };
+    return c;
+  }
+
   /**
    * The preview's frame is always the @1x size: the size asked for divided by the density the frames are drawn
    * at (Source: @3x → a third). Export scales (@2x, @3x …) multiply up from it; placement is kept as fractions
@@ -920,7 +962,7 @@ class Card {
   wirePlace() {
     const el = this.el; const c = $('.canvas', el);
     const ptrs = new Map(); let drag = null;
-    const toCanvas = (e) => { const b = c.getBoundingClientRect(); const r = c.width / (b.width || c.width); return { x: (e.clientX - b.left) * r, y: (e.clientY - b.top) * r }; };
+    const toCanvas = (e) => { const b = c.getBoundingClientRect(); const r = (this.placeGeom?.cw || c.width) / (b.width || c.width); return { x: (e.clientX - b.left) * r, y: (e.clientY - b.top) * r }; };
     const local = (P, g) => { const dx = P.x - g.C.x; const dy = P.y - g.C.y; return { x: dx * Math.cos(g.th) + dy * Math.sin(g.th), y: -dx * Math.sin(g.th) + dy * Math.cos(g.th) }; };
     const world = (L, g, C = g.C) => ({ x: C.x + L.x * Math.cos(g.th) - L.y * Math.sin(g.th), y: C.y + L.x * Math.sin(g.th) + L.y * Math.cos(g.th) });
     const hit = (P) => {
@@ -931,13 +973,17 @@ class Card {
       return { kind: 'move' };
     };
     const cursor = (h) => (h.kind === 'rotate' ? 'crosshair' : h.kind === 'corner' ? (h.sx * h.sy > 0 ? 'nwse-resize' : 'nesw-resize') : 'move');
+    $('.est-btn', el).onclick = () => this.runEstimate();
+    new ResizeObserver(() => { if (this.placing && this.zoom === 'fit') this.draw(); }).observe($('.stage', el));
     $('.place-btn', el).onclick = () => this.setPlacing(!this.placing);
     $('.place-done', el).onclick = () => this.setPlacing(false);
     $('.place-reset', el).onclick = () => this.setPlace({ scale: 1, x: 0, y: 0, rotate: 0 });
     $('.place-center', el).onclick = () => this.setPlace({ ...this.place, x: 0, y: 0 });
-    $('.place-scale', el).oninput = (e) => this.setPlace({ ...this.place, scale: Number(e.target.value) / 100 }, true);
-    $('.place-rotate', el).oninput = (e) => this.setPlace({ ...this.place, rotate: Number(e.target.value) }, true);
-    for (const s of ['.place-scale', '.place-rotate']) $(s, el).onchange = () => this.placeChanged();
+    // the margin around the frame stays put while a slider moves, and settles when it is let go
+    $('.place-scale', el).oninput = (e) => { this.placeDragging = true; this.setPlace({ ...this.place, scale: Number(e.target.value) / 100 }, true); };
+    $('.place-rotate', el).oninput = (e) => { this.placeDragging = true; this.setPlace({ ...this.place, rotate: Number(e.target.value) }, true); };
+    const settle = () => { clearTimeout(this.wheelTimer); this.wheelTimer = 0; this.placeDragging = false; this.draw(); this.placeChanged(); };
+    for (const s of ['.place-scale', '.place-rotate']) $(s, el).onchange = settle;
     c.addEventListener('pointerdown', (e) => {
       if (!this.placing || !this.placeGeom) return;
       c.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, toCanvas(e)); e.preventDefault();
@@ -979,7 +1025,7 @@ class Card {
     const up = (e) => {
       if (!ptrs.delete(e.pointerId)) return;
       if (!this.placing) { drag = null; return; } // closed in the middle of a drag
-      if (!ptrs.size) { drag = null; this.placeDragging = false; this.draw(); this.placeChanged(); } else if (drag?.kind === 'pinch') {
+      if (!ptrs.size) { drag = null; settle(); } else if (drag?.kind === 'pinch') {
         const [P] = [...ptrs.values()]; drag = { kind: 'move', place: { ...this.place }, g: { ...this.placeGeom }, P0: P };
       }
     };
@@ -987,7 +1033,9 @@ class Card {
     c.addEventListener('wheel', (e) => {
       if (!this.placing) return;
       e.preventDefault();
-      this.setPlace({ ...this.place, scale: this.place.scale * Math.exp(-e.deltaY * 0.0015) });
+      this.placeDragging = true; clearTimeout(this.wheelTimer);
+      this.wheelTimer = setTimeout(() => { if (ptrs.size) return; settle(); }, 180);
+      this.setPlace({ ...this.place, scale: this.place.scale * Math.exp(-e.deltaY * 0.0015) }, true);
     }, { passive: false });
     c.addEventListener('keydown', (e) => {
       if (!this.placing || !this.placeGeom) return;
@@ -1008,23 +1056,28 @@ class Card {
     $('.place-bar', this.el).hidden = !on;
     $('.place-btn', this.el).setAttribute('aria-expanded', String(on)); $('.place-panel', this.el).classList.toggle('open', on);
     c.tabIndex = on ? 0 : -1;
-    if (!on) { c.style.cursor = ''; c.classList.remove('placing'); this.placeDragging = false; }
+    if (!on) { c.style.cursor = ''; c.classList.remove('placing'); this.placeDragging = false; this.placeSize = ''; this.shrunk = null; delete c.dataset.w; c.style.height = '';
+      if (this.wheelTimer) { clearTimeout(this.wheelTimer); this.wheelTimer = 0; this.placeChanged(); }
+    }
     c.setAttribute('aria-label', on ? 'Move & scale: drag to move, scroll or pinch to scale, arrow keys to nudge' : 'Animation preview');
-    this.applyPlace(); this.draw();
+    this.applyPlace(); this.draw(); if (!on) this.applyZoom();
     if (on) c.focus({ preventScroll: true });
   }
 
-  /** @param live while dragging: redraw only, the estimate and stale files wait for the drop */
+  /** @param live while dragging: redraw only, stale files are marked on the drop */
   setPlace(p, live = false) {
     this.place = normPlace(p);
-    this.applyPlace(); this.draw();
-    if (!live) this.placeChanged();
+    if (live) { // many moves can arrive between two screen updates: draw once per update
+      this.placeFrame ||= requestAnimationFrame(() => { this.placeFrame = 0; this.draw(); this.applyPlace(); });
+      return;
+    }
+    this.draw(); this.applyPlace(); this.placeChanged();
   }
 
   placeChanged() {
     this.markDirty();
     if (this.status === 'done') this.status = 'ready'; // results are now stale
-    this.update(); this.queueEstimate();
+    this.update(); this.estimateState();
   }
 
   applyPlace() {
@@ -1098,6 +1151,9 @@ class Card {
   applyZoom() {
     const v = this.activeView(); const stage = $('.stage', this.el); const label = $('.zoom-fit', this.el);
     if (!v) return;
+    if (this.placing && v === $('.canvas', this.el) && this.view.tab === 'source') { // drawPlaced sizes the canvas itself
+      stage.classList.toggle('zoomed', this.zoom !== 'fit'); label.setAttribute('aria-pressed', String(this.zoom === 'fit')); this.draw(); return;
+    }
     const nat = v.naturalWidth || v.width || 1;
     if (this.zoom === 'fit') {
       v.style.width = v === $('.lottie-canvas', this.el) ? `min(100%, ${nat}px)` : ''; v.style.maxWidth = ''; v.style.maxHeight = '';
@@ -1114,7 +1170,7 @@ class Card {
   stepZoom(dir) {
     const steps = [0.125, 0.25, 0.5, 1, 2, 4, 8];
     const v = this.activeView(); if (!v) return;
-    const nat = v.naturalWidth || v.width || 1;
+    const nat = v.naturalWidth || Number(v.dataset.w) || v.width || 1;
     const cur = this.zoom === 'fit' ? (v.getBoundingClientRect().width || nat) / nat : this.zoom;
     const next = dir > 0 ? steps.find((z) => z > cur + 1e-3) : [...steps].reverse().find((z) => z < cur - 1e-3);
     this.zoom = next ?? (dir > 0 ? steps[steps.length - 1] : steps[0]);
