@@ -143,6 +143,8 @@ Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same s
   (5 animations × 5 settings): 61 within 1.5×, 63 within 2×, median 0.98× of the real size. Very small files of flat art
   (5–12 KB) are guessed 3–5× too big. It took 0.15 s (median) and at most 0.54 s; eight 3375×7308 frames of pure noise
   (46 MB each) took 3 s. Only Chrome was tried; browsers that can't write WebP use a cruder guess for WebP.
+- Lasting storage: the server warns (log, and a notice for admins) when its data folder goes away with the container. Tried in
+  Docker with no volume, a named volume and a bind mount, replacing the container each time. Not tried in Dokploy itself.
 - Move, scale & rotate (preview): engine tests check scale, offset, rotation and cropping for raster and SVG inputs; the UI test drags a corner handle (scales) and the round handle (rotates); the extended UI test
   sets 50% in the preview, exports, and measures the picture in the APNG at half the width. Reset order and the
   swap marks in the list view are covered by the same UI test. Pinch-to-scale was tried with

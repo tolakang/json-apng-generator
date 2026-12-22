@@ -28,6 +28,7 @@ crates/server/    axum 0.8 API + rust-embed UI (lib) and `janimate` bin (serve |
   src/lib.rs        routes, auth middleware, job store + reaper, security headers
   src/accounts.rs   users.json, Argon2id, sessions, roles, sign-up approval
   src/projects.rs   saved projects on disk (per owner, quota)
+  src/storage.rs    does the data folder outlive the container? (warns admins if not)
   src/branding.rs   brand colour + replacement icons (SVG checked before saving)
   tests/api.rs      API tests (jobs, accounts, sign-up, projects, expiry)
 web/              dependency-free ES-module UI + PWA (no build step); vendor/dotlottie-web (MIT)
@@ -316,6 +317,8 @@ last active admin cannot be removed. Five wrong passwords lock a username for 5 
 The UI part is `web/accounts.js` (sign-in view, account menu, Users dashboard).
 
 ### Saved projects and temporary files
+- `crates/server/src/storage.rs`: reads `/proc/self/mountinfo` once at start; an anonymous Docker volume, no volume or tmpfs sets
+  `data_temporary` in `/api/info`, and admins see a warning.
 - `crates/server/src/projects.rs`: with a data folder, a project is `projects/<owner>/<id>/project.json`
   (name + settings) plus `frames/00000.png…`. Owner is the user id, or `shared` with token/open access. Ids are
   32 hex chars checked before any path is built; saves are written to a temp folder and swapped in; quota per
@@ -981,7 +984,8 @@ JANIMATE_TTL_MIN=60
 ```
 
 ##### Step 2: storage (only for sign-in accounts)
-Without this, accounts and saved projects are lost at every deploy. If you already have a volume at `/data`, keep it and skip this step.
+**Do not skip this:** without it, accounts, saved projects and branding are lost at every deploy. If you already have a volume at
+`/data`, keep it and skip this step. Already using janimate without a volume? First follow [Keep your data](#keep-your-data).
 
 **Advanced** tab → **Volumes** → **Add Volume** → **Volume Mount**. Fill in, then press **Create**:
 
@@ -1012,6 +1016,21 @@ janimate-data
 
 Later updates: with Way 1, press **Deploy** when a new image is ready. With Way 2, keep **Auto Deploy** on (**General** tab) and pushes
 to `main` deploy by themselves.
+
+##### Keep your data
+Only if janimate already ran without a volume at `/data` (admins then see a yellow warning at the top of the page). **Do this before the
+next deploy**, because Docker deletes older copies over time.
+
+1. On the server, list the copies that are still there. This only reads:
+   ```bash
+   sudo sh -c 'for d in /var/lib/docker/volumes/*/_data; do [ -f $d/users.json ] && echo "$(find $d/projects -name project.json 2>/dev/null | wc -l) projects, $(grep -c username $d/users.json) accounts, $(date -r $d/users.json "+%F %H:%M"), $d"; done'
+   ```
+2. Pick the line with your projects and accounts, and copy it. Replace `<PATH>` with the path at the end of that line:
+   ```bash
+   sudo docker volume create janimate-data
+   sudo cp -a <PATH>/. /var/lib/docker/volumes/janimate-data/_data/
+   ```
+3. In Dokploy, add the volume as in [step 2](#step-2-storage-only-for-sign-in-accounts), then **Deploy**.
 
 #### 5.4 Watch paths (Way 2 only)
 These make Dokploy rebuild only when the app itself changes, not after a README edit. That matters because each deploy signs

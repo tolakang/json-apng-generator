@@ -77,6 +77,8 @@ last active admin cannot be removed. Five wrong passwords lock a username for 5 
 The UI part is `web/accounts.js` (sign-in view, account menu, Users dashboard).
 
 ## Saved projects and temporary files
+- `crates/server/src/storage.rs`: reads `/proc/self/mountinfo` once at start; an anonymous Docker volume, no volume or tmpfs sets
+  `data_temporary` in `/api/info`, and admins see a warning.
 - `crates/server/src/projects.rs`: with a data folder, a project is `projects/<owner>/<id>/project.json`
   (name + settings) plus `frames/00000.png…`. Owner is the user id, or `shared` with token/open access. Ids are
   32 hex chars checked before any path is built; saves are written to a temp folder and swapped in; quota per

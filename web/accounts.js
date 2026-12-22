@@ -107,6 +107,7 @@ function setPendingBadge(n) {
 function renderAccount() {
   const box = $('#account');
   box.hidden = !state.user;
+  document.body.classList.toggle('is-admin', isAdmin());
   $('#nav-users').hidden = !isAdmin();
   $('#nav-branding').hidden = !isAdmin();
   if (!state.user) return;

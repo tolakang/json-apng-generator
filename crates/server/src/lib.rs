@@ -3,6 +3,7 @@
 pub mod accounts;
 pub mod branding;
 pub mod projects;
+pub mod storage;
 
 use accounts::{AccountError, Accounts, Role, UserPatch, UserView, SESSION_COOKIE};
 use axum::{
@@ -124,6 +125,7 @@ pub struct AppState {
     cfg: Config,
     accounts: Option<Accounts>,
     projects: Option<projects::Store>,
+    data_temporary: bool,
     /// Brand colour + replacement icons (needs `data_dir`).
     branding: Option<branding::Branding>,
     /// Argon2 is deliberately slow: cap how many password checks run at once so a login flood cannot eat every core.
@@ -157,6 +159,14 @@ pub fn try_router(cfg: Config) -> anyhow::Result<Router> {
              (and optionally JANIMATE_ADMIN_USER) or run `janimate user add NAME --admin`."
         );
     }
+    let data_temporary = cfg.data_dir.as_deref().is_some_and(storage::is_temporary);
+    if let (true, Some(dir)) = (data_temporary, &cfg.data_dir) {
+        eprintln!(
+            "janimate: WARNING: {} is not on a lasting volume. Accounts and saved projects will be LOST when this \
+             container is replaced (every deploy). Mount a named volume there, see INSTALL.md 5.3.",
+            dir.display()
+        );
+    }
     let projects = cfg.data_dir.as_ref().map(|d| projects::Store::new(d, cfg.project_quota_mb));
     let branding = cfg.data_dir.as_ref().map(|d| branding::Branding::open(d));
     let state = Arc::new(AppState {
@@ -166,6 +176,7 @@ pub fn try_router(cfg: Config) -> anyhow::Result<Router> {
         accounts,
         projects,
         branding,
+        data_temporary,
         jobs: Mutex::new(HashMap::new()),
     });
     spawn_reaper(state.clone());
@@ -566,6 +577,8 @@ struct Info {
     accounts: bool,
     signup: bool,
     projects: bool,
+    /// Accounts and projects are saved, but in a folder that goes away with this container.
+    data_temporary: bool,
     formats: [&'static str; 4],
     presets: [&'static str; 4],
 }
@@ -582,6 +595,7 @@ async fn info(State(st): State<Arc<AppState>>) -> Json<Info> {
         accounts: st.accounts.is_some(),
         signup: st.accounts.is_some() && st.cfg.signup,
         projects: st.projects.is_some(),
+        data_temporary: st.data_temporary,
         formats: ["apng", "webp", "lottie", "dotlottie"],
         presets: ["mobile-tiny", "balanced", "high", "lossless"],
     })
