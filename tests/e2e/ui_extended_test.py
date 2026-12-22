@@ -103,19 +103,25 @@ def main():
             expect(card.locator(".thumb")).to_have_count(len(BALL))
             check("drop zone opens file chooser from keyboard", True)
             check("card name taken from files", card.locator(".name").input_value() == "ball", card.locator(".name").input_value())
-            # size estimate: a row per output plus a total, and it refreshes after a settings change
-            est = card.locator(".est")
+            # size estimate: nothing is sent until the button is pressed; a change only marks the numbers as old
+            est = card.locator(".est"); asked = []
+            page.on("request", lambda q: asked.append(q.url) if q.url.endswith("/api/estimate") else None)
+            card.locator('[data-effort="1"]').click(); card.locator('[data-effort="2"]').click()
+            page.wait_for_timeout(1500)
+            check("no size estimate until asked", not asked and est.locator(".est-list li").count() == 0 and "Estimate sizes" in est.inner_text(), est.inner_text())
+            est.locator(".est-btn").click()
             est.locator(".est-list li.est-total").wait_for(timeout=60000)
-            card.locator(".est:not(.busy)").wait_for(timeout=60000)
             rows = est.locator(".est-list li:not(.est-total)")
             check("size estimate lists each output", rows.count() == len(card.locator("input[name=fmt]:checked").all()), est.inner_text()[:120])
-            before = est.inner_text()
             card.locator('[data-effort="1"]').click()
-            expect(est).to_have_class(re.compile(r"\bbusy\b"))
-            card.locator(".est:not(.busy)").wait_for(timeout=60000)
-            check("size estimate updates after a change", "~" in est.inner_text() and "frames" in est.inner_text() or "Measured" in est.inner_text(), est.inner_text()[-90:])
+            page.wait_for_timeout(1500)
+            check("a change marks the estimate as old and sends nothing", len(asked) == 1 and "Outdated" in est.inner_text() and "Estimate again" in est.inner_text(), f"{len(asked)} {est.inner_text()}")
             card.locator('[data-effort="2"]').click()
-            card.locator(".est:not(.busy)").wait_for(timeout=60000)
+            check("undoing the change makes it current again", "Outdated" not in est.inner_text())
+            card.locator('[data-effort="1"]').click(); est.locator(".est-btn").click()
+            expect(est).not_to_contain_text("Outdated"); expect(est.locator(".est-btn")).to_be_enabled(timeout=60000)
+            check("Estimate again refreshes it", len(asked) == 2 and "~" in est.inner_text() and "Outdated" not in est.inner_text(), est.inner_text()[-90:])
+            card.locator('[data-effort="2"]').click()
 
             # Reset order: shown only after dragging, puts frames back in import order; marks show in the list view too
             check("Reset order hidden before any dragging", not card.locator(".reset-order").is_visible())
@@ -137,10 +143,10 @@ def main():
             cv = card.locator(".stage .canvas"); m = round(256 * 0.3)
 
             def to_screen(x, y):
-                cv.scroll_into_view_if_needed(); bb = cv.bounding_box(); r = int(cv.get_attribute("width")) / bb["width"]
+                cv.scroll_into_view_if_needed(); bb = cv.bounding_box(); r = int(cv.get_attribute("data-w")) / bb["width"]
                 return bb["x"] + x / r, bb["y"] + y / r
 
-            r = int(cv.get_attribute("width")) / cv.bounding_box()["width"]
+            r = int(cv.get_attribute("data-w")) / cv.bounding_box()["width"]
             page.mouse.move(*to_screen(m, m)); page.mouse.down(); page.mouse.move(*to_screen(m - 40 * r, m - 40 * r), steps=4); page.mouse.up()
             grown = int(card.locator(".place-val").inner_text().rstrip("%"))
             check("corner handle scales the picture", 115 < grown < 150, f"{grown}%")
@@ -355,6 +361,19 @@ def main():
             check("size line says the export was shrunk", "Shrunk to fit" in c3.locator(".size-caption").inner_text(), c3.locator(".size-caption").inner_text())
             c3.locator(".src-badge").click()
             c3.locator(".src-menu [data-base='1']").click()
+            # Move, scale & rotate on a big frame draws only what is on screen, and the frame does not jump under a slider
+            c3.locator(".place-btn").click(); big.scroll_into_view_if_needed()
+            size = big.evaluate("c => [c.width, Math.round(c.getBoundingClientRect().width * devicePixelRatio), Number(c.dataset.w)]")
+            check("Move draws only the pixels on screen", abs(size[0] - size[1]) <= 2 and size[2] > 4 * size[0], str(size))
+            c3.locator(".place-scale").evaluate("e => { e.value = 180; e.dispatchEvent(new Event('input', { bubbles: true })); }")
+            page.wait_for_timeout(100)
+            check("frame stays put while the slider moves", big.get_attribute("data-w") == str(size[2]) and c3.locator(".place-val").inner_text() == "180%")
+            c3.locator(".place-scale").dispatch_event("change")
+            check("frame settles when the slider is let go", int(big.get_attribute("data-w")) > size[2])
+            c3.locator(".zoom-in").click()
+            check("zoom works while moving", c3.locator(".zoom-pct").inner_text() in ("13%", "25%"), c3.locator(".zoom-pct").inner_text())
+            c3.locator(".zoom-fit").click(); c3.locator(".place-reset").click(); c3.locator(".place-done").click()
+            check("normal preview comes back after Done", big.get_attribute("width") == "1024" and big.evaluate("c => c.style.width + c.style.height") == "", f"{big.get_attribute('width')} {big.get_attribute('style')}")
             c3.locator(".clear").click()
             c3.locator(".file-input").set_input_files(garbage)
             c3.locator(".generate").click()

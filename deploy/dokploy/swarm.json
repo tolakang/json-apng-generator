@@ -1,0 +1,26 @@
+{
+  "healthCheckSwarm": {
+    "Test": ["CMD", "janimate", "health", "--addr", "127.0.0.1:8080"],
+    "Interval": 15000000000,
+    "Timeout": 10000000000,
+    "StartPeriod": 10000000000,
+    "Retries": 5
+  },
+  "updateConfigSwarm": {
+    "Parallelism": 1,
+    "Delay": 0,
+    "FailureAction": "rollback",
+    "Monitor": 30000000000,
+    "MaxFailureRatio": 0,
+    "Order": "start-first"
+  },
+  "rollbackConfigSwarm": {
+    "Parallelism": 1,
+    "Delay": 0,
+    "FailureAction": "pause",
+    "Monitor": 30000000000,
+    "MaxFailureRatio": 0,
+    "Order": "start-first"
+  },
+  "stopGracePeriodSwarm": 30000000000
+}

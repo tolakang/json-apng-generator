@@ -1,0 +1,7 @@
+crates/**
+!crates/*/tests/**
+web/**
+Cargo.toml
+Cargo.lock
+Dockerfile
+.dockerignore

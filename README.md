@@ -136,18 +136,23 @@ Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same s
   mixed inputs (animated GIF, JPEG, transparent PNG), all four formats, every fit, three sizes, a running export
   cancelled. Fails on page or console errors, failed requests, sideways scrolling, controls off screen,
   unlabeled controls, clipped text or broken images.
-- File size estimate (Compression & file size): the server test-encodes 10 consecutive frames from the middle
+- File size estimate (**Estimate sizes** button in Compression & file size; it never runs by itself): the server test-encodes 10 consecutive frames from the middle
   with the same settings and scales up. Compared with real exports of 5 animations (8–90 frames: test card,
   fractal, Game of Life, moving shapes, a sticker) × 5 settings (quality 100/80/40, @2x+@1x, ping-pong):
   59 of 60 files within 20%, median error 5%, worst 26% (a Lottie at quality 40). It tends to run a little low.
   Animations whose look changes a lot over time will be less accurate. The API smoke test and the extended
-  UI test check that it answers and refreshes.
+  UI test check that it answers, and that it only runs when asked.
 - Move, scale & rotate (preview): engine tests check scale, offset, rotation and cropping for raster and SVG inputs; the UI test drags a corner handle (scales) and the round handle (rotates); the extended UI test
   sets 50% in the preview, exports, and measures the picture in the APNG at half the width. Reset order and the
   swap marks in the list view are covered by the same UI test. Pinch-to-scale was tried with
   simulated touch events in Chrome's phone mode, not on a real phone.
 - Preview of big frames: with eight 3375×7308 frames (46 MB of detailed PNG each), showing a frame took about 455 ms
   from the originals and 15 ms from the small preview copies (headless Chrome, no GPU).
+- Move, scale & rotate with eight 3375×7308 frames at Source @1x: each drag step took 120 ms (rotate 330 ms) and now takes
+  about 17 ms, one screen refresh (headless Chrome, no GPU).
+- Dokploy settings (`deploy/dokploy/`): watch paths checked against every file in the repo with the matcher Dokploy uses
+  (micromatch 4.0.8). Swarm settings run in a one-node Docker Swarm: a normal update answered 867 of 867 requests,
+  and a version that crashed and one that never became healthy were both rolled back. Not run in Dokploy itself.
 - GitHub Actions: CI (all of the above) and the multi-arch (amd64 + arm64) Docker image build to GHCR pass.
 - Benchmarks and baseline comparison (`scripts/bench.py`): numbers above are from real runs.
 - Tauri desktop shell launched on Linux under Xvfb

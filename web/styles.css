@@ -2085,3 +2085,11 @@ img.app-logo { object-fit: contain; }
 
 .place-rot-val { font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; font-weight: var(--fw-semi); }
 .place-btn > svg:first-child { flex: none; width: 16px; height: 16px; }
+
+/* Size estimate: runs only from its button; numbers fade once the settings they came from change */
+.est-head { align-items: center; }
+.est-head .flabel { margin: 0; }
+.est-state { margin-left: auto; }
+.est-btn { gap: 6px; flex: none; }
+.est.old .est-list { opacity: .45; }
+.est-list:empty, .est-note:empty { display: none; }

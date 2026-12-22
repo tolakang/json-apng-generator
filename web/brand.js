@@ -30,7 +30,7 @@ export const ICONS = [
     ['play-backwards', 'Play backwards'], ['bounce', 'Bounce'], ['fill', 'Fill see-through areas'],
     ['colour-limit', 'Colour limit'], ['smooth-gradients', 'Smooth gradients'], ['store-changes', 'Store only what changes'],
     ['merge-frames', 'Merge repeated frames'], ['fit', 'Fit'], ['fit-contain', 'Fit: Contain'], ['fit-cover', 'Fit: Cover'],
-    ['fit-stretch', 'Fit: Stretch'], ['lottie-images', 'Images inside Lottie'],
+    ['fit-stretch', 'Fit: Stretch'], ['lottie-images', 'Images inside Lottie'], ['estimate', 'Estimate sizes'],
   ]],
 ];
 

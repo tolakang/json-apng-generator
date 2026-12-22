@@ -9,6 +9,8 @@
   loses jobs (by design).
 - Multi-arch images (amd64 + arm64) are built by `.github/workflows/docker.yml` and pushed to GHCR.
   Oracle Cloud Ampere (ARM64) uses the arm64 image.
+- Dokploy: `deploy/dokploy/` holds the watch paths and swarm settings. If the `Dockerfile` copies a new path, add it to
+  `watch-paths.txt` and INSTALL.md 5.4 too. The image stops on SIGINT so open downloads finish.
 - Desktop/mobile releases: `.github/workflows/release-desktop.yml` and `mobile.yml`; signing secrets are
   documented in docs/DEPLOY.md and must never be committed.
 - Put a TLS reverse proxy in front for anything public; set `JANIMATE_TOKEN` on public hosts.

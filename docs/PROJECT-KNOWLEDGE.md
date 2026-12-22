@@ -125,7 +125,7 @@ docker build -t janimate . && docker run -p 8080:8080 janimate
   files or URLs never loads; only `data:` URIs are decoded. `resources_dir` is `None`. Test:
   `svg_input_works_and_files_are_blocked`.
 - **Raster decode limits:** max 8192×8192 input, 512 MiB allocation cap (`image::Limits`); output canvas
-  ≤ 4096 px per side (bigger sizes shrink in proportion); ≤ 3000 frames per job.
+  ≤ 4096 px per side; ≤ 3000 frames per job.
 - **Uploads:** `DefaultBodyLimit` = `JANIMATE_MAX_UPLOAD_MB`; empty parts ignored; settings JSON is
   parsed then `normalized()` (clamps every numeric field, sanitises the name to `[A-Za-z0-9_-]`).
 - **Jobs** run in `spawn_blocking` under `catch_unwind`, limited by a semaphore (`JANIMATE_MAX_JOBS`).
@@ -168,6 +168,8 @@ docker build -t janimate . && docker run -p 8080:8080 janimate
   loses jobs (by design).
 - Multi-arch images (amd64 + arm64) are built by `.github/workflows/docker.yml` and pushed to GHCR.
   Oracle Cloud Ampere (ARM64) uses the arm64 image.
+- Dokploy: `deploy/dokploy/` holds the watch paths and swarm settings. If the `Dockerfile` copies a new path, add it to
+  `watch-paths.txt` and INSTALL.md 5.4 too. The image stops on SIGINT so open downloads finish.
 - Desktop/mobile releases: `.github/workflows/release-desktop.yml` and `mobile.yml`; signing secrets are
   documented in docs/DEPLOY.md and must never be committed.
 - Put a TLS reverse proxy in front for anything public; set `JANIMATE_TOKEN` on public hosts.
@@ -916,6 +918,7 @@ Dokploy is a self-hosted panel that builds and runs the app for you, with HTTPS.
 2. **Projects → Create Project** → **Create Service → Application**.
 3. **Provider: GitHub** → repository `tolakang/json-apng-generator`, branch `main` → **Save**.
 4. **Build Type: Dockerfile**, Docker File `Dockerfile`, Docker Context Path `.` → **Save**.
+5. Add the watch paths from [5.4](#54-watch-paths-way-2-only), so only changes to the app redeploy it.
 
 #### 5.3 Settings (both ways)
 1. **Environment** tab, paste and **Save**:
@@ -934,8 +937,62 @@ Dokploy is a self-hosted panel that builds and runs the app for you, with HTTPS.
 3. **General** tab → **Deploy**. Watch **Logs** until you see
    `janimate 0.1.0 listening on http://0.0.0.0:8080`.
 4. Open `https://janimate.example.com` and enter the token.
-5. Optional (Way 2): **Deployments** → turn on auto-deploy, so every push to `main` redeploys.
-   (Way 1: redeploy after CI publishes a new image.)
+5. Way 2: keep **Auto Deploy** on (**General** tab), so a push to `main` that touches a watch path redeploys.
+   Way 1: press **Deploy** after CI publishes a new image.
+
+#### 5.4 Watch paths (Way 2 only)
+Without watch paths, every push rebuilds and restarts janimate, even a README edit. A restart clears files
+people have not downloaded yet, so it is worth limiting. Watch paths compare the files in a push, so they do
+nothing for Way 1 (a prebuilt image).
+
+**General** tab → **Provider: GitHub** → **Watch Paths**. Add these one at a time (type, press Enter), then **Save**:
+```
+crates/**
+!crates/*/tests/**
+web/**
+Cargo.toml
+Cargo.lock
+Dockerfile
+.dockerignore
+```
+That is everything the Docker build uses. Docs, tests, screenshots, GitHub workflows and the desktop/mobile
+app (`src-tauri/`) no longer redeploy the site. The **Deploy** button always works, whatever changed.
+The same list is in [`deploy/dokploy/watch-paths.txt`](deploy/dokploy/watch-paths.txt).
+
+#### 5.5 Swarm settings (both ways)
+Dokploy runs janimate as a Docker Swarm service. These settings start the new version next to the old one, switch
+over only once it answers, and go back by themselves if it does not start.
+
+**Advanced** tab → **Swarm** card: set **Replicas** to `1`, then open **Swarm settings** and fill in (times are
+in seconds):
+
+| Page | Field | Value |
+|---|---|---|
+| **Health check** | Test (one per row) | `CMD` · `janimate` · `health` · `--addr` · `127.0.0.1:8080` |
+| | Interval / Timeout / Start period / Retries | `15` / `10` / `10` / `5` |
+| **Update config** | Parallelism / Delay / Monitor / Max failure ratio | `1` / `0` / `30` / `0` |
+| | Failure action / Order | **Rollback** / **Start first** |
+| **Rollback config** | Parallelism / Delay / Monitor / Max failure ratio | `1` / `0` / `30` / `0` |
+| | Failure action / Order | **Pause** / **Start first** |
+| **Stop grace period** | Grace period | `30` |
+
+Leave **Restart policy**, **Placement**, **Mode**, **Network**, **Labels** and **Endpoint spec** empty. **Save** each
+page, then **Deploy** once to apply them.
+
+Older Dokploy versions have a JSON box per setting instead, with times in nanoseconds. Copy each block from
+[`deploy/dokploy/swarm.json`](deploy/dokploy/swarm.json).
+
+Good to know:
+- **Keep Replicas at 1.** Sign-ins and running exports live in the memory of one container; with two, people
+  would be signed out and lose exports at random.
+- An update still signs everyone out and clears files that were not downloaded. What it no longer does is take the
+  site offline, and downloads already running get up to 30 seconds to finish.
+- For a short time two copies run, so leave free memory for a second one. If you set a memory **reservation** the
+  server can't fit twice, the new version cannot start.
+- Reach the app through **Domains**. A port published in **Advanced → Ports** with *host* mode can't be used by the
+  old and new copy at once, so the update would get stuck.
+- The health check is deliberately patient (about 75 seconds of no answer), because Swarm **replaces** an
+  unhealthy container and a big export can keep every CPU busy.
 
 ---
 
@@ -962,7 +1019,7 @@ real phone yet. The `-unsigned.apk` and the `.aab` are for signing with your own
 | From source | `git pull && cargo build --release -p janimate-server`, restart it |
 | VPS Docker | `docker pull ghcr.io/tolakang/json-apng-generator:latest && docker rm -f janimate`, then the `docker run` from 4.4 again |
 | VPS systemd | `git pull && cargo build --release -p janimate-server && sudo install -m755 target/release/janimate /usr/local/bin/ && sudo systemctl restart janimate` |
-| Dokploy | Way 1: **Deploy** again (pulls `latest`). Way 2: automatic on push, or **Deploy** |
+| Dokploy | Way 1: **Deploy** again (pulls `latest`). Way 2: automatic when a push changes a [watch path](#54-watch-paths-way-2-only), or **Deploy** |
 
 Generated files live in memory, so an update/restart clears files that were not downloaded yet, and signs
 everyone out. Accounts and saved projects in the data folder are kept.
@@ -1095,7 +1152,11 @@ body-size limit equal to `JANIMATE_MAX_UPLOAD_MB`.
 5. **Environment:** `JANIMATE_TOKEN=<a password you make up, e.g. openssl rand -hex 24>`, `JANIMATE_MAX_JOBS=2`, `JANIMATE_MAX_UPLOAD_MB=200`.
 6. **Domains:** add your domain, container port **8080**, HTTPS on (Let's Encrypt). Point an `A` record at the VPS.
 7. Deploy. Check **Logs** for `janimate … listening on http://0.0.0.0:8080`, then open the domain.
-8. Optional: enable auto-deploy on push (webhook) in the service's **Deployments** tab.
+8. **Watch paths** (GitHub source only): add the lines of `deploy/dokploy/watch-paths.txt` so only pushes that
+   change the image redeploy. Keep the list equal to what the `Dockerfile` copies.
+9. **Swarm settings:** health check, start-first updates with automatic rollback, 30 s stop grace period. Values and
+   reasons: [INSTALL.md 5.5](../INSTALL.md#55-swarm-settings-both-ways); JSON (nanoseconds, the field names of Dokploy's
+   API): `deploy/dokploy/swarm.json`. Keep **Replicas = 1**: sessions and jobs are in memory.
 
 ### 4. Desktop installers (Tauri 2)
 `src-tauri/` starts the embedded server on `127.0.0.1:<random port>` and opens a webview to it.
