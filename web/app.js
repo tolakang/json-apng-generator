@@ -305,7 +305,7 @@ class Card {
       btn.onclick = () => {
         const st = this.settings; st.base_density = Number(btn.dataset.base);
         st.densities = (st.densities || []).filter((d) => d !== st.base_density);
-        this.readForm({ name: 'base' });
+        this.readForm({ name: 'base' }); this.draw(); this.applyPlace();
         $('.src-menu', el).hidden = true; $('.src-badge', el).setAttribute('aria-expanded', 'false');
       };
     });
@@ -792,7 +792,7 @@ class Card {
    * export frame gets a label like "@1x · 750 × 1624", and the picture gets a box with scale and rotate handles.
    */
   drawPlaced(c, ctx, im) {
-    const out = this.outSize(); if (!out) return false;
+    const out = this.frame1x(); if (!out) return false;
     const [W, H] = out; const sw = im.naturalWidth || im.width; const sh = im.naturalHeight || im.height;
     if (!sw || !sh) return false;
     const adjusting = this.placing;
@@ -854,14 +854,24 @@ class Card {
     ctx.restore();
     ctx.save();
     // frame label above its top-left corner
-    const dens = this.settings.densities?.length && !parseSizes(this.settings.sizes).length ? this.settings.base_density || 1 : 1;
-    const text = `@${+dens.toFixed(2)}x · ${W} × ${H}`;
+    const text = `@1x · ${W} × ${H}`;
     ctx.font = `600 ${12 * r}px ${getComputedStyle(this.el).fontFamily}`;
     const tw = ctx.measureText(text).width; const ph = 20 * r; const py = Math.max(0, my - ph - 6 * r);
     ctx.fillStyle = accent; ctx.beginPath(); ctx.roundRect?.(mx - lw, py, tw + 16 * r, ph, 5 * r); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(text, mx - lw + 8 * r, py + ph / 2 + 0.5 * r);
     ctx.restore();
     return true;
+  }
+
+  /**
+   * The preview's frame is always the @1x size: the output size divided by the density the frames are drawn
+   * at (Source: @3x → a third). Export scales (@2x, @3x …) multiply up from it; placement is kept as fractions
+   * of the frame, so it lands the same at every scale.
+   */
+  frame1x() {
+    const out = this.outSize(); if (!out) return null;
+    const base = this.settings.base_density || 1;
+    return [Math.max(1, Math.round(out[0] / base)), Math.max(1, Math.round(out[1] / base))];
   }
 
   /* --- Move & scale: drag inside to move, corners to scale, the round handle to rotate; used by the export --- */
@@ -981,7 +991,7 @@ class Card {
     const rr = $('.place-rotate', el); rr.value = String(Math.round(p.rotate));
     rr.style.setProperty('--v', `${((Number(rr.value) + 180) / 360) * 100}%`);
     $('.place-rot-val', el).textContent = `${Math.round(p.rotate * 10) / 10}°`;
-    const g = this.outSize();
+    const g = this.frame1x();
     $('.place-pos', el).textContent = g ? `X ${Math.round(p.x * g[0])} · Y ${Math.round(p.y * g[1])} px` : '';
     const changed = !isIdentityPlace(p);
     $('.place-btn', el).classList.toggle('changed', changed);

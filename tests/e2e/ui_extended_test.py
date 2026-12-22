@@ -169,6 +169,11 @@ def main():
             check("export uses the placement (picture half as wide)", abs(widths[1] / widths[0] - 0.5) < 0.08, str(widths))
             card.locator(".place-btn").click(); card.locator(".place-reset").click(); card.locator(".place-done").click()
             check("Reset puts the picture back", card.locator(".place-sum").inner_text() == "As fitted, centred")
+            # the preview frame is the @1x size: frames marked as @2x preview at half their pixel size
+            card.locator(".src-badge").click(); card.locator(".src-menu [data-base='2']").click()
+            check("preview frame is @1x (half of @2x frames)", card.locator(".stage .canvas").get_attribute("width") == "128", card.locator(".stage .canvas").get_attribute("width"))
+            card.locator(".src-badge").click(); card.locator(".src-menu [data-base='1']").click()
+            check("back to @1x frames", card.locator(".stage .canvas").get_attribute("width") == "256")
 
             # --- frame operations (⋮ menu on each tile, drag to reorder) ---
             first = os.path.basename(BALL[0])
