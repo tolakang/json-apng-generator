@@ -37,6 +37,8 @@ docker compose up -d                                       # or the Docker image
 - **Several sizes in one go:** pick which density your frames are (@1x–@4x) and tick the export sizes; every
   format is made at each size and named `name@2x.png`, `name@1x.webp`… (API: `sizes` multipliers +
   `base_density`; CLI: `--sizes 0.6667,0.3333`). Without a density, files get a `-{w}x{h}` suffix.
+- **Pixel sizes** – besides scales, add an export size by width or height (`W90`, `H200`); the other side follows. @1x can be
+  switched off as long as another size is on (API: `skip_main`).
 - **Resize/fit:** Lanczos3 with premultiplied alpha; contain / cover / stretch; flatten onto a colour;
   reverse; ping-pong; merge duplicate frames.
 - **APNG:** hand-written muxer: changed-rectangle frames, per-frame OVER vs SOURCE, per-frame dispose op
@@ -136,12 +138,11 @@ Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same s
   mixed inputs (animated GIF, JPEG, transparent PNG), all four formats, every fit, three sizes, a running export
   cancelled. Fails on page or console errors, failed requests, sideways scrolling, controls off screen,
   unlabeled controls, clipped text or broken images.
-- File size estimate (**Estimate sizes** button in Compression & file size; it never runs by itself): the server test-encodes 10 consecutive frames from the middle
-  with the same settings and scales up. Compared with real exports of 5 animations (8–90 frames: test card,
-  fractal, Game of Life, moving shapes, a sticker) × 5 settings (quality 100/80/40, @2x+@1x, ping-pong):
-  59 of 60 files within 20%, median error 5%, worst 26% (a Lottie at quality 40). It tends to run a little low.
-  Animations whose look changes a lot over time will be less accurate. The API smoke test and the extended
-  UI test check that it answers, and that it only runs when asked.
+- File size estimate (**Estimate sizes** button in Compression & file size; it never runs by itself): a rough guide worked
+  out in the browser by `web/estimate.js` from strips of 4 frames. Nothing is uploaded. Compared with 75 real exports
+  (5 animations × 5 settings): 61 within 1.5×, 63 within 2×, median 0.98× of the real size. Very small files of flat art
+  (5–12 KB) are guessed 3–5× too big. It took 0.15 s (median) and at most 0.54 s; eight 3375×7308 frames of pure noise
+  (46 MB each) took 3 s. Only Chrome was tried; browsers that can't write WebP use a cruder guess for WebP.
 - Move, scale & rotate (preview): engine tests check scale, offset, rotation and cropping for raster and SVG inputs; the UI test drags a corner handle (scales) and the round handle (rotates); the extended UI test
   sets 50% in the preview, exports, and measures the picture in the APNG at half the width. Reset order and the
   swap marks in the list view are covered by the same UI test. Pinch-to-scale was tried with

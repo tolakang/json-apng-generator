@@ -324,7 +324,10 @@ pub fn render(files: &[InputFile], settings: &Settings, progress: Progress) -> R
     let t0 = Instant::now();
     let first = files.first().ok_or_else(|| Error::Invalid("no frames".into()))?;
     let (bw, bh) = resize::wanted_size(decode::probe_size(&first.name, &first.bytes)?, s.width, s.height, s.scale_pct);
-    let mut runs = vec![(resize::limit_size(bw, bh), 1.0f32)];
+    let mut runs = Vec::new();
+    if !s.skip_main {
+        runs.push((resize::limit_size(bw, bh), 1.0f32));
+    }
     for f in &s.sizes {
         let wh = resize::limit_size((bw * *f as f64).round(), (bh * *f as f64).round());
         // Files named by density stay apart even when the limit makes two of them the same size.

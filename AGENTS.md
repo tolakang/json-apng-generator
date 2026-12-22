@@ -27,6 +27,7 @@ web/              dependency-free ES-module UI + PWA (no build step); vendor/dot
   accounts.js       sign-in / sign-up, account menu, Users dashboard
   brand.js          Branding page (admin): brand colour + replacement SVG icons
   projects.js       saved projects (server API or IndexedDB)
+  estimate.js       worker: rough file sizes in the browser (no server work)
   theme.js          theme before first paint + one-time FrameCraft→janimate localStorage move
 src-tauri/        Tauri 2 desktop/mobile shell (NOT part of the cargo workspace)
 scripts/          make_samples.py, bench.py, build_knowledge.py

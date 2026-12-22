@@ -2093,3 +2093,14 @@ img.app-logo { object-fit: contain; }
 .est-btn { gap: 6px; flex: none; }
 .est.old .est-list { opacity: .45; }
 .est-list:empty, .est-note:empty { display: none; }
+
+/* Extra sizes: by scale, width or height */
+.size-unit { justify-self: start; align-self: flex-start; }
+.more-sizes:not([hidden]) { display: grid; gap: var(--s2); }
+.size-caption.err { color: var(--err); }
+.chip.toggle.main { cursor: pointer; }
+/* Preview controls sit under the picture at every width, and the box grows while zoomed in */
+.stage { --stage-h: clamp(300px, 46vh, 460px); height: var(--stage-h); padding-bottom: var(--s4); }
+.stage.zoomed { height: clamp(var(--stage-h), calc(var(--zoom-h, 0px) + 2 * var(--s4)), 78vh); scrollbar-width: thin; }
+.stage-wrap .controls { position: static; padding: var(--s2) 0 0; }
+@media (max-width: 640px) { .stage { --stage-h: 320px; padding-bottom: var(--s2); } .stage.zoomed { height: clamp(var(--stage-h), calc(var(--zoom-h, 0px) + 2 * var(--s2)), 70vh); } }

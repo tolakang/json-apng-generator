@@ -128,11 +128,13 @@ pub struct Settings {
     /// Extra export sizes as multipliers of the main size (e.g. `[0.667, 0.333]` for @2x and @1x
     /// from a @3x source). Every format is produced at each size; files get `@{n}x` (with `base_density`)
     /// or a `-{w}x{h}` suffix.
-    /// Empty = main size only. At most 8, each 0.01..=4.
+    /// Empty = main size only. At most 8, each 0.001..=4.
     pub sizes: Vec<f32>,
     /// Screen density of the main size (1 = @1x, 3 = @3x …). When set together with `sizes`, files are
     /// named `name@2x.png` etc. instead of `name-750x1624.png`, which is what app developers expect.
     pub base_density: Option<f32>,
+    /// Leave the main size out and export only `sizes`. Ignored when `sizes` is empty.
+    pub skip_main: bool,
     /// Scale and position from the preview's Move & scale tool. Default: as fitted, centred.
     pub place: Place,
 }
@@ -161,6 +163,7 @@ impl Default for Settings {
             lottie_image: LottieImage::Auto,
             sizes: Vec::new(),
             base_density: None,
+            skip_main: false,
             place: Place::default(),
         }
     }
@@ -199,7 +202,7 @@ impl Settings {
         }
         self.formats.dedup();
         let mut sizes: Vec<f32> =
-            self.sizes.iter().copied().filter(|f| f.is_finite() && *f > 0.0).map(|f| f.clamp(0.01, 4.0)).collect();
+            self.sizes.iter().copied().filter(|f| f.is_finite() && *f > 0.0).map(|f| f.clamp(0.001, 4.0)).collect();
         sizes.sort_by(|a, b| b.total_cmp(a));
         sizes.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
         sizes.retain(|f| (*f - 1.0).abs() >= 1e-4);

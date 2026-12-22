@@ -21,7 +21,7 @@ const DEFAULTS = {
   preset: 'balanced', formats: ['apng', 'webp', 'dotlottie'], quality: 80, fps: 24, loop_count: 1, effort: 2,
   width: null, height: null, scale_pct: null, fit: 'contain', target_kb: null, max_colors: null, dither: 'ordered',
   lottie_image: 'auto', delta: true, dedupe: true, reverse: false, pingpong: false, flatten: false, background: '#ffffff',
-  sizes: '', scale_unit: 'pct', lock_aspect: true, thumb: 'm', frames_view: 'grid', base_density: 1, densities: [],
+  sizes: '', scale_unit: 'pct', lock_aspect: true, thumb: 'm', frames_view: 'grid', base_density: 1, densities: [], skip_main: false,
 };
 // Fields that do not change encoding quality, so editing them keeps the chosen preset.
 const NON_PRESET = ['limit_size', 'base', 'density', 'preset', 'fmt', 'loop_count', 'fps', 'width', 'height', 'scale', 'scale_unit', 'sizes', 'fit', 'flatten', 'background', 'reverse', 'pingpong'];
@@ -33,15 +33,26 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const fmtMs = (ms) => ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`;
-/** "0.5, 25%, 2x" → [0.5, 0.25, 2]; invalid parts are dropped. */
-const parseSizes = (txt) => String(txt || '').split(/[,\s]+/).map((t) => t.trim()).filter(Boolean).map((t) => {
-  const pct = t.endsWith('%'); const v = parseFloat(t.replace(/[%x×@]/g, ''));
-  return pct ? v / 100 : v;
-}).filter((v) => Number.isFinite(v) && v > 0 && v <= 4);
+/**
+ * Extra export sizes as typed → tokens: "0.5, 25%, 2x" are scales, "W90" / "90px wide" a width and "H200" a height
+ * in pixels. Invalid parts are dropped. Tokens are kept as text ("0.5", "w90"), so a width stays that width when
+ * the main size changes.
+ */
+const parseSizes = (txt) => String(txt || '').toLowerCase()
+  .replace(/\b(w|h)(?:idth|eight)?\s*[:=]?\s*(\d+)\s*(?:px)?/g, ' $1$2 ')
+  .replace(/(^|[\s,])(\d+)\s*(?:px)?\s*(w|h)(?:ide|idth|igh|eight)?\b/g, '$1$3$2 ')
+  .split(/[,\s]+/).filter(Boolean).map((t) => {
+    if (/^[wh]\d+$/.test(t)) { const v = Number(t.slice(1)); return v >= 1 && v <= MAX_SIDE ? `${t[0]}${v}` : null; }
+    if (!/^@?\d*\.?\d+[%x×]?$/.test(t)) return null;
+    const v = parseFloat(t.replace('@', '')) / (t.endsWith('%') ? 100 : 1);
+    return v > 0 && v <= 4 ? String(+v.toFixed(4)) : null;
+  }).filter(Boolean);
+/** A size token as a multiplier of the main size; pixel sizes need the frames to be known. */
+const sizeFactor = (t, want) => (t[0] === 'w' ? want && Number(t.slice(1)) / want[0] : t[0] === 'h' ? want && Number(t.slice(1)) / want[1] : Number(t));
+const sizeLabel = (t) => (/^[wh]/.test(t) ? `${t[0].toUpperCase()} ${t.slice(1)} px` : `${t}x`);
 const fmtBytes = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(2)} MB`;
-// Frames the server test-encodes for the size estimate. Measured on 5 test animations × 5 settings (60 files):
-// 10 frames put 59 of 60 estimates within 20% of the real size (median error 5%), 6 frames only 55 of 60.
-const ESTIMATE_SAMPLE = 10;
+// Consecutive frames looked at for the size estimate (see estimate.js).
+const ESTIMATE_SAMPLE = 4;
 /** Move & scale of a card: scale around the centre, x/y as fractions of the output size. */
 const normPlace = (p) => {
   const n = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -251,23 +262,32 @@ class Card {
     // A custom scale typed here becomes a chip in the Export scales row (click the chip to take it off).
     const sizeIn = $('.size-add-input', el);
     const addCustom = () => {
-      const txt = sizeIn.value.trim(); if (!txt) { sizeIn.removeAttribute('aria-invalid'); return; }
-      const add = parseSizes(txt);
-      if (!add.length) { sizeIn.setAttribute('aria-invalid', 'true'); return; }
+      let txt = sizeIn.value.trim(); if (!txt) { this.sizeProblem(''); return; }
+      if (/^\d+$/.test(txt) && this.sizeUnit !== 'x') txt = this.sizeUnit + txt; // Width or Height is picked: a bare number is pixels
+      const add = parseSizes(txt); const want = this.wantedSize();
+      if (!add.length) { this.sizeProblem(this.sizeUnit === 'x' ? 'Use a scale like 0.5 or 40%, or pick Width or Height for pixels.' : `Use whole pixels from 1 to ${MAX_SIDE}, e.g. 90.`); return; }
+      if (add.some((t) => want && sizeFactor(t, want) > 4)) { this.sizeProblem('That is more than 4 times your frames. Pick a smaller size.'); return; }
       const f = $('.settings', el); const have = parseSizes(f.sizes.value);
-      for (const k of add) if (Math.abs(k - 1) > 1e-4 && !have.some((h) => Math.abs(h - k) < 1e-4)) have.push(k);
-      f.sizes.value = have.map((k) => +k.toFixed(4)).join(',');
-      sizeIn.value = ''; sizeIn.removeAttribute('aria-invalid');
+      for (const t of add) if (t !== '1' && !have.includes(t)) have.push(t);
+      f.sizes.value = have.join(',');
+      sizeIn.value = ''; this.sizeProblem('');
       this.readForm(f.sizes);
     };
+    this.sizeUnit = 'x';
+    $$('[data-size-unit]', el).forEach((b) => { b.onclick = () => {
+      this.sizeUnit = b.dataset.sizeUnit; this.sizeProblem('');
+      $$('[data-size-unit]', el).forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+      sizeIn.placeholder = { x: 'e.g. 0.5 or 40%', w: 'Width in px, e.g. 90', h: 'Height in px, e.g. 200' }[this.sizeUnit];
+      sizeIn.setAttribute('aria-label', { x: 'Custom scale', w: 'Width in pixels', h: 'Height in pixels' }[this.sizeUnit]); sizeIn.focus();
+    }; });
     sizeIn.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } };
-    sizeIn.oninput = () => sizeIn.removeAttribute('aria-invalid');
+    sizeIn.oninput = () => this.sizeProblem('');
     sizeIn.onchange = addCustom;
     $('.size-add-btn', el).onclick = addCustom;
     $('.chips[aria-label="Export scales"]', el).addEventListener('click', (e) => {
       const c = e.target.closest('[data-custom]'); if (!c) return;
-      const f = $('.settings', el); const k = Number(c.dataset.custom);
-      f.sizes.value = parseSizes(f.sizes.value).filter((h) => Math.abs(h - k) > 1e-4).join(',');
+      const f = $('.settings', el);
+      f.sizes.value = parseSizes(f.sizes.value).filter((t) => t !== c.dataset.custom).join(',');
       this.readForm(f.sizes);
     });
     // File size optimizer: the three words under the slider are buttons too.
@@ -307,7 +327,7 @@ class Card {
       this.settings.lock_aspect = !this.settings.lock_aspect; saveSettings(this.settings);
       this.applyLock(); if (this.settings.lock_aspect) this.syncAspect('width');
     };
-    // Density: "Your frames are @3x" + export chips. The main size is always exported, so its chip stays on.
+    // Density: "Your frames are @3x" + export chips. The main size can be off too, as long as another one is on.
     $$('[data-base]', el).forEach((btn) => {
       btn.onclick = () => {
         const st = this.settings; st.base_density = Number(btn.dataset.base);
@@ -319,7 +339,10 @@ class Card {
     $$('[data-density]', el).forEach((c) => {
       c.onclick = () => {
         const st = this.settings; const d = Number(c.dataset.density);
-        if (d === st.base_density) return;
+        if (d === (st.base_density || 1)) {
+          if (!st.skip_main && !this.hasExtraSizes()) { this.sizeNote = 'Keep at least one size on. Pick another one first.'; this.sizeCaption(); return; }
+          st.skip_main = !st.skip_main; this.readForm({ name: 'density' }); return;
+        }
         const set = new Set(st.densities || []);
         if (set.has(d)) set.delete(d); else set.add(d);
         st.densities = [...set].sort((x, y) => y - x);
@@ -522,20 +545,42 @@ class Card {
 
   outSize() { const w = this.wantedSize(); return w && limitSize(...w); }
 
-  /** Every extra size as a multiplier of the main size: density chips first, then "Other sizes". */
+  /** Every extra size as a multiplier of the main size: density chips first, then custom scales and pixel sizes. */
   extraFactors() {
-    const st = this.settings; const base = st.base_density || 1;
-    return [...(st.densities || []).filter((d) => d !== base).map((d) => d / base), ...parseSizes(st.sizes)];
+    const st = this.settings; const base = st.base_density || 1; const want = this.wantedSize();
+    return [...(st.densities || []).filter((d) => d !== base).map((d) => d / base), ...parseSizes(st.sizes).map((t) => sizeFactor(t, want))].filter(Boolean);
+  }
+
+  hasExtraSizes() { const st = this.settings; return (st.densities || []).some((d) => d !== (st.base_density || 1)) || parseSizes(st.sizes).length > 0; }
+
+  /** The main size is left out: its chip is off, and no other size comes to the same thing. */
+  skipsMain() { return !!this.settings.skip_main && this.hasExtraSizes() && !this.extraFactors().some((k) => Math.abs(k - 1) <= 1e-4); }
+
+  /** The sizes the export makes: [{ w, h, k }], k = multiplier of the main size. Same-size repeats are made once. */
+  exportSizes() {
+    const want = this.wantedSize(); if (!want) return [];
+    const named = !!this.buildSettings().base_density; const out = [];
+    for (const k of [...(this.skipsMain() ? [] : [1]), ...this.extraFactors().filter((x) => Math.abs(x - 1) > 1e-4)]) {
+      const [w, h] = limitSize(Math.round(want[0] * k), Math.round(want[1] * k));
+      if (named || !out.some((o) => o.w === w && o.h === h)) out.push({ w, h, k });
+    }
+    return out;
+  }
+
+  sizeProblem(text) {
+    const i = $('.size-add-input', this.el); if (text) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid');
+    this.sizeNote = text; this.sizeCaption();
   }
 
   applySizeChips() {
     const st = this.settings; const base = st.base_density || 1;
+    if (st.skip_main && !this.hasExtraSizes()) st.skip_main = false; // the last other size went away
     $$('[data-base]', this.el).forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.base) === base)));
     $$('[data-density]', this.el).forEach((c) => {
       const d = Number(c.dataset.density); const main = d === base;
-      c.setAttribute('aria-pressed', String(main || (st.densities || []).includes(d)));
+      c.setAttribute('aria-pressed', String(main ? !st.skip_main : (st.densities || []).includes(d)));
       c.classList.toggle('main', main);
-      c.title = main ? 'Your frames: always exported' : d > base ? 'Bigger than your frames (upscaled, may look soft)' : '';
+      c.title = main ? 'The size of your frames' : d > base ? 'Bigger than your frames (upscaled, may look soft)' : '';
     });
     $('.src-badge b', this.el).textContent = `@${base}x`;
     $('[data-density="4"]', this.el).hidden = !(this.moreSizes || base === 4 || (st.densities || []).includes(4));
@@ -543,25 +588,23 @@ class Card {
     const row = $('.chips[aria-label="Export scales"]', this.el);
     $$('.chip.custom', row).forEach((c) => c.remove());
     const plus = $('.add-scale', row);
-    for (const k of parseSizes(st.sizes)) {
-      const v = +k.toFixed(4);
-      plus.insertAdjacentHTML('beforebegin', `<button type="button" class="chip toggle custom" data-custom="${v}" aria-pressed="true" aria-label="Custom scale ${v}x, click to take it off" title="Custom scale: click to take it off"><span>${v}x</span><svg data-icon="close" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`);
+    for (const v of parseSizes(st.sizes)) {
+      const label = sizeLabel(v);
+      plus.insertAdjacentHTML('beforebegin', `<button type="button" class="chip toggle custom" data-custom="${v}" aria-pressed="true" aria-label="Custom size ${label}, click to take it off" title="Custom size: click to take it off"><span>${label}</span><svg data-icon="close" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`);
     }
   }
 
   sizeCaption() {
     this.applySizeChips();
-    const el = $('.size-caption', this.el); const out = this.outSize(); const want = this.wantedSize();
-    const extra = this.extraFactors().filter((k) => Math.abs(k - 1) > 1e-4);
-    const f = $('.settings', this.el);
+    const el = $('.size-caption', this.el); const list = this.exportSizes(); const f = $('.settings', this.el);
     const bad = this.settings.sizes && !parseSizes(this.settings.sizes).length;
     f.sizes.setAttribute('aria-invalid', String(!!bad));
-    if (!out) { el.textContent = extra.length ? `Saves ${extra.length + 1} sizes. Add frames to see the pixel sizes.` : ''; return; }
-    const base = this.settings.base_density || 1;
-    const label = (k) => (this.settings.densities?.length && !parseSizes(this.settings.sizes).length ? `@${+(base * k).toFixed(2)}x ` : '');
-    const list = [[...out, 1], ...extra.map((k) => [...limitSize(Math.round(want[0] * k), Math.round(want[1] * k)), k])];
-    el.textContent = bad ? 'Use numbers like 0.5, 0.25 or 50%.'
-      : `Output resolution: ${list.map(([w, h, k]) => `${label(k)}${w} × ${h}`).join(' · ')} px${this.sizeCapped() ? `. Shrunk to fit the ${MAX_SIDE} px limit.` : ''}`;
+    const note = this.sizeNote; this.sizeNote = '';
+    el.classList.toggle('err', !!note);
+    if (note) { el.textContent = note; return; }
+    if (!list.length) { el.textContent = this.hasExtraSizes() ? 'Add frames to see the pixel sizes.' : ''; return; }
+    const base = this.buildSettings().base_density;
+    el.textContent = `Output resolution: ${list.map(({ w, h, k }) => `${base ? `@${+(base * k).toFixed(2)}x ` : ''}${w} × ${h}`).join(' · ')} px${this.sizeCapped() ? `. Shrunk to fit the ${MAX_SIDE} px limit.` : ''}`;
   }
 
   /** With the link on, typing one side fills the other from the source (or current) aspect ratio. */
@@ -655,7 +698,7 @@ class Card {
     this.estimateState();
   }
 
-  /* --- size estimate, only when asked: the server encodes a short run of frames with these settings and scales up --- */
+  /* --- size estimate, only when asked: a quick, rough one made in this browser by estimate.js --- */
   /** What an estimate depends on, so numbers on screen can be marked as old once something changes. */
   estimateKey() {
     const { name, ...rest } = this.buildSettings();
@@ -665,49 +708,73 @@ class Card {
   /** Show the right state of the estimate box. Never starts one: that is the button's job. */
   estimateState() {
     const box = $('.est', this.el); const btn = $('.est-btn', box);
-    if (!this.frames.length || !this.settings.formats.length) { box.hidden = true; this.estKey = null; $('.est-list', box).innerHTML = ''; $('.est-note', box).textContent = ''; return; }
+    if (!this.frames.length || !this.settings.formats.length) { this.estRun?.worker?.terminate(); this.estRun = null; this.estBusy = false; box.hidden = true; this.estKey = null; $('.est-list', box).innerHTML = ''; $('.est-note', box).textContent = ''; return; }
     box.hidden = false;
     const old = !!this.estKey && this.estKey !== this.estimateKey();
     box.classList.toggle('busy', !!this.estBusy); box.classList.toggle('old', old);
-    btn.disabled = !!this.estBusy;
+    btn.disabled = !!this.estBusy; $('.est-cancel', box).hidden = !this.estBusy;
     $('span', btn).textContent = this.estBusy ? 'Estimating…' : this.estKey ? 'Estimate again' : 'Estimate sizes';
     $('.est-state', box).textContent = old && !this.estBusy ? 'Outdated' : '';
   }
 
   async runEstimate() {
     if (this.estBusy) return;
+    const run = (this.estRun = { worker: null });
     this.estBusy = true; const key = this.estimateKey(); this.estimateState();
-    const ok = await this.estimateOnce();
+    const ok = await this.estimateOnce(run);
+    run.worker?.terminate();
+    if (this.estRun !== run) return; // cancelled, and maybe started again
     this.estBusy = false; if (!this.el.isConnected) return;
     this.estKey = ok && this.frames.length ? key : null;
     this.estimateState();
   }
 
-  async estimateOnce() {
-    const box = $('.est', this.el); const n = this.frames.length;
-    if (!n || !this.settings.formats.length) return false;
-    // A run of consecutive frames from the middle: frame-to-frame changes compress like the real file.
-    let k = Math.min(n, ESTIMATE_SAMPLE);
-    while (k > 2 && this.frames.slice(Math.floor((n - k) / 2), Math.floor((n - k) / 2) + k).reduce((a, f) => a + f.file.size, 0) > 12 * 1048576) k--;
-    const a = Math.floor((n - k) / 2); const sample = this.frames.slice(a, a + k);
-    const fd = new FormData();
-    fd.append('settings', JSON.stringify(this.buildSettings()));
-    fd.append('total', String(n));
-    for (const f of sample) fd.append('frames', f.file, f.file.name);
+  cancelEstimate() {
+    if (!this.estBusy) return;
+    this.estRun.worker?.terminate(); this.estRun = null; this.estBusy = false;
+    this.estimateState(); $('.est-btn', this.el).focus({ preventScroll: true });
+  }
+
+  /** What the worker draws for a frame: the small preview copy when it is sharp enough, else the original. */
+  async estimatePic(f, longest) {
+    const lite = this.lite.get(f.file);
+    if (lite && Math.max(lite.width, lite.height) >= longest) return createImageBitmap(lite);
+    if (!/svg/i.test(f.file.type) && !/\.svg$/i.test(f.file.name)) return f.file;
+    const im = this.sourceImgs.find((x) => x?.file === f.file); // workers can't read SVG
+    const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0);
+    return createImageBitmap(c);
+  }
+
+  async estimateOnce(run) {
+    const box = $('.est', this.el); const n = this.frames.length; const st = this.buildSettings(); const sizes = this.exportSizes();
+    if (!n || !st.formats.length || !sizes.length) return false;
     try {
-      const res = await (await api('/api/estimate', { method: 'POST', body: fd })).json();
-      this.renderEstimate(res); return true;
+      // consecutive frames from the middle: what changes between them is what the file has to store
+      const k = Math.min(n, ESTIMATE_SAMPLE); const a = Math.floor((n - k) / 2);
+      const zoom = Math.max(1, st.place.scale); const longest = Math.max(...sizes.map((o) => Math.max(o.w, o.h))) * zoom;
+      const pics = await Promise.all(this.frames.slice(a, a + k).map((f) => this.estimatePic(f, longest)));
+      if (this.estRun !== run) return false;
+      const worker = (run.worker = new Worker('estimate.js'));
+      const out = await new Promise((res, rej) => {
+        worker.onmessage = ({ data }) => (data.error ? rej(new Error(data.error)) : res(data.out));
+        worker.onerror = (e) => { e.preventDefault(); rej(new Error('this browser cannot do it')); };
+        worker.postMessage({ pics, sizes, settings: { ...st, place: { ...st.place } }, total: st.pingpong && n > 2 ? 2 * n - 2 : n }, pics.filter((p) => p instanceof ImageBitmap));
+      });
+      if (this.estRun !== run) return false;
+      this.renderEstimate(sizes.flatMap((o, i) => st.formats.map((format) => ({ format, width: o.w, height: o.h, size: out[i][format], density: st.base_density ? +(st.base_density * o.k).toFixed(2) : null }))));
+      return true;
     } catch (e) {
+      if (this.estRun !== run) return false;
       $('.est-list', box).innerHTML = '';
       $('.est-note', box).textContent = `Could not estimate: ${e.message || e}`; return false;
     }
   }
 
-  renderEstimate(res) {
+  renderEstimate(outputs) {
     const box = $('.est', this.el); const target = this.settings.target_kb ? this.settings.target_kb * 1024 : null;
     const label = { apng: 'APNG', webp: 'WebP', lottie: 'Lottie JSON', dotlottie: 'dotLottie' };
-    const rows = res.outputs.map((o) => {
-      const dens = /@([\d.]+x)\./.exec(o.name)?.[1];
+    const rows = outputs.map((o) => {
+      const dens = o.density && `${o.density}x`;
       const capped = target && o.size > target;
       return { name: `${label[o.format] || o.format}${dens ? ` @${dens}` : ''}`, dims: `${o.width}×${o.height}`, size: capped ? target : o.size, capped };
     });
@@ -718,9 +785,7 @@ class Card {
         <span class="est-bar" aria-hidden="true"><i style="width:${Math.max(2, (r.size / max) * 100).toFixed(1)}%"></i></span>
         <span class="est-size">${r.capped ? '≤ ' : '~'}${fmtBytes(r.size)}</span></li>`).join('')
       + (rows.length > 1 ? `<li class="est-total"><span class="est-name">Total</span><span class="est-size">~${fmtBytes(total)}</span></li>` : '');
-    $('.est-note', box).textContent = res.sample_frames < res.total_frames
-      ? `A rough guide from a test of ${res.sample_frames} of your ${res.total_frames} frames. Real files usually land within 20% of this.${rows.some((r) => r.capped) ? ' ≤ means the size limit will shrink it.' : ''}`
-      : `Measured from all ${res.total_frames} frames.${rows.some((r) => r.capped) ? ' ≤ means the size limit will shrink it.' : ''}`;
+    $('.est-note', box).textContent = `A quick, rough guess. Real files can be quite a bit bigger or smaller.${rows.some((r) => r.capped) ? ' ≤ means the size limit will shrink it.' : ''}`;
   }
 
   /** Each frame's place in import order among the frames still here (1-based); deleted frames close the gap. */
@@ -930,7 +995,7 @@ class Card {
     const key = `${cw * s}x${ch * s}`;
     if (this.placeSize === key) return;
     this.placeSize = key; c.dataset.w = cw;
-    c.style.width = `${cw * s}px`; c.style.height = `${ch * s}px`; c.style.maxWidth = 'none'; c.style.maxHeight = 'none';
+    this.keepMiddle(() => { c.style.width = `${cw * s}px`; c.style.height = `${ch * s}px`; c.style.maxWidth = 'none'; c.style.maxHeight = 'none'; });
     $('.zoom-pct', this.el).textContent = `${Math.round(s * 100) || 1}%`;
   }
 
@@ -973,7 +1038,7 @@ class Card {
       return { kind: 'move' };
     };
     const cursor = (h) => (h.kind === 'rotate' ? 'crosshair' : h.kind === 'corner' ? (h.sx * h.sy > 0 ? 'nwse-resize' : 'nesw-resize') : 'move');
-    $('.est-btn', el).onclick = () => this.runEstimate();
+    $('.est-btn', el).onclick = () => this.runEstimate(); $('.est-cancel', el).onclick = () => this.cancelEstimate();
     new ResizeObserver(() => { if (this.placing && this.zoom === 'fit') this.draw(); }).observe($('.stage', el));
     $('.place-btn', el).onclick = () => this.setPlacing(!this.placing);
     $('.place-done', el).onclick = () => this.setPlacing(false);
@@ -1060,7 +1125,7 @@ class Card {
       if (this.wheelTimer) { clearTimeout(this.wheelTimer); this.wheelTimer = 0; this.placeChanged(); }
     }
     c.setAttribute('aria-label', on ? 'Move & scale: drag to move, scroll or pinch to scale, arrow keys to nudge' : 'Animation preview');
-    this.applyPlace(); this.draw(); if (!on) this.applyZoom();
+    this.applyPlace(); if (on) this.draw(); else this.keepMiddle(() => { this.draw(); this.applyZoom(); });
     if (on) c.focus({ preventScroll: true });
   }
 
@@ -1149,6 +1214,28 @@ class Card {
   }
 
   applyZoom() {
+    this.keepMiddle(() => {
+      this.setZoom();
+      // zoomed in, the box grows with the picture (CSS caps it)
+      const v = this.activeView();
+      if (this.zoom !== 'fit' && v) $('.stage', this.el).style.setProperty('--zoom-h', `${Math.ceil(v.getBoundingClientRect().height)}px`);
+    });
+  }
+
+  /** Change the picture's size on screen without losing the spot in the middle of the box. */
+  keepMiddle(change) {
+    if (this.inKeep) { change(); return; }
+    this.inKeep = true;
+    const g = $('.stage', this.el); const from = this.shownZoom;
+    const dx = g.scrollLeft + g.clientWidth / 2 - g.scrollWidth / 2; const dy = g.scrollTop + g.clientHeight / 2 - g.scrollHeight / 2;
+    change();
+    this.inKeep = false; this.shownZoom = this.zoom === 'fit' ? 0 : this.zoom;
+    if (!this.shownZoom) return;
+    const k = from ? this.shownZoom / from : 0;
+    g.scrollLeft = g.scrollWidth / 2 + dx * k - g.clientWidth / 2; g.scrollTop = g.scrollHeight / 2 + dy * k - g.clientHeight / 2;
+  }
+
+  setZoom() {
     const v = this.activeView(); const stage = $('.stage', this.el); const label = $('.zoom-fit', this.el);
     if (!v) return;
     if (this.placing && v === $('.canvas', this.el) && this.view.tab === 'source') { // drawPlaced sizes the canvas itself
@@ -1279,7 +1366,7 @@ class Card {
       name: this.name, fps: s.fps, loop_count: s.loop_count, quality: s.quality, effort: s.effort, formats: s.formats,
       width: s.width, height: s.height, scale_pct: s.scale_pct, fit: s.fit, background: s.flatten ? s.background : null,
       max_colors: s.max_colors, dither: s.dither, delta: s.delta, dedupe: s.dedupe, reverse: s.reverse, pingpong: s.pingpong,
-      target_kb: s.target_kb, lottie_image: s.lottie_image, sizes: this.extraFactors(), place: this.place,
+      target_kb: s.target_kb, lottie_image: s.lottie_image, sizes: this.extraFactors(), skip_main: this.skipsMain(), place: this.place,
       // name files @2x/@3x when sizes come only from the density chips
       base_density: s.densities?.length && !parseSizes(s.sizes).length ? (s.base_density || 1) : null,
     };
@@ -1335,7 +1422,7 @@ class Card {
   }
 
   /** How many files Export makes: formats × sizes. */
-  assetCount() { return this.settings.formats.length * (1 + this.extraFactors().filter((k) => Math.abs(k - 1) > 1e-4).length); }
+  assetCount() { const n = this.exportSizes().length; return this.settings.formats.length * (n || (this.skipsMain() ? 0 : 1) + this.extraFactors().length || 1); }
 
   setProgress(p, stage) {
     $('.progress .bar', this.el).style.width = `${Math.round((p || 0) * 100)}%`;
