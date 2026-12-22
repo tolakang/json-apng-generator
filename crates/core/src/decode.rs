@@ -1,7 +1,10 @@
 //! Input decoding. Raster formats go through the `image` crate with allocation limits;
 //! SVG goes through `resvg` and is rendered directly at the target canvas size.
 
-use crate::{settings::Fit, Error, Result};
+use crate::{
+    settings::{Fit, Place},
+    Error, Result,
+};
 use image::RgbaImage;
 use resvg::{tiny_skia, usvg};
 use std::sync::{Arc, OnceLock};
@@ -125,7 +128,7 @@ pub fn parse_svg(bytes: &[u8]) -> Result<usvg::Tree> {
 }
 
 /// Render an SVG straight into a `w`×`h` canvas using the requested fit (vector quality, no resampling).
-pub fn render_svg(bytes: &[u8], w: u32, h: u32, fit: Fit) -> Result<RgbaImage> {
+pub fn render_svg(bytes: &[u8], w: u32, h: u32, fit: Fit, place: Place) -> Result<RgbaImage> {
     let tree = parse_svg(bytes)?;
     let size = tree.size();
     let (sw, sh) = (size.width(), size.height());
@@ -139,6 +142,11 @@ pub fn render_svg(bytes: &[u8], w: u32, h: u32, fit: Fit) -> Result<RgbaImage> {
             tiny_skia::Transform::from_row(s, 0.0, 0.0, s, tx, ty)
         }
     };
+    // Move & scale: around the canvas centre, then moved by a fraction of the canvas.
+    let transform = transform
+        .post_translate(-cw / 2.0, -ch / 2.0)
+        .post_scale(place.scale, place.scale)
+        .post_translate(cw / 2.0 + place.x * cw, ch / 2.0 + place.y * ch);
     let mut pixmap = tiny_skia::Pixmap::new(w, h).ok_or_else(|| Error::Invalid("bad canvas size".into()))?;
     resvg::render(&tree, transform, &mut pixmap.as_mut());
     // tiny-skia stores premultiplied RGBA; convert to straight alpha.

@@ -58,6 +58,37 @@ pub enum LottieImage {
     Webp,
 }
 
+/// Manual placement set in the preview: the fitted picture is scaled around the canvas centre, then moved.
+/// `x`/`y` are fractions of the canvas width/height, so the same placement works at every export size.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Place {
+    pub scale: f32,
+    pub x: f32,
+    pub y: f32,
+}
+
+impl Default for Place {
+    fn default() -> Self {
+        Place { scale: 1.0, x: 0.0, y: 0.0 }
+    }
+}
+
+impl Place {
+    pub fn is_identity(&self) -> bool {
+        (self.scale - 1.0).abs() < 1e-4 && self.x.abs() < 1e-5 && self.y.abs() < 1e-5
+    }
+
+    fn normalized(self) -> Place {
+        let fin = |v: f32, d: f32| if v.is_finite() { v } else { d };
+        Place {
+            scale: fin(self.scale, 1.0).clamp(0.05, 20.0),
+            x: fin(self.x, 0.0).clamp(-2.0, 2.0),
+            y: fin(self.y, 0.0).clamp(-2.0, 2.0),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -98,6 +129,8 @@ pub struct Settings {
     /// Screen density of the main size (1 = @1x, 3 = @3x …). When set together with `sizes`, files are
     /// named `name@2x.png` etc. instead of `name-750x1624.png`, which is what app developers expect.
     pub base_density: Option<f32>,
+    /// Scale and position from the preview's Move & scale tool. Default: as fitted, centred.
+    pub place: Place,
 }
 
 impl Default for Settings {
@@ -124,6 +157,7 @@ impl Default for Settings {
             lottie_image: LottieImage::Auto,
             sizes: Vec::new(),
             base_density: None,
+            place: Place::default(),
         }
     }
 }
@@ -155,6 +189,7 @@ impl Settings {
         self.width = self.width.filter(|w| *w > 0).map(|w| w.min(4096));
         self.height = self.height.filter(|h| *h > 0).map(|h| h.min(4096));
         self.target_kb = self.target_kb.filter(|t| *t > 0);
+        self.place = self.place.normalized();
         if self.formats.is_empty() {
             self.formats = vec![Format::Apng];
         }

@@ -116,6 +116,43 @@ def main():
             card.locator('[data-effort="2"]').click()
             card.locator(".est:not(.busy)").wait_for(timeout=60000)
 
+            # Reset order: shown only after dragging, puts frames back in import order; marks show in the list view too
+            check("Reset order hidden before any dragging", not card.locator(".reset-order").is_visible())
+            first_names = names(card)
+            t = card.locator(".thumb")
+            t.nth(2).drag_to(t.nth(0))
+            card.locator(".seg-btn[data-fview='list']").click()
+            marks = [x.inner_text() for x in card.locator(".thumb .idx").all()[:3]]
+            check("swap marks show in the list view", marks == ["3→1", "1→2", "2→3"] and card.locator(".thumb .idx").first.is_visible(), str(marks))
+            card.locator(".reset-order").click()
+            check("Reset order restores the import order", names(card) == first_names and not card.locator(".thumb .idx.moved").count())
+            check("Reset order hides itself again", not card.locator(".reset-order").is_visible())
+            card.locator(".seg-btn[data-fview='grid']").click()
+
+            # Move & scale: opens under the preview, the slider changes the summary, and the export request carries it
+            card.locator(".place-btn").click()
+            check("Move & scale panel opens", card.locator(".place-bar").is_visible() and card.locator(".place-btn").get_attribute("aria-expanded") == "true")
+            card.locator(".place-scale").fill("50")
+            card.locator(".stage .canvas").focus()
+            page.keyboard.press("ArrowRight")
+            check("scale and nudge shown", card.locator(".place-val").inner_text() == "50%" and card.locator(".place-pos").inner_text().startswith("X 1 "), card.locator(".place-pos").inner_text())
+            card.locator(".place-done").click()
+            check("summary shows the placement when closed", card.locator(".place-sum").inner_text().startswith("50%"), card.locator(".place-sum").inner_text())
+            card.locator(".generate").click()
+            card.locator(".results .result").first.wait_for(timeout=120000)
+            # the exported first frame's picture is half as wide as the source frame's
+            widths = page.evaluate("""async () => {
+                const box = async (src) => { const b = await createImageBitmap(await (await fetch(src)).blob());
+                  const c = new OffscreenCanvas(b.width, b.height); const x = c.getContext('2d'); x.drawImage(b, 0, 0);
+                  const d = x.getImageData(0, 0, b.width, b.height).data; let lo = b.width, hi = -1;
+                  for (let i = 3; i < d.length; i += 4) if (d[i] > 128) { const px = ((i - 3) / 4) % b.width; lo = Math.min(lo, px); hi = Math.max(hi, px); }
+                  return hi - lo + 1; };
+                const card = document.querySelector('.card');
+                return [await box(card.querySelector('.thumb img').src), await box(card.querySelector('.result a[download]').href)]; }""")
+            check("export uses the placement (picture half as wide)", abs(widths[1] / widths[0] - 0.5) < 0.08, str(widths))
+            card.locator(".place-btn").click(); card.locator(".place-reset").click(); card.locator(".place-done").click()
+            check("Reset puts the picture back", card.locator(".place-sum").inner_text() == "As fitted, centred")
+
             # --- frame operations (⋮ menu on each tile, drag to reorder) ---
             first = os.path.basename(BALL[0])
             frame_menu(card, 0, "del")

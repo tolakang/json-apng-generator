@@ -282,7 +282,10 @@
             <input type="file" class="replace-input" accept="image/*,.svg,.qoi,.tga,.pnm,.ppm,.pgm,.pbm,.pam" hidden>
           </div>
           <ol class="strip" aria-label="Frames"></ol>
-          <button type="button" class="btn clear"><svg data-icon="close" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Clear frames</span></button>
+          <div class="strip-actions">
+            <button type="button" class="btn reset-order" hidden title="Put the frames back in the order they were added"><svg data-icon="reset-order" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg><span>Reset order</span></button>
+            <button type="button" class="btn clear"><svg data-icon="close" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Clear frames</span></button>
+          </div>
           </div>
           <div class="block preview-block">
           <div class="preview-head"><div class="pv-title"><h3 class="sec-title sec-preview">Preview</h3><small class="pv-frame-info" aria-live="polite" hidden></small></div><label class="affix pv-fps-field" title="Frames per second: same as Playback FPS"><input type="number" class="pv-fps" min="0.1" max="240" step="any" inputmode="decimal" value="24" aria-label="Frames per second"><span>fps</span></label><span class="pv-tools"><span class="seg bg-seg" role="group" aria-label="Preview background">
@@ -314,6 +317,21 @@
                   <button type="button" class="btn ghost icon-sm zoom-in" aria-label="Zoom in" title="Zoom in"><svg data-icon="plus" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button>
                 </span>
                 <button type="button" class="btn ghost small zoom-fit" title="Fit to the box"><svg data-icon="fit-screen" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg><span>Fit</span></button>
+              </div>
+            </div>
+            <div class="place-panel">
+              <button type="button" class="place-btn" aria-expanded="false" title="Move and scale the animation inside the export frame"><svg data-icon="move" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><span class="place-title">Move &amp; scale</span><span class="place-sum">As fitted, centred</span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+              <div class="place-bar" hidden role="group" aria-label="Move and scale">
+                <span class="flabel">Scale</span>
+                <input type="range" class="place-scale" min="10" max="400" step="1" value="100" aria-label="Scale in percent">
+                <output class="place-val">100%</output>
+                <small class="place-pos"></small>
+                <span class="place-actions">
+                  <button type="button" class="btn small ghost place-center">Center</button>
+                  <button type="button" class="btn small ghost place-reset" disabled>Reset</button>
+                  <button type="button" class="btn small primary place-done">Done</button>
+                </span>
+                <small class="hint place-hint">Drag the picture to move it. Scroll, pinch or use the slider to scale. Arrow keys nudge it 1 px (Shift: 10 px). Parts outside the orange frame are cut off.</small>
               </div>
             </div>
           </div>

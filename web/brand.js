@@ -19,10 +19,10 @@ export const ICONS = [
   ]],
   ['Frames', [
     ['upload', 'Drop frames'], ['grid', 'Grid view'], ['list', 'List view'], ['more', 'Frame menu (⋮)'],
-    ['eye', 'Preview a frame'], ['replace', 'Replace a frame'], ['trash', 'Delete'], ['plus', 'Add, zoom in'],
+    ['eye', 'Preview a frame'], ['replace', 'Replace a frame'], ['reset-order', 'Reset frame order'], ['trash', 'Delete'], ['plus', 'Add, zoom in'],
   ]],
   ['Preview', [
-    ['play', 'Play'], ['pause', 'Pause'], ['loop', 'Loop'], ['minus', 'Zoom out'], ['fit-screen', 'Fit to box'],
+    ['play', 'Play'], ['pause', 'Pause'], ['loop', 'Loop'], ['minus', 'Zoom out'], ['fit-screen', 'Fit to box'], ['move', 'Move & scale'],
     ['checker', 'Checkerboard background'], ['download', 'Download'],
   ]],
   ['Settings', [
