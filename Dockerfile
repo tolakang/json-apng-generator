@@ -30,5 +30,7 @@ VOLUME ["/data"]
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
     CMD ["janimate", "health", "--addr", "127.0.0.1:8080"]
+# janimate finishes open downloads on SIGINT (ctrl-c); the default SIGTERM would cut them off.
+STOPSIGNAL SIGINT
 ENTRYPOINT ["/usr/bin/tini", "--", "janimate"]
 CMD ["serve"]

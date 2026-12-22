@@ -95,7 +95,11 @@ body-size limit equal to `JANIMATE_MAX_UPLOAD_MB`.
 5. **Environment:** `JANIMATE_TOKEN=<a password you make up, e.g. openssl rand -hex 24>`, `JANIMATE_MAX_JOBS=2`, `JANIMATE_MAX_UPLOAD_MB=200`.
 6. **Domains:** add your domain, container port **8080**, HTTPS on (Let's Encrypt). Point an `A` record at the VPS.
 7. Deploy. Check **Logs** for `janimate … listening on http://0.0.0.0:8080`, then open the domain.
-8. Optional: enable auto-deploy on push (webhook) in the service's **Deployments** tab.
+8. **Watch paths** (GitHub source only): add the lines of `deploy/dokploy/watch-paths.txt` so only pushes that
+   change the image redeploy. Keep the list equal to what the `Dockerfile` copies.
+9. **Swarm settings:** health check, start-first updates with automatic rollback, 30 s stop grace period. Values and
+   reasons: [INSTALL.md 5.5](../INSTALL.md#55-swarm-settings-both-ways); JSON (nanoseconds, the field names of Dokploy's
+   API): `deploy/dokploy/swarm.json`. Keep **Replicas = 1**: sessions and jobs are in memory.
 
 ## 4. Desktop installers (Tauri 2)
 `src-tauri/` starts the embedded server on `127.0.0.1:<random port>` and opens a webview to it.
