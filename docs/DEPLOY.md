@@ -98,7 +98,7 @@ body-size limit equal to `JANIMATE_MAX_UPLOAD_MB`.
 8. **Watch paths** (GitHub source only): add the lines of `deploy/dokploy/watch-paths.txt` so only pushes that
    change the image redeploy. Keep the list equal to what the `Dockerfile` copies.
 9. **Swarm settings:** health check, start-first updates with automatic rollback, 30 s stop grace period. Values and
-   reasons: [INSTALL.md 5.5](../INSTALL.md#55-swarm-settings-both-ways); JSON (nanoseconds, the field names of Dokploy's
+   reasons: [INSTALL.md 5.5](../INSTALL.md#55-swarm-settings-both-ways); JSON (nanoseconds, like the fields in Dokploy 0.31; names from its
    API): `deploy/dokploy/swarm.json`. Keep **Replicas = 1**: sessions and jobs are in memory.
 
 ## 4. Desktop installers (Tauri 2)

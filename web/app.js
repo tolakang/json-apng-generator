@@ -315,13 +315,15 @@ class Card {
     pvFps.oninput = () => { const v = Number(pvFps.value); if (!(v > 0)) return; const f = $('.settings', el); f.fps.value = pvFps.value; this.readForm(f.fps); };
     pvFps.onchange = () => this.syncPlayerControls();
     pvFps.onkeydown = (e) => { if (e.key === 'Enter') pvFps.blur(); };
-    // Repeat in the settings works like the player: loop on = forever; off = a Repeat field (1 or more).
-    $('[data-loop]', el).onclick = () => {
-      const f = $('.settings', el); const forever = !this.settings.loop_count;
-      this.settings.loop_count = forever ? Math.max(1, this.lastRepeat || Number(f.loop_count.value) || 1) : 0;
+    // Playback: common frame rates are one tap; Loop is Forever, Once or a number of times.
+    $$('[data-fps]', el).forEach((b) => { b.onclick = () => { const f = $('.settings', el); f.fps.value = b.dataset.fps; this.readForm(f.fps); }; });
+    $$('[data-loop]', el).forEach((b) => { b.onclick = () => {
+      const f = $('.settings', el); const mode = b.dataset.loop;
+      this.loopTimes = mode === 'count';
+      this.settings.loop_count = mode === 'forever' ? 0 : mode === 'once' ? 1 : Math.max(2, this.lastRepeat || 2);
       this.applyLoop(); this.readForm(f.loop_count);
-      if (forever) f.loop_count.select();
-    };
+      if (this.loopTimes) { f.loop_count.focus(); f.loop_count.select(); }
+    }; });
     $$('.seg-btn[data-fview]', el).forEach((b) => { b.onclick = () => { this.settings.frames_view = b.dataset.fview; saveSettings(this.settings); this.applyThumb(); }; });
     $('.link', el).onclick = () => {
       this.settings.lock_aspect = !this.settings.lock_aspect; saveSettings(this.settings);
@@ -590,7 +592,7 @@ class Card {
     const plus = $('.add-scale', row);
     for (const v of parseSizes(st.sizes)) {
       const label = sizeLabel(v);
-      plus.insertAdjacentHTML('beforebegin', `<button type="button" class="chip toggle custom" data-custom="${v}" aria-pressed="true" aria-label="Custom size ${label}, click to take it off" title="Custom size: click to take it off"><span>${label}</span><svg data-icon="close" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`);
+      plus.insertAdjacentHTML('beforebegin', `<button type="button" class="chip toggle custom" data-custom="${v}" aria-pressed="true" aria-label="Custom size ${label}, click to take it off" title="Custom size: click to take it off"><span>${label}</span></button>`);
     }
   }
 
@@ -627,24 +629,34 @@ class Card {
 
   /** Repeat: "Forever" (loop_count 0) or a number of plays, so the UI never shows a bare 0 meaning forever. */
   applyLoop() {
-    const f = $('.settings', this.el); const forever = !this.settings.loop_count;
-    const lb = $('[data-loop]', this.el);
-    lb.setAttribute('aria-pressed', String(forever));
-    lb.title = forever ? 'Loops forever: click to set how many times' : `Plays ${this.settings.loop_count}×: click to loop forever`;
-    lb.setAttribute('aria-label', forever ? 'Loop forever' : `Loop off, plays ${this.settings.loop_count} ${this.settings.loop_count === 1 ? 'time' : 'times'}`);
-    f.loop_count.hidden = forever; $('.set-repeat', this.el).hidden = forever; $('.repeat-note', this.el).hidden = !forever;
-    if (!forever) f.loop_count.value = this.settings.loop_count;
-    $('.times-unit', this.el).textContent = Number(f.loop_count.value) === 1 ? 'time' : 'times';
+    const f = $('.settings', this.el); const n = this.settings.loop_count || 0;
+    const mode = !n ? 'forever' : this.loopTimes || n > 1 ? 'count' : 'once';
+    $$('[data-loop]', this.el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.loop === mode)));
+    f.loop_count.hidden = mode !== 'count'; $('.pb-times', this.el).hidden = mode !== 'count';
+    if (n) f.loop_count.value = n;
+    $('.times-unit', this.el).textContent = n === 1 ? 'time' : 'times';
     this.syncPlayerControls();
   }
 
+  /** "8 frames · 1 s per loop": what the frame rate means for this animation. */
+  playSummary() {
+    const s = this.settings; const c = this.frames.length; const n = s.pingpong && c > 2 ? 2 * c - 2 : c; const el = $('.pb-sum', this.el);
+    $$('[data-fps]', this.el).forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.fps) === Number(s.fps))));
+    // one file can hold a whole animation (GIF, WebP, APNG), and its length is only known after the export
+    el.hidden = c < 2 || this.frames.some((f) => /gif/i.test(f.file.type)); if (el.hidden) return;
+    const sec = n / (Number(s.fps) || 24); const t = (x) => (x >= 60 ? `${Math.floor(x / 60)} min ${Math.round(x % 60)} s` : `${+x.toFixed(x < 10 ? 2 : 1)} s`);
+    const k = s.loop_count || 0;
+    el.textContent = `${n} frames · ${t(sec)}${k === 1 ? ', then stops' : k ? ` × ${k} = ${t(sec * k)}, then stops` : ' per loop'}`;
+  }
+
   syncPlayerControls() {
+    this.playSummary();
     const s = this.settings; const el = this.el; const n = s.loop_count || 0; const forever = !n;
     if (n) this.lastRepeat = n;
     const pv = $('.pv-fps', el); if (document.activeElement !== pv) pv.value = +(Number(s.fps) || 24).toFixed(2);
     const b = $('.pv-loop', el);
     b.setAttribute('aria-pressed', String(forever));
-    b.title = forever ? 'Loops forever: click to set how many times' : `Plays ${n}×: click to loop forever`;
+    b.title = forever ? 'Loops forever: click to stop looping' : `Plays ${n}×: click to loop forever`;
     b.setAttribute('aria-label', forever ? 'Loop forever' : `Loop off, plays ${n} times`);
   }
 
@@ -1546,7 +1558,7 @@ class Card {
     const pill = $('.pill', this.el);
     const labels = { empty: 'Empty', ready: 'Ready', queued: 'Queued', running: 'Encoding', done: 'Done', error: 'Error' };
     pill.dataset.state = this.status; pill.textContent = labels[this.status] || this.status;
-    this.updateSave();
+    this.updateSave(); this.playSummary();
     const gen = $('.generate', this.el); gen.disabled = !this.canGenerate();
     $('.add-format-wrap', this.el).hidden = this.settings.formats.length >= 4;
     const busy = this.status === 'running' || this.status === 'queued'; const k = this.assetCount();
@@ -1613,7 +1625,7 @@ function downloadAll() {
 async function openProjects() {
   const dlg = $('#projects-dialog'); const list = $('#project-list'); const errEl = $('.form-error', dlg);
   errEl.hidden = true;
-  $('.projects-where', dlg).textContent = `Frames and settings you saved on ${store.where}. Generated files are not saved: open a project and Generate again.`;
+  $('.projects-where', dlg).textContent = `Frames and settings you saved on ${store.where}. Generated files are not saved: open a project and Generate again.${info?.data_temporary ? ' Note: this server has no lasting storage yet, so projects can disappear when it is updated.' : ''}`;
   const render = async () => {
     list.innerHTML = '<li class="loading"><small>Loading…</small></li>';
     let items = [];
@@ -1711,6 +1723,7 @@ async function init() {
     $('#server-info').textContent = `janimate ${info.version} · ${info.max_jobs} parallel job${info.max_jobs === 1 ? '' : 's'} · uploads up to ${info.max_upload_mb} MB`;
     setStatus('ok', info.accounts ? 'Online' : info.auth_required ? 'Online · token' : 'Online');
     store = projectStore(info, api);
+    $('#storage-warn').hidden = !info.data_temporary; // shown to admins only (see .is-admin in styles.css)
     // With accounts, saved projects live in the account menu; without, the folder button stays in the top bar.
     $('#open-projects').hidden = !store || !!info.accounts;
     $('#menu-projects').hidden = !store;

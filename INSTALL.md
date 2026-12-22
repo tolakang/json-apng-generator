@@ -287,8 +287,8 @@ Then do 4.5. Adding swap on a 1 GB server:
 Dokploy is a panel on your own server that runs janimate for you, with HTTPS. It works on x86-64 and ARM64 (Oracle Cloud).
 
 **How to use this page:** go from top to bottom. Every grey box is one thing to copy: press the copy button in its corner and
-paste it into the field named above it. Replace only the parts in `< >`, and drop the `< >` too. Field names can differ a little
-between Dokploy versions.
+paste it into the field named above it. Replace only the parts in `< >`, and drop the `< >` too. Field names are
+those of Dokploy 0.31.13; other versions can differ a little.
 
 | Step | What you do | Needed? |
 |---|---|---|
@@ -336,7 +336,7 @@ tolakang
 #### Way 2: build from GitHub
 1. Once: **Settings → Git → GitHub → Create GitHub App**, follow the prompts, and install it on the `json-apng-generator` repository.
 2. **General** tab → **Provider: GitHub** → repository `json-apng-generator`, branch `main` → **Save**.
-3. **Build type: Dockerfile**. Fill in, then **Save**:
+3. **Build Type: Dockerfile**. Fill in, then **Save**:
 
    **Docker File**
    ```
@@ -371,29 +371,30 @@ JANIMATE_TTL_MIN=60
 ```
 
 #### Step 2: storage (only for sign-in accounts)
-Without this, accounts and saved projects are lost at every deploy. If you already have a volume at `/data`, keep it and skip this step.
+**Do not skip this:** without it, accounts, saved projects and branding are lost at every deploy. If you already have a volume at
+`/data`, keep it and skip this step. Already using janimate without a volume? First follow [Keep your data](#keep-your-data).
 
-**Advanced** tab → **Volumes** → **Add mount** → **Volume**. Fill in, then save:
+**Advanced** tab → **Volumes** → **Add Volume** → **Volume Mount**. Fill in, then press **Create**:
 
-**Volume name**
+**Volume Name**
 ```
 janimate-data
 ```
-**Mount path**
+**Mount Path (In the container)**
 ```
 /data
 ```
 
 #### Step 3: domain
-**Domains** tab → **Add domain**. Fill in, then save:
+**Domains** tab → **Add Domain**. Fill in, then save:
 
 | Field | Value |
 |---|---|
 | Host | your domain, e.g. `janimate.example.com` |
 | Path | `/` |
-| Container port | `8080` |
+| Container Port | `8080` |
 | HTTPS | on |
-| Certificate | **Let's Encrypt** |
+| Certificate Provider | **Let's Encrypt** |
 
 #### Step 4: deploy
 1. **General** tab → **Deploy**.
@@ -402,6 +403,21 @@ janimate-data
 
 Later updates: with Way 1, press **Deploy** when a new image is ready. With Way 2, keep **Auto Deploy** on (**General** tab) and pushes
 to `main` deploy by themselves.
+
+#### Keep your data
+Only if janimate already ran without a volume at `/data` (admins then see a yellow warning at the top of the page). **Do this before the
+next deploy**, because Docker deletes older copies over time.
+
+1. On the server, list the copies that are still there. This only reads:
+   ```bash
+   sudo sh -c 'for d in /var/lib/docker/volumes/*/_data; do [ -f $d/users.json ] && echo "$(find $d/projects -name project.json 2>/dev/null | wc -l) projects, $(grep -c username $d/users.json) accounts, $(date -r $d/users.json "+%F %H:%M"), $d"; done'
+   ```
+2. Pick the line with your projects and accounts, and copy it. Replace `<PATH>` with the path at the end of that line:
+   ```bash
+   sudo docker volume create janimate-data
+   sudo cp -a <PATH>/. /var/lib/docker/volumes/janimate-data/_data/
+   ```
+3. In Dokploy, add the volume as in [step 2](#step-2-storage-only-for-sign-in-accounts), then **Deploy**.
 
 ### 5.4 Watch paths (Way 2 only)
 These make Dokploy rebuild only when the app itself changes, not after a README edit. That matters because each deploy signs
@@ -438,98 +454,92 @@ The second line starts with `!`, which means "ignore these". The **Deploy** butt
 With these, Dokploy starts the new version next to the old one, switches over once the new one answers, and goes back to the
 old one if it does not start.
 
-**Advanced** tab → **Swarm** card. Set **Replicas** to `1` and **Save**. Then open **Swarm settings** and fill in the four pages
-below. Fields are in the order you see them on screen, and times are in seconds. Press **Save** on each page.
+**Advanced** tab → **Cluster Settings**. Set **Replicas** to `1` and **Save**. Then open **Swarm Settings** and fill in the four pages
+below, in the order you see the fields on screen. Save each page.
 
-#### Page 1 of 4: Health check
-Press **Add argument** once and paste this whole line into that one row:
+> **Times are in nanoseconds**, so the numbers are long: `15000000000` is 15 seconds. Paste them as they are. Typing `15` makes the
+> deploy fail with *"Interval in HealthConfig cannot be less than 1ms"*.
+> Only if a field shows a small **s** instead of "(nanoseconds)", type seconds: drop the last nine zeros.
+
+#### Page 1 of 4: Health Check
+**Test Commands:** press **Add Command** once and paste this whole line into that one row:
 ```
 ["CMD","janimate","health","--addr","127.0.0.1:8080"]
 ```
+If the text there does not mention "paste a JSON array", your Dokploy is older. Then use five rows instead, one word in each:
+`CMD`, `janimate`, `health`, `--addr`, `127.0.0.1:8080`.
 
-| Field | Type this |
-|---|---|
-| Interval | `15` |
-| Timeout | `10` |
-| Start period | `10` |
-| Retries | `5` |
-
-#### Page 2 of 4: Update config
-
-| Field | Type or choose |
-|---|---|
-| Parallelism | `1` |
-| Max failure ratio | `0` |
-| Delay | `0` |
-| Monitor | `30` |
-| Failure action | **Rollback** |
-| Order | **Start first** |
-
-#### Page 3 of 4: Rollback config
-The same as page 2, except **Failure action**:
-
-| Field | Type or choose |
-|---|---|
-| Parallelism | `1` |
-| Max failure ratio | `0` |
-| Delay | `0` |
-| Monitor | `30` |
-| Failure action | **Pause** |
-| Order | **Start first** |
-
-#### Page 4 of 4: Stop grace period
-
-| Field | Type this |
-|---|---|
-| Grace period | `30` |
-
-Leave every other page empty. Now press **Deploy** once (**General** tab) to apply it all.
-
-**Did it work?** Open Swarm settings → **Health check** again: the line you pasted now shows as five rows. After the deploy, the site opens
-as usual.
-
-<details>
-<summary><b>Older Dokploy with JSON boxes instead of fields?</b> Open this and paste one block per box.</summary>
-
-Times here are in nanoseconds, so the numbers look long. That is correct.
-
-**Health check**
-```json
-{
-  "Test": ["CMD", "janimate", "health", "--addr", "127.0.0.1:8080"],
-  "Interval": 15000000000,
-  "Timeout": 10000000000,
-  "StartPeriod": 10000000000,
-  "Retries": 5
-}
+**Interval (nanoseconds)**
 ```
-**Update config**
-```json
-{
-  "Parallelism": 1,
-  "Delay": 0,
-  "FailureAction": "rollback",
-  "Monitor": 30000000000,
-  "MaxFailureRatio": 0,
-  "Order": "start-first"
-}
+15000000000
 ```
-**Rollback config**
-```json
-{
-  "Parallelism": 1,
-  "Delay": 0,
-  "FailureAction": "pause",
-  "Monitor": 30000000000,
-  "MaxFailureRatio": 0,
-  "Order": "start-first"
-}
+**Timeout (nanoseconds)**
 ```
-**Stop grace period**
+10000000000
+```
+**Start Period (nanoseconds)**
+```
+10000000000
+```
+**Retries**
+```
+5
+```
+
+#### Page 2 of 4: Update Config
+**Parallelism**
+```
+1
+```
+**Delay (nanoseconds)**
+```
+0
+```
+**Failure Action:** choose **Rollback**
+
+**Monitor (nanoseconds)**
 ```
 30000000000
 ```
-</details>
+**Max Failure Ratio**
+```
+0
+```
+**Order:** choose **Start First**
+
+#### Page 3 of 4: Rollback Config
+The same as page 2, except **Failure Action**.
+
+**Parallelism**
+```
+1
+```
+**Delay (nanoseconds)**
+```
+0
+```
+**Failure Action:** choose **Pause**
+
+**Monitor (nanoseconds)**
+```
+30000000000
+```
+**Max Failure Ratio**
+```
+0
+```
+**Order:** choose **Start First**
+
+#### Page 4 of 4: Stop Grace Period
+**Stop Grace Period (nanoseconds)**
+```
+30000000000
+```
+
+Leave every other page empty. Now press **Deploy** once (**General** tab) to apply it all.
+
+**Deploy failed after "Docker build completed"?** The build is fine and one of these settings was refused. Compare the numbers
+with the boxes above, or press **Clear** and save on the page the message names, then deploy again.
 
 **Good to know**
 - **Keep Replicas at 1.** Sign-ins and running exports live in the memory of one container. With two, people would be signed

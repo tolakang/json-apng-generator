@@ -467,9 +467,6 @@ dialog .row { margin-top: var(--s5); }
 /* Repeat control: segmented Forever / Set times, with the count beside it only when needed. */
 .seg-wide { display: flex; }
 .seg-wide .seg-btn { flex: 1; min-height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: var(--fs-sm); }
-.field:has([data-loop]) { display: grid; grid-template-columns: 1fr auto; gap: 6px var(--s2); align-items: center; }
-.field:has([data-loop]) .flabel { grid-column: 1 / -1; }
-.field:has([data-loop]) input[name="loop_count"] { width: 72px; min-height: 38px; }
 
 /* Frame tools: a row of small icon buttons under each picture (grid) or at the end of the row (list). */
 .thumb .ops .btn { min-height: 28px; border-color: transparent; background: transparent; color: var(--text-2); }
@@ -929,7 +926,7 @@ dialog.wide { width: min(620px, 94vw); }
 /* player: second row with zoom, background, fps and repeat; loop toggle next to the counter */
 .controls-2 { border-top: 1px solid var(--border); gap: var(--s2); }
 .controls-2 .zoom { border-left: 0; padding-left: 0; }
-.pv-loop[aria-pressed="true"], .loop-btn[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); background: var(--accent-soft); }
+.pv-loop[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); background: var(--accent-soft); }
 .pv-loop { flex: none; }
 .pv-field {
   display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px solid var(--border);
@@ -966,14 +963,6 @@ dialog.wide { width: min(620px, 94vw); }
 .controls .pv-repeat[hidden] { display: none; }
 @media (max-width: 640px) { .controls .pv-repeat { flex: none; justify-content: flex-start; } }
 
-/* settings Repeat: loop toggle + Repeat field (only when not looping), same as the player */
-.field:has([data-loop]) { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
-.repeat-row { display: flex; align-items: center; gap: var(--s2); min-height: 40px; }
-.repeat-row .loop-btn { width: 40px; height: 40px; min-height: 40px; }
-.repeat-row .set-repeat { height: 40px; }
-.repeat-row .set-repeat[hidden], .repeat-row .repeat-note[hidden] { display: none; }
-.repeat-row .set-repeat input { width: 3.5em; }
-.repeat-note { font-size: var(--fs-sm); color: var(--muted); }
 
 /* =====================================================================
    Card layout v2 (2026-12-16 mockup): titled card head, two panes split by a hairline,
@@ -1195,15 +1184,6 @@ dialog.wide { width: min(620px, 94vw); }
 .more-sizes input { width: 100%; }
 .size-caption { font-family: var(--font); font-size: var(--fs-sm); color: var(--muted); margin-top: -2px; }
 
-/* playback */
-.playback { align-items: start; }
-.playback .field { gap: var(--s2); }
-.repeat-row { gap: var(--s2); }
-.repeat-row .loop-btn { width: 40px; height: 40px; min-height: 40px; border-radius: var(--r-md); }
-.repeat-row .loop-btn[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
-.repeat-row .set-repeat { flex: 1; height: 40px; }
-.repeat-row .set-repeat input { width: 100%; text-align: left; }
-.repeat-row .set-repeat > span { color: var(--text-2); }
 
 /* compression & file size: no box, the group title says what it is */
 .settings .quality-box { border: 0; border-radius: 0; background: none; padding: 0; gap: var(--s3); }
@@ -1745,18 +1725,13 @@ svg.icon-replaced { display: none !important; }
 .formats label:not(:has(input:checked)) { display: inline-flex; background: var(--surface); border-color: var(--border); color: var(--text); }
 .formats label:not(:has(input:checked)):hover { border-color: var(--border-strong); }
 .add-format-wrap { display: none !important; }
-/* custom export scales: a field + Add, and each custom scale as an "on" chip with a ✕ */
+/* custom export scales: a field + Add, and each custom scale as an "on" chip (click takes it off) */
 .more-sizes { margin-top: var(--s2); }
 .size-add { display: flex; gap: var(--s2); align-items: stretch; }
 .size-add .size-add-input { flex: 1; min-width: 0; }
 .size-add .size-add-input[aria-invalid="true"] { border-color: var(--err); }
 .size-add .size-add-btn { flex: none; min-width: 72px; }
-.chip.toggle.custom { gap: 6px; }
-.chip.toggle.custom svg { opacity: .75; }
 /* Loop: off by default; when on it is highlighted in the accent colour */
-.repeat-row .loop-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-.repeat-row .loop-btn[aria-pressed="false"] { background: var(--surface); border-color: var(--border); color: var(--muted); }
-.chip.toggle.custom { display: inline-flex; align-items: center; } .chip.toggle.custom svg { flex: none; align-self: center; margin-top: 1px; }
 .strip:not([data-view="list"]) .thumb .ops.to-right { right: auto; left: 4px; }
 /* ---- audit fixes (WCAG 2.2 AA) ---- */
 /* 1.4.3: accent and green text on light backgrounds reached only 3.0–4.4:1; a darker ink of the same
@@ -1783,9 +1758,6 @@ input[type="range"] { min-height: 24px; }
 .q-slider input[type="range"] { height: 24px; bottom: calc(10px - (24px - var(--thumb)) / 2); }
 .e-slider input[type="range"] { height: 24px; margin-top: calc(1px + (var(--thumb) - 24px) / 2); margin-bottom: calc((var(--thumb) - 24px) / 2); }
 /* ---------- round 3 (tola, 2026-12-17) ---------- */
-/* 1. loop on: no fill, just the icon in the brand colour */
-.repeat-row .loop-btn[aria-pressed="true"] { background: var(--surface); border-color: var(--border); color: var(--accent); }
-.repeat-row .loop-btn[aria-pressed="true"]:hover { border-color: var(--border-strong); }
 /* 2. quality preset chosen = the same black chip with a tick as Formats */
 .radio-seg.preset-pills .seg-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .radio-seg.preset-pills .seg-btn:has(input:checked),
@@ -1808,9 +1780,6 @@ input[type="range"] { min-height: 24px; }
 .e-labels button[aria-pressed="true"] { color: var(--text); }
 .quality-box .q-scale span:first-child { transform: none; }
 .quality-box .q-scale span:last-child { transform: translateX(-100%); }
-/* round 3b: loop button is just the icon, no outline */
-.repeat-row .loop-btn, .repeat-row .loop-btn[aria-pressed="true"], .repeat-row .loop-btn[aria-pressed="false"] { border-color: transparent; background: transparent; box-shadow: none; }
-.repeat-row .loop-btn:hover { background: var(--surface-2); border-color: transparent; }
 /* Fit pictures: same line weight as the other icons, solid frame lines, lighter grey when not chosen, black labels */
 .fit-pic svg * { vector-effect: non-scaling-stroke; }
 .fit-pic svg [stroke-width] { stroke-width: 1.75px; }
@@ -2104,3 +2073,22 @@ img.app-logo { object-fit: contain; }
 .stage.zoomed { height: clamp(var(--stage-h), calc(var(--zoom-h, 0px) + 2 * var(--s4)), 78vh); scrollbar-width: thin; }
 .stage-wrap .controls { position: static; padding: var(--s2) 0 0; }
 @media (max-width: 640px) { .stage { --stage-h: 320px; padding-bottom: var(--s2); } .stage.zoomed { height: clamp(var(--stage-h), calc(var(--zoom-h, 0px) + 2 * var(--s2)), 70vh); } }
+
+/* Playback: label above, then the value and its one-tap choices on one row */
+.playback { display: grid; gap: var(--s2); }
+.playback .flabel { font-size: var(--fs-md); color: var(--text); font-weight: var(--fw-semi); }
+.playback .flabel:not(:first-child) { margin-top: var(--s2); }
+.pb-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.pb-seg { flex: 1 1 176px; max-width: 320px; height: 40px; }
+.pb-seg .seg-btn { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 0; padding: 0 var(--s2); font-size: var(--fs-sm); white-space: nowrap; }
+.pb-seg [data-loop="forever"][aria-pressed="true"] svg { color: var(--accent); }
+.pb-fps { flex: 0 0 104px; }
+.pb-times { flex: 0 0 104px; }
+.pb-times[hidden] { display: none; }
+.pb-sum { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+/* Storage warning, for admins */
+.storage-warn { display: none; }
+.is-admin .storage-warn:not([hidden]) { display: flex; gap: var(--s3); align-items: flex-start; width: min(100% - 2 * var(--s4), var(--maxw) - 2 * var(--s6)); margin: 0 auto var(--s4); padding: var(--s3) var(--s4); border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--border)); border-radius: var(--r-md); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); font-size: var(--fs-sm); line-height: 1.5; }
+.storage-warn svg { flex: none; margin-top: 1px; color: var(--warn); }
+.storage-warn p { margin: 0; }
+.storage-warn a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

@@ -20,6 +20,7 @@ crates/server/    axum 0.8 API + rust-embed UI (lib) and `janimate` bin (serve |
   src/lib.rs        routes, auth middleware, job store + reaper, security headers
   src/accounts.rs   users.json, Argon2id, sessions, roles, sign-up approval
   src/projects.rs   saved projects on disk (per owner, quota)
+  src/storage.rs    does the data folder outlive the container? (warns admins if not)
   src/branding.rs   brand colour + replacement icons (SVG checked before saving)
   tests/api.rs      API tests (jobs, accounts, sign-up, projects, expiry)
 web/              dependency-free ES-module UI + PWA (no build step); vendor/dotlottie-web (MIT)
