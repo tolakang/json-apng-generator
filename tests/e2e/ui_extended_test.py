@@ -116,6 +116,70 @@ def main():
             card.locator('[data-effort="2"]').click()
             card.locator(".est:not(.busy)").wait_for(timeout=60000)
 
+            # Reset order: shown only after dragging, puts frames back in import order; marks show in the list view too
+            check("Reset order hidden before any dragging", not card.locator(".reset-order").is_visible())
+            first_names = names(card)
+            t = card.locator(".thumb")
+            t.nth(2).drag_to(t.nth(0))
+            card.locator(".seg-btn[data-fview='list']").click()
+            marks = [x.inner_text() for x in card.locator(".thumb .idx").all()[:3]]
+            check("swap marks show in the list view", marks == ["3→1", "1→2", "2→3"] and card.locator(".thumb .idx").first.is_visible(), str(marks))
+            card.locator(".reset-order").click()
+            check("Reset order restores the import order", names(card) == first_names and not card.locator(".thumb .idx.moved").count())
+            check("Reset order hides itself again", not card.locator(".reset-order").is_visible())
+            card.locator(".seg-btn[data-fview='grid']").click()
+
+            # Move & scale: opens under the preview, the slider changes the summary, and the export request carries it
+            card.locator(".place-btn").click()
+            check("Move & scale panel opens", card.locator(".place-bar").is_visible() and card.locator(".place-btn").get_attribute("aria-expanded") == "true")
+            # handles: drag the top-left corner out (scales up, bottom-right corner stays), then the round handle (rotates)
+            cv = card.locator(".stage .canvas"); m = round(256 * 0.3)
+
+            def to_screen(x, y):
+                cv.scroll_into_view_if_needed(); bb = cv.bounding_box(); r = int(cv.get_attribute("width")) / bb["width"]
+                return bb["x"] + x / r, bb["y"] + y / r
+
+            r = int(cv.get_attribute("width")) / cv.bounding_box()["width"]
+            page.mouse.move(*to_screen(m, m)); page.mouse.down(); page.mouse.move(*to_screen(m - 40 * r, m - 40 * r), steps=4); page.mouse.up()
+            grown = int(card.locator(".place-val").inner_text().rstrip("%"))
+            check("corner handle scales the picture", 115 < grown < 150, f"{grown}%")
+            card.locator(".place-reset").click()
+            hx, hy = to_screen(m + 128, m - 26 * r)
+            page.mouse.move(hx, hy); page.mouse.down(); page.mouse.move(hx + 80, hy + 40, steps=4); page.mouse.up()
+            rot = card.locator(".place-rot-val").inner_text()
+            check("round handle rotates the picture", 10 < float(rot.rstrip("°")) < 90, rot)
+            card.locator(".place-reset").click()
+            card.locator(".place-scale").fill("50")
+            card.locator(".stage .canvas").focus()
+            page.keyboard.press("ArrowRight")
+            check("scale and nudge shown", card.locator(".place-val").inner_text() == "50%" and card.locator(".place-pos").inner_text().startswith("X 1 "), card.locator(".place-pos").inner_text())
+            card.locator(".place-done").click()
+            check("cursor back to normal after Done", cv.evaluate("c => c.style.cursor") == "")
+            check("summary shows the placement when closed", card.locator(".place-sum").inner_text().startswith("50%"), card.locator(".place-sum").inner_text())
+            card.locator(".generate").click()
+            card.locator(".results .result").first.wait_for(timeout=120000)
+            # opening a finished file closes the panel, so dragging on it can't change the placement
+            card.locator(".place-btn").click()
+            card.locator('.tab:not([data-tab="source"])').first.click()
+            check("opening a result closes Move & scale", not card.locator(".place-bar").is_visible())
+            # the exported first frame's picture is half as wide as the source frame's
+            widths = page.evaluate("""async () => {
+                const box = async (src) => { const b = await createImageBitmap(await (await fetch(src)).blob());
+                  const c = new OffscreenCanvas(b.width, b.height); const x = c.getContext('2d'); x.drawImage(b, 0, 0);
+                  const d = x.getImageData(0, 0, b.width, b.height).data; let lo = b.width, hi = -1;
+                  for (let i = 3; i < d.length; i += 4) if (d[i] > 128) { const px = ((i - 3) / 4) % b.width; lo = Math.min(lo, px); hi = Math.max(hi, px); }
+                  return hi - lo + 1; };
+                const card = document.querySelector('.card');
+                return [await box(card.querySelector('.thumb img').src), await box(card.querySelector('.result a[download]').href)]; }""")
+            check("export uses the placement (picture half as wide)", abs(widths[1] / widths[0] - 0.5) < 0.08, str(widths))
+            card.locator(".place-btn").click(); card.locator(".place-reset").click(); card.locator(".place-done").click()
+            check("Reset puts the picture back", card.locator(".place-sum").inner_text() == "As fitted, centred")
+            # the preview frame is the @1x size: frames marked as @2x preview at half their pixel size
+            card.locator(".src-badge").click(); card.locator(".src-menu [data-base='2']").click()
+            check("preview frame is @1x (half of @2x frames)", card.locator(".stage .canvas").get_attribute("width") == "128", card.locator(".stage .canvas").get_attribute("width"))
+            card.locator(".src-badge").click(); card.locator(".src-menu [data-base='1']").click()
+            check("back to @1x frames", card.locator(".stage .canvas").get_attribute("width") == "256")
+
             # --- frame operations (⋮ menu on each tile, drag to reorder) ---
             first = os.path.basename(BALL[0])
             frame_menu(card, 0, "del")

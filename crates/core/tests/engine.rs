@@ -267,7 +267,9 @@ fn svg_input_works_and_files_are_blocked() {
     assert_eq!(dec[0].0.get_pixel(40, 80).0[3], 255);
 
     let evil = r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="10" height="10"><image width="10" height="10" xlink:href="/etc/passwd"/><image width="10" height="10" href="https://example.com/x.png"/></svg>"#;
-    let img = janimate_core::decode::render_svg(evil.as_bytes(), 10, 10, janimate_core::Fit::Contain).unwrap();
+    let img =
+        janimate_core::decode::render_svg(evil.as_bytes(), 10, 10, janimate_core::Fit::Contain, Default::default())
+            .unwrap();
     assert!(img.pixels().all(|p| p.0[3] == 0), "external hrefs must not load");
 }
 
@@ -405,4 +407,71 @@ fn density_names_when_base_density_is_set() {
     let rep = render(&inputs(&b), &s, &noop).unwrap();
     let names: Vec<_> = rep.outputs.iter().map(|o| (o.name.as_str(), o.width)).collect();
     assert_eq!(names, vec![("animation@3x.png", 90), ("animation@2x.png", 60), ("animation@1x.png", 30)]);
+}
+
+/// Move & scale from the preview: identity changes nothing, scale/offset land where expected, and
+/// SVG inputs follow the same placement as raster ones.
+#[test]
+fn place_scales_and_moves_the_picture() {
+    use janimate_core::{resize::place_into, Fit, Place};
+    // 40×40 opaque red square on a 40×40 canvas.
+    let red = RgbaImage::from_pixel(40, 40, image::Rgba([255, 0, 0, 255]));
+    let same = place_into(&red, 40, 40, Fit::Contain, Place::default());
+    assert_eq!(same, red, "identity placement is a no-op");
+    let alpha = |img: &RgbaImage, x: u32, y: u32| img.get_pixel(x, y).0[3];
+    // Half size, centred: covers 10..30.
+    let half = place_into(&red, 40, 40, Fit::Contain, Place { scale: 0.5, x: 0.0, y: 0.0, rotate: 0.0 });
+    assert_eq!((alpha(&half, 5, 20), alpha(&half, 20, 20), alpha(&half, 35, 20)), (0, 255, 0));
+    // Half size moved right by a quarter of the canvas: covers 20..40.
+    let right = place_into(&red, 40, 40, Fit::Contain, Place { scale: 0.5, x: 0.25, y: 0.0, rotate: 0.0 });
+    assert_eq!((alpha(&right, 15, 20), alpha(&right, 25, 20), alpha(&right, 39, 20)), (0, 255, 255));
+    // Double size: the canvas is fully covered (cropped), still the same size.
+    let big = place_into(&red, 40, 40, Fit::Contain, Place { scale: 2.0, x: 0.1, y: -0.1, rotate: 0.0 });
+    assert_eq!(big.dimensions(), (40, 40));
+    assert!(big.pixels().all(|p| p.0[3] == 255));
+    // Off the canvas entirely: empty frame, no panic.
+    let gone = place_into(&red, 40, 40, Fit::Cover, Place { scale: 1.0, x: 1.5, y: 0.0, rotate: 0.0 });
+    assert!(gone.pixels().all(|p| p.0[3] == 0));
+
+    // Through the whole pipeline, raster and SVG agree on where the picture went.
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="red"/></svg>"#;
+    let mut s = settings(100, 1, vec![Format::Apng]);
+    s.place = Place { scale: 0.5, x: -0.25, y: 0.25, rotate: 0.0 };
+    for files in [inputs(std::slice::from_ref(&red)), vec![InputFile::new("a.svg", svg.as_bytes().to_vec())]] {
+        let rep = render(&files, &s, &noop).unwrap();
+        let (f, _) = decode_apng(&output(&rep, Format::Apng).bytes).remove(0);
+        // covers x 0..20, y 20..40
+        assert_eq!((alpha(&f, 10, 30), alpha(&f, 30, 30), alpha(&f, 10, 10)), (255, 0, 0), "{}", files[0].name);
+    }
+}
+
+/// Rotate (Move & scale): a wide bar turned 90° stands upright, the same for raster and SVG inputs.
+#[test]
+fn place_rotates_raster_and_svg_alike() {
+    use janimate_core::Place;
+    let bar = RgbaImage::from_pixel(40, 20, image::Rgba([0, 120, 255, 255]));
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="rgb(0,120,255)"/></svg>"#;
+    let mut s = settings(100, 1, vec![Format::Apng]);
+    s.width = Some(40);
+    s.height = Some(40);
+    s.place = Place { rotate: 90.0, ..Place::default() };
+    for files in [inputs(std::slice::from_ref(&bar)), vec![InputFile::new("bar.svg", svg.as_bytes().to_vec())]] {
+        let rep = render(&files, &s, &noop).unwrap();
+        let (f, _) = decode_apng(&output(&rep, Format::Apng).bytes).remove(0);
+        let a = |x: u32, y: u32| f.get_pixel(x, y).0[3];
+        // upright: x 10..30, y 0..40
+        assert_eq!((a(20, 3), a(20, 36), a(4, 20), a(35, 20)), (255, 255, 0, 0), "{}", files[0].name);
+    }
+    // -270 is the same turn as 90, and angles are kept in -180..=180
+    let n = Settings { place: Place { rotate: -270.0, ..Place::default() }, ..Settings::default() }.normalized();
+    assert!((n.place.rotate - 90.0).abs() < 1e-3);
+}
+
+/// Frames over the size limit shrink in proportion (3375×7308 used to come out 3375×4096).
+#[test]
+fn oversize_frames_keep_their_shape() {
+    use janimate_core::resize::{canvas_size, limit_size};
+    assert_eq!(canvas_size((3375, 7308), None, None, None), (1892, 4096));
+    assert_eq!(canvas_size((1125, 2436), None, None, None), (1125, 2436));
+    assert_eq!(limit_size(8192.0, 4096.0), (4096, 2048));
 }

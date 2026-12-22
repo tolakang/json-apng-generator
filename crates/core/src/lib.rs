@@ -11,7 +11,7 @@ pub mod settings;
 pub mod webp;
 
 pub use decode::InputFile;
-pub use settings::{Dither, Fit, Format, LottieImage, Settings};
+pub use settings::{Dither, Fit, Format, LottieImage, Place, Settings};
 
 use image::RgbaImage;
 use rayon::prelude::*;
@@ -105,14 +105,14 @@ pub fn prepare(files: &[InputFile], s: &Settings, progress: Progress) -> Result<
         .par_iter()
         .map(|f| {
             let decoded = if decode::is_svg(&f.name, &f.bytes) {
-                vec![decode::render_svg(&f.bytes, w, h, s.fit)?]
+                vec![decode::render_svg(&f.bytes, w, h, s.fit, s.place)?]
             } else {
                 // Animated GIF / WebP / APNG inputs expand into all their frames.
                 // Their own frame delays are kept by repeating frames in whole ticks at the
                 // output fps (repeats are merged again later, so this costs nothing).
                 let mut v = Vec::new();
                 for (img, delay_ms) in decode::decode_raster_frames(&f.name, &f.bytes)? {
-                    let fitted = resize::fit_into(&img, w, h, s.fit);
+                    let fitted = resize::place_into(&img, w, h, s.fit, s.place);
                     let ticks = delay_ms.map_or(1, |ms| ((ms * s.fps as f64 / 1000.0).round() as usize).clamp(1, 1000));
                     v.extend(std::iter::repeat_n(fitted, ticks));
                 }
@@ -326,7 +326,7 @@ pub fn render(files: &[InputFile], settings: &Settings, progress: Progress) -> R
     let (bw, bh) = resize::canvas_size(decode::probe_size(&first.name, &first.bytes)?, s.width, s.height, s.scale_pct);
     let mut runs = vec![((bw, bh), 1.0f32)];
     for f in &s.sizes {
-        let wh = (((bw as f32 * f).round() as u32).clamp(1, 4096), ((bh as f32 * f).round() as u32).clamp(1, 4096));
+        let wh = resize::limit_size((bw as f32 * f).round() as f64, (bh as f32 * f).round() as f64);
         if !runs.iter().any(|(r, _)| *r == wh) {
             runs.push((wh, *f));
         }

@@ -42,6 +42,16 @@ const fmtBytes = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixe
 // Frames the server test-encodes for the size estimate. Measured on 5 test animations × 5 settings (60 files):
 // 10 frames put 59 of 60 estimates within 20% of the real size (median error 5%), 6 frames only 55 of 60.
 const ESTIMATE_SAMPLE = 10;
+/** Move & scale of a card: scale around the centre, x/y as fractions of the output size. */
+const normPlace = (p) => {
+  const n = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+  let r = ((n(p?.rotate, 0) % 360) + 360) % 360; if (r > 180) r -= 360;
+  return { scale: Math.min(20, Math.max(0.05, n(p?.scale, 1))), x: Math.min(2, Math.max(-2, n(p?.x, 0))), y: Math.min(2, Math.max(-2, n(p?.y, 0))), rotate: Math.round(r * 10) / 10 };
+};
+/** Longest side of an output; bigger sizes shrink in proportion, as the server does. */
+const MAX_SIDE = 4096;
+const limitSize = (w, h) => { const k = Math.min(1, MAX_SIDE / Math.max(w, h)); return [w, h].map((v) => Math.max(1, Math.round(v * k))); };
+const isIdentityPlace = (p) => Math.abs(p.scale - 1) < 1e-4 && Math.abs(p.x) < 1e-5 && Math.abs(p.y) < 1e-5 && Math.abs(p.rotate || 0) < 1e-3;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let info = { max_jobs: 2, auth_required: false, max_upload_mb: 200 };
@@ -120,8 +130,11 @@ async function entriesToFiles(items) {
 class Card {
   constructor(init = {}) {
     this.id = `c${++seq}`;
-    this.frames = []; // {file, url}
+    this.frames = []; // {file, url, order}: order = place at import, so Reset order can undo any dragging
+    this.imported = 0;
     this.settings = { ...loadSettings(), ...(init.settings || {}) };
+    // Move & scale belongs to this card's frames, so it is kept apart from the remembered default settings.
+    this.place = normPlace(init.settings?.place); delete this.settings.place;
     this.settings.scale_pct = null; // Scale was removed from the UI; Export scales and Width/Height cover it
     this.status = 'empty';
     this.job = null;
@@ -136,8 +149,18 @@ class Card {
     $('.name', this.el).value = init.name || `animation-${seq}`;
     this.wire();
     this.writeForm();
-    if (init.frames) this.addFiles(init.frames.map((f) => f.file), false);
-    if (init.files) this.addFiles(init.files, false);
+    this.applyPlace();
+    if (init.frames) { this.addFiles(init.frames.map((f) => f.file), false); init.frames.forEach((f, k) => { this.frames[k].order = f.order; }); this.imported = Math.max(0, ...init.frames.map((f) => f.order)); }
+    if (init.files) {
+      this.addFiles(init.files, false);
+      // A saved project remembers the import order, so Reset order still works after reopening it.
+      const io = init.settings?.import_order;
+      if (Array.isArray(io) && io.length === this.frames.length) {
+        this.frames.forEach((f, k) => { f.order = Number(io[k]) || 0; });
+        this.imported = Math.max(this.imported, ...this.frames.map((f) => f.order)); // frames added later go last
+      }
+    }
+    delete this.settings.import_order;
     if (init.projectId) this.dirty = false;
     this.update();
   }
@@ -160,7 +183,7 @@ class Card {
     const b = $('.save-project', this.el); $('.save-label', b).textContent = 'Saving…';
     try {
       const { settings } = this;
-      const out = await store.save({ id: this.projectId, name: this.name, settings, files: this.frames.map((f) => f.file) });
+      const out = await store.save({ id: this.projectId, name: this.name, settings: { ...settings, place: this.place, import_order: this.frames.map((f) => f.order) }, files: this.frames.map((f) => f.file) });
       this.projectId = out.id; this.dirty = false;
     } catch (e) { this.showError(`Could not save: ${e.message}`); }
     this.saving = false; this.updateSave();
@@ -181,7 +204,7 @@ class Card {
       e.currentTarget.setAttribute('aria-expanded', String(!c));
       e.currentTarget.setAttribute('aria-label', c ? 'Expand card' : 'Collapse card');
     };
-    $('.dup', el).onclick = () => addCard({ name: `${this.name}-copy`, settings: { ...this.settings }, frames: this.frames }, this);
+    $('.dup', el).onclick = () => addCard({ name: `${this.name}-copy`, settings: { ...this.settings, place: this.place }, frames: this.frames }, this);
     $('.remove', el).onclick = () => removeCard(this);
     $('.save-project', el).onclick = () => this.saveProject();
     $('.name', el).oninput = () => { this.markDirty(); this.update(); };
@@ -211,6 +234,11 @@ class Card {
       this.addFiles(files, false);
     };
 
+    $('.reset-order', el).onclick = () => {
+      this.frames.sort((a, b) => a.order - b.order);
+      this.framesChanged();
+      $('.strip .thumb', el)?.focus?.();
+    };
     $('.clear', el).onclick = () => { this.frames.forEach((f) => URL.revokeObjectURL(f.url)); this.frames = []; this.framesChanged(); };
     // "Source: @1x" opens the choice of how dense the frames are drawn; "+" shows @4x and free sizes.
     $('.src-badge', el).onclick = (e) => { const m = $('.src-menu', el); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', String(!m.hidden)); };
@@ -283,7 +311,7 @@ class Card {
       btn.onclick = () => {
         const st = this.settings; st.base_density = Number(btn.dataset.base);
         st.densities = (st.densities || []).filter((d) => d !== st.base_density);
-        this.readForm({ name: 'base' });
+        this.readForm({ name: 'base' }); this.draw(); this.applyPlace();
         $('.src-menu', el).hidden = true; $('.src-badge', el).setAttribute('aria-expanded', 'false');
       };
     });
@@ -335,7 +363,7 @@ class Card {
     strip.onkeydown = (e) => { if (e.key === 'Escape') $$('.thumb.open', strip).forEach((t) => { t.classList.remove('open'); $('.kebab', t)?.focus(); }); };
     replaceInput.onchange = () => {
       const f = replaceInput.files[0]; const i = Number(replaceInput.dataset.i);
-      if (f && this.frames[i]) { URL.revokeObjectURL(this.frames[i].url); this.frames[i] = { file: f, url: URL.createObjectURL(f) }; this.framesChanged(); }
+      if (f && this.frames[i]) { URL.revokeObjectURL(this.frames[i].url); this.frames[i] = { file: f, url: URL.createObjectURL(f), order: this.frames[i].order }; this.framesChanged(); }
       replaceInput.value = '';
     };
     let dragFrom = -1;
@@ -347,15 +375,13 @@ class Card {
       const t = e.target.closest('.thumb'); if (!t) return;
       const to = Number(t.dataset.i);
       if (to === dragFrom) return;
-      // Every frame that changes place gets a mark like "3→4" (its first place → its place now), so a swap
-      // shows on both frames; a frame back in its first place loses the mark.
-      this.frames.forEach((f, k) => { f.movedFrom ??= k + 1; });
+      // Every frame away from its import place gets a mark like "3→4" (see origPlaces), so a swap shows on both frames.
       const [m] = this.frames.splice(dragFrom, 1); this.frames.splice(to, 0, m);
-      this.frames.forEach((f, k) => { if (f.movedFrom === k + 1) delete f.movedFrom; });
       this.framesChanged();
     };
 
     // player
+    this.wirePlace();
     $('.play', el).onclick = () => this.togglePlay();
     const sf = $('.settings', el);
     $('.pv-loop', el).onclick = () => {
@@ -440,7 +466,7 @@ class Card {
     for (const k of ['delta', 'dedupe', 'reverse', 'pingpong', 'flatten']) s[k] = f[k].checked;
     this.caption();
     this.queueEstimate();
-    if (target?.name === 'flatten' || target?.name === 'background') this.draw();
+    if (['flatten', 'background', 'width', 'height', 'fit', 'scale'].includes(target?.name)) { this.draw(); this.applyPlace(); }
     saveSettings(s);
     if (this.status === 'done') this.status = 'ready'; // results are now stale
     this.update();
@@ -474,6 +500,13 @@ class Card {
   srcSize() { const im = this.sourceImgs[0]; return im ? [im.naturalWidth, im.naturalHeight] : null; }
 
   /** Main output size as the server computes it (width/height win over scale). */
+  /** True when the size asked for is over the limit, so the output is smaller than the frames. */
+  sizeCapped() {
+    const src = this.srcSize(); const s = this.settings; if (!src) return false;
+    const k = s.width ? s.width / src[0] : s.height ? s.height / src[1] : (s.scale_pct || 100) / 100;
+    return s.width && s.height ? Math.max(s.width, s.height) > MAX_SIDE : Math.max(src[0], src[1]) * k > MAX_SIDE;
+  }
+
   outSize() {
     const src = this.srcSize(); const s = this.settings;
     if (!src) return null;
@@ -482,8 +515,7 @@ class Card {
     else if (s.width) [w, h] = [s.width, Math.round(s.width * sh / sw)];
     else if (s.height) [w, h] = [Math.round(s.height * sw / sh), s.height];
     else { const k = (s.scale_pct || 100) / 100; [w, h] = [Math.round(sw * k), Math.round(sh * k)]; }
-    const c = (v) => Math.min(4096, Math.max(1, v));
-    return [c(w), c(h)];
+    return limitSize(w, h);
   }
 
   /** Every extra size as a multiplier of the main size: density chips first, then "Other sizes". */
@@ -523,9 +555,9 @@ class Card {
     if (!out) { el.textContent = extra.length ? `Saves ${extra.length + 1} sizes. Add frames to see the pixel sizes.` : ''; return; }
     const base = this.settings.base_density || 1;
     const label = (k) => (this.settings.densities?.length && !parseSizes(this.settings.sizes).length ? `@${+(base * k).toFixed(2)}x ` : '');
-    const list = [[...out, 1], ...extra.map((k) => [Math.round(out[0] * k), Math.round(out[1] * k), k])];
+    const list = [[...out, 1], ...extra.map((k) => [...limitSize(Math.round(out[0] * k), Math.round(out[1] * k)), k])];
     el.textContent = bad ? 'Use numbers like 0.5, 0.25 or 50%.'
-      : `Output resolution: ${list.map(([w, h, k]) => `${label(k)}${w} × ${h}`).join(' · ')} px`;
+      : `Output resolution: ${list.map(([w, h, k]) => `${label(k)}${w} × ${h}`).join(' · ')} px${this.sizeCapped() ? `. Shrunk to fit the ${MAX_SIDE} px limit.` : ''}`;
   }
 
   /** With the link on, typing one side fills the other from the source (or current) aspect ratio. */
@@ -594,7 +626,7 @@ class Card {
   addFiles(files, sort = true) {
     const ok = files.filter((f) => f && (IMG_EXT.test(f.name) || f.type.startsWith('image/')));
     if (sort) ok.sort((a, b) => collator.compare(a.name, b.name));
-    for (const file of ok) this.frames.push({ file, url: URL.createObjectURL(file) });
+    for (const file of ok) this.frames.push({ file, url: URL.createObjectURL(file), order: ++this.imported });
     if (this.frames.length && this.name.startsWith('animation-') && ok[0]) {
       const base = (ok[0].webkitRelativePath?.split('/')[0] || ok[0].name.replace(/[_-]?\d*\.[^.]+$/, ''))
         .replace(/[^\w-]+/g, '_').replace(/_{2,}/g, '_').replace(/^[_-]+|[_-]+$/g, '');
@@ -608,6 +640,8 @@ class Card {
     // The old files no longer match these frames: delete them on the server now rather than in an hour.
     if (this.job) api(`/api/jobs/${this.job}`, { method: 'DELETE' }).catch(() => {});
     this.report = null; this.job = null; this.expiresAt = 0;
+    // No frames left: the next ones start as fitted, not with the old frames' placement.
+    if (!this.frames.length) { this.place = normPlace(); this.setPlacing(false); }
     if (this.status !== 'running' && this.status !== 'queued') this.status = this.frames.length ? 'ready' : 'empty';
     this.renderStrip();
     this.loadPlayer();
@@ -684,14 +718,22 @@ class Card {
       : `Measured from all ${res.total_frames} frames.${rows.some((r) => r.capped) ? ' ≤ means the size limit will shrink it.' : ''}`;
   }
 
+  /** Each frame's place in import order among the frames still here (1-based); deleted frames close the gap. */
+  origPlaces() {
+    const rank = new Map([...this.frames].sort((a, b) => a.order - b.order).map((f, k) => [f, k + 1]));
+    return this.frames.map((f) => rank.get(f));
+  }
+
   renderStrip() {
     const strip = $('.strip', this.el);
     const desktop = matchMedia('(pointer: fine)').matches;
     const n = this.frames.length;
+    const orig = this.origPlaces();
+    $('.reset-order', this.el).hidden = !orig.some((p, i) => p !== i + 1);
     strip.innerHTML = this.frames.map((f, i) => `
       <li class="thumb" data-i="${i}" draggable="${desktop}" title="${esc(f.file.name)}${f.w ? ` · ${f.w}×${f.h}` : ''} · ${fmtBytes(f.file.size)}">
         <span class="pic checker"><img src="${f.url}" alt="Frame ${i + 1}" loading="lazy" decoding="async"></span>
-        <span class="idx${f.movedFrom ? ' moved' : ''}"${f.movedFrom ? ` title="Moved from ${f.movedFrom} to ${i + 1}"` : ''}>${f.movedFrom ? `${f.movedFrom}→` : ''}${i + 1}</span>
+        <span class="idx${orig[i] !== i + 1 ? ' moved' : ''}"${orig[i] !== i + 1 ? ` title="Moved from ${orig[i]} to ${i + 1}"` : ''}>${orig[i] !== i + 1 ? `${orig[i]}→` : ''}${i + 1}</span>
         <span class="meta">${esc(f.file.name)}</span>
         <span class="meta dim">${f.w ? `${f.w}×${f.h} · ` : ''}${fmtBytes(f.file.size)}</span>
         <button type="button" class="kebab" data-op="menu" aria-label="Actions for frame ${i + 1}" aria-haspopup="true" aria-expanded="false"><svg data-icon="more" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
@@ -736,7 +778,7 @@ class Card {
       const f = $('.settings', this.el);
       if (f.width.value && !f.height.value) this.syncAspect('width'); else if (f.height.value && !f.width.value) this.syncAspect('height');
     }
-    this.sizeCaption();
+    this.sizeCaption(); this.applyPlace();
     this.player.i = Math.min(this.player.i, Math.max(0, imgs.length - 1));
     this.showTab('source');
   }
@@ -747,14 +789,230 @@ class Card {
     const im = imgs[i];
     const ctx = c.getContext('2d');
     if (!im) { ctx.clearRect(0, 0, c.width, c.height); return; }
-    const w = im.naturalWidth || im.width || 320; const h = im.naturalHeight || im.height || 200;
-    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; if (this.zoom !== 'fit') this.applyZoom(); }
-    ctx.clearRect(0, 0, w, h);
-    if (this.view.tab === 'source' && this.settings.flatten) { ctx.fillStyle = this.settings.background; ctx.fillRect(0, 0, w, h); }
-    ctx.drawImage(im, 0, 0, w, h);
+    if (this.view.tab === 'source' && this.drawPlaced(c, ctx, im)) { /* drawn at the export size and placement */ } else {
+      const w = im.naturalWidth || im.width || 320; const h = im.naturalHeight || im.height || 200;
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; if (this.zoom !== 'fit') this.applyZoom(); }
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(im, 0, 0, w, h);
+    }
     $('.scrub', this.el).value = i;
     this.counter(i, imgs.length);
     this.markCurrent();
+  }
+
+  /**
+   * Source frames as they will be exported: fitted into the output size, then moved, scaled and rotated.
+   * While Move & scale is on, a margin around the frame shows the parts that will be cut off (dimmed), the
+   * export frame gets a label like "@1x · 750 × 1624", and the picture gets a box with scale and rotate handles.
+   */
+  drawPlaced(c, ctx, im) {
+    const out = this.frame1x(); if (!out) return false;
+    const [W, H] = out; const sw = im.naturalWidth || im.width; const sh = im.naturalHeight || im.height;
+    if (!sw || !sh) return false;
+    const adjusting = this.placing;
+    const fit = this.settings.fit || 'contain';
+    const k0 = fit === 'cover' ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh);
+    let [rw, rh] = fit === 'stretch' ? [W, H] : [sw * k0, sh * k0];
+    const p = this.place; rw *= p.scale; rh *= p.scale;
+    // The margin grows so the picture's box and its handles stay reachable (fixed while dragging, so the
+    // pointer maths does not shift under the finger), up to 1.5× the frame.
+    let mx = 0;
+    if (adjusting) {
+      if (this.placeDragging && this.placeGeom) mx = this.placeGeom.mx;
+      else {
+        const t = (p.rotate * Math.PI) / 180; const ex = Math.abs(rw * Math.cos(t)) / 2 + Math.abs(rh * Math.sin(t)) / 2;
+        const ey = Math.abs(rw * Math.sin(t)) / 2 + Math.abs(rh * Math.cos(t)) / 2;
+        const need = Math.max(Math.abs(p.x * W) + ex - W / 2, Math.abs(p.y * H) + ey - H / 2) * 1.15 + 0.08 * Math.max(W, H);
+        mx = Math.round(Math.min(1.5 * Math.max(W, H), Math.max(0.3 * Math.max(W, H), need)));
+      }
+    }
+    const my = mx;
+    const cw = W + 2 * mx; const ch = H + 2 * my;
+    if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; if (this.zoom !== 'fit') this.applyZoom(); }
+    c.classList.toggle('placing', !!adjusting);
+    ctx.clearRect(0, 0, cw, ch);
+    const C = { x: mx + W / 2 + p.x * W, y: my + H / 2 + p.y * H }; const th = (p.rotate * Math.PI) / 180;
+    if (this.settings.flatten) { ctx.fillStyle = this.settings.background; ctx.fillRect(mx, my, W, H); }
+    ctx.save();
+    if (!adjusting) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); }
+    ctx.imageSmoothingQuality = 'high';
+    ctx.translate(C.x, C.y); ctx.rotate(th); ctx.drawImage(im, -rw / 2, -rh / 2, rw, rh);
+    ctx.restore();
+    const r = cw / (c.getBoundingClientRect().width || cw); // canvas pixels per screen pixel
+    this.placeGeom = { mx, my, W, H, C, rw, rh, th, r };
+    if (!adjusting) return true;
+    const accent = getComputedStyle(this.el).getPropertyValue('--accent').trim() || '#ff5a1f';
+    ctx.save();
+    // dim everything outside the export frame, then outline the frame in the brand colour
+    ctx.fillStyle = 'rgba(12, 12, 14, 0.55)';
+    ctx.beginPath(); ctx.rect(0, 0, cw, ch); ctx.rect(mx, my, W, H); ctx.fill('evenodd');
+    const lw = 2 * r;
+    ctx.strokeStyle = accent; ctx.lineWidth = lw; ctx.strokeRect(mx - lw / 2, my - lw / 2, W + lw, H + lw);
+    // the picture's box: outline, corner handles (scale) and a round handle on a stem (rotate)
+    // drawn in the text colour with a light halo, so it reads apart from the orange export frame on any background
+    ctx.translate(C.x, C.y); ctx.rotate(th);
+    const ink = getComputedStyle(this.el).getPropertyValue('--primary').trim() || '#111';
+    const halo = getComputedStyle(this.el).getPropertyValue('--surface').trim() || '#fff';
+    const stem = 26 * r; const hs = 10 * r;
+    const box = () => {
+      ctx.strokeRect(-rw / 2, -rh / 2, rw, rh);
+      ctx.beginPath(); ctx.moveTo(0, -rh / 2); ctx.lineTo(0, -rh / 2 - stem + 6 * r); ctx.stroke();
+    };
+    ctx.strokeStyle = halo; ctx.lineWidth = 4 * r; box();
+    ctx.strokeStyle = ink; ctx.lineWidth = 1.5 * r; box();
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(0, -rh / 2 - stem, 6 * r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      ctx.fillRect((sx * rw) / 2 - hs / 2, (sy * rh) / 2 - hs / 2, hs, hs); ctx.strokeRect((sx * rw) / 2 - hs / 2, (sy * rh) / 2 - hs / 2, hs, hs);
+    }
+    ctx.restore();
+    ctx.save();
+    // frame label above its top-left corner
+    const text = `@1x · ${W} × ${H}`;
+    ctx.font = `600 ${12 * r}px ${getComputedStyle(this.el).fontFamily}`;
+    const tw = ctx.measureText(text).width; const ph = 20 * r; const py = Math.max(0, my - ph - 6 * r);
+    ctx.fillStyle = accent; ctx.beginPath(); ctx.roundRect?.(mx - lw, py, tw + 16 * r, ph, 5 * r); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(text, mx - lw + 8 * r, py + ph / 2 + 0.5 * r);
+    ctx.restore();
+    return true;
+  }
+
+  /**
+   * The preview's frame is always the @1x size: the output size divided by the density the frames are drawn
+   * at (Source: @3x → a third). Export scales (@2x, @3x …) multiply up from it; placement is kept as fractions
+   * of the frame, so it lands the same at every scale.
+   */
+  frame1x() {
+    const out = this.outSize(); if (!out) return null;
+    const base = this.settings.base_density || 1;
+    return [Math.max(1, Math.round(out[0] / base)), Math.max(1, Math.round(out[1] / base))];
+  }
+
+  /* --- Move & scale: drag inside to move, corners to scale, the round handle to rotate; used by the export --- */
+  wirePlace() {
+    const el = this.el; const c = $('.canvas', el);
+    const ptrs = new Map(); let drag = null;
+    const toCanvas = (e) => { const b = c.getBoundingClientRect(); const r = c.width / (b.width || c.width); return { x: (e.clientX - b.left) * r, y: (e.clientY - b.top) * r }; };
+    const local = (P, g) => { const dx = P.x - g.C.x; const dy = P.y - g.C.y; return { x: dx * Math.cos(g.th) + dy * Math.sin(g.th), y: -dx * Math.sin(g.th) + dy * Math.cos(g.th) }; };
+    const world = (L, g, C = g.C) => ({ x: C.x + L.x * Math.cos(g.th) - L.y * Math.sin(g.th), y: C.y + L.x * Math.sin(g.th) + L.y * Math.cos(g.th) });
+    const hit = (P) => {
+      const g = this.placeGeom; if (!g) return { kind: 'move' };
+      const L = local(P, g); const near = 12 * g.r;
+      if (Math.hypot(L.x, L.y + g.rh / 2 + 26 * g.r) < near) return { kind: 'rotate' };
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) if (Math.hypot(L.x - (sx * g.rw) / 2, L.y - (sy * g.rh) / 2) < near) return { kind: 'corner', sx, sy };
+      return { kind: 'move' };
+    };
+    const cursor = (h) => (h.kind === 'rotate' ? 'crosshair' : h.kind === 'corner' ? (h.sx * h.sy > 0 ? 'nwse-resize' : 'nesw-resize') : 'move');
+    $('.place-btn', el).onclick = () => this.setPlacing(!this.placing);
+    $('.place-done', el).onclick = () => this.setPlacing(false);
+    $('.place-reset', el).onclick = () => this.setPlace({ scale: 1, x: 0, y: 0, rotate: 0 });
+    $('.place-center', el).onclick = () => this.setPlace({ ...this.place, x: 0, y: 0 });
+    $('.place-scale', el).oninput = (e) => this.setPlace({ ...this.place, scale: Number(e.target.value) / 100 }, true);
+    $('.place-rotate', el).oninput = (e) => this.setPlace({ ...this.place, rotate: Number(e.target.value) }, true);
+    for (const s of ['.place-scale', '.place-rotate']) $(s, el).onchange = () => this.placeChanged();
+    c.addEventListener('pointerdown', (e) => {
+      if (!this.placing || !this.placeGeom) return;
+      c.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, toCanvas(e)); e.preventDefault();
+      this.placeDragging = true;
+      const g = { ...this.placeGeom }; const P = toCanvas(e);
+      if (ptrs.size >= 2) { const [a, b] = [...ptrs.values()]; drag = { kind: 'pinch', place: { ...this.place }, d0: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; return; }
+      const h = hit(P);
+      drag = { ...h, place: { ...this.place }, g, P0: P };
+      if (h.kind === 'corner') {
+        drag.A = world({ x: (-h.sx * g.rw) / 2, y: (-h.sy * g.rh) / 2 }, g);
+        const D = world({ x: (h.sx * g.rw) / 2, y: (h.sy * g.rh) / 2 }, g);
+        drag.len0 = Math.hypot(D.x - drag.A.x, D.y - drag.A.y) || 1; drag.u = { x: (D.x - drag.A.x) / drag.len0, y: (D.y - drag.A.y) / drag.len0 };
+      }
+      if (h.kind === 'rotate') drag.a0 = Math.atan2(P.y - g.C.y, P.x - g.C.x);
+    });
+    c.addEventListener('pointermove', (e) => {
+      if (!this.placing) return;
+      const P = toCanvas(e);
+      if (!drag || !ptrs.has(e.pointerId)) { c.style.cursor = cursor(hit(P)); return; }
+      ptrs.set(e.pointerId, P);
+      const { W, H, mx, my } = drag.g || this.placeGeom; const st = drag.place;
+      if (drag.kind === 'pinch') {
+        const [a, b] = [...ptrs.values()]; if (!b) return;
+        this.setPlace({ ...st, scale: st.scale * ((Math.hypot(a.x - b.x, a.y - b.y) || 1) / drag.d0) }, true);
+      } else if (drag.kind === 'move') {
+        this.setPlace({ ...st, x: st.x + (P.x - drag.P0.x) / W, y: st.y + (P.y - drag.P0.y) / H }, true);
+      } else if (drag.kind === 'corner') {
+        // the opposite corner stays put; proportions are kept
+        const len = Math.max(drag.len0 * 0.02, (P.x - drag.A.x) * drag.u.x + (P.y - drag.A.y) * drag.u.y);
+        const Cn = { x: drag.A.x + (drag.u.x * len) / 2, y: drag.A.y + (drag.u.y * len) / 2 };
+        this.setPlace({ ...st, scale: (st.scale * len) / drag.len0, x: (Cn.x - mx - W / 2) / W, y: (Cn.y - my - H / 2) / H }, true);
+      } else if (drag.kind === 'rotate') {
+        const a = Math.atan2(P.y - drag.g.C.y, P.x - drag.g.C.x);
+        let deg = st.rotate + ((a - drag.a0) * 180) / Math.PI;
+        if (e.shiftKey) deg = Math.round(deg / 15) * 15; // Shift snaps to 15°
+        this.setPlace({ ...st, rotate: deg }, true);
+      }
+    });
+    const up = (e) => {
+      if (!ptrs.delete(e.pointerId)) return;
+      if (!this.placing) { drag = null; return; } // closed in the middle of a drag
+      if (!ptrs.size) { drag = null; this.placeDragging = false; this.draw(); this.placeChanged(); } else if (drag?.kind === 'pinch') {
+        const [P] = [...ptrs.values()]; drag = { kind: 'move', place: { ...this.place }, g: { ...this.placeGeom }, P0: P };
+      }
+    };
+    c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+    c.addEventListener('wheel', (e) => {
+      if (!this.placing) return;
+      e.preventDefault();
+      this.setPlace({ ...this.place, scale: this.place.scale * Math.exp(-e.deltaY * 0.0015) });
+    }, { passive: false });
+    c.addEventListener('keydown', (e) => {
+      if (!this.placing || !this.placeGeom) return;
+      const { W, H } = this.placeGeom; const step = e.shiftKey ? 10 : 1; const p = { ...this.place };
+      if (e.key === 'ArrowLeft') p.x -= step / W; else if (e.key === 'ArrowRight') p.x += step / W;
+      else if (e.key === 'ArrowUp') p.y -= step / H; else if (e.key === 'ArrowDown') p.y += step / H;
+      else if (e.key === '+' || e.key === '=') p.scale *= 1.05; else if (e.key === '-') p.scale /= 1.05;
+      else if (e.key === '[') p.rotate -= step; else if (e.key === ']') p.rotate += step;
+      else if (e.key === 'Escape' || e.key === 'Enter') { this.setPlacing(false); e.preventDefault(); return; } else return;
+      e.preventDefault(); this.setPlace(p);
+    });
+  }
+
+  setPlacing(on) {
+    this.placing = on;
+    if (on && this.view.tab !== 'source') this.showTab('source');
+    const c = $('.canvas', this.el);
+    $('.place-bar', this.el).hidden = !on;
+    $('.place-btn', this.el).setAttribute('aria-expanded', String(on)); $('.place-panel', this.el).classList.toggle('open', on);
+    c.tabIndex = on ? 0 : -1;
+    if (!on) { c.style.cursor = ''; c.classList.remove('placing'); this.placeDragging = false; }
+    c.setAttribute('aria-label', on ? 'Move & scale: drag to move, scroll or pinch to scale, arrow keys to nudge' : 'Animation preview');
+    this.applyPlace(); this.draw();
+    if (on) c.focus({ preventScroll: true });
+  }
+
+  /** @param live while dragging: redraw only, the estimate and stale files wait for the drop */
+  setPlace(p, live = false) {
+    this.place = normPlace(p);
+    this.applyPlace(); this.draw();
+    if (!live) this.placeChanged();
+  }
+
+  placeChanged() {
+    this.markDirty();
+    if (this.status === 'done') this.status = 'ready'; // results are now stale
+    this.update(); this.queueEstimate();
+  }
+
+  applyPlace() {
+    const p = this.place; const el = this.el; const pct = Math.round(p.scale * 100);
+    const r = $('.place-scale', el); r.value = String(Math.min(Number(r.max), Math.max(Number(r.min), pct)));
+    r.style.setProperty('--v', `${((Number(r.value) - r.min) / (r.max - r.min)) * 100}%`);
+    $('.place-val', el).textContent = `${pct}%`;
+    const rr = $('.place-rotate', el); rr.value = String(Math.round(p.rotate));
+    rr.style.setProperty('--v', `${((Number(rr.value) + 180) / 360) * 100}%`);
+    $('.place-rot-val', el).textContent = `${Math.round(p.rotate * 10) / 10}°`;
+    const g = this.frame1x();
+    $('.place-pos', el).textContent = g ? `X ${Math.round(p.x * g[0])} · Y ${Math.round(p.y * g[1])} px` : '';
+    const changed = !isIdentityPlace(p);
+    $('.place-btn', el).classList.toggle('changed', changed);
+    $('.place-sum', el).textContent = changed ? `${pct}%${g ? ` · X ${Math.round(p.x * g[0])} · Y ${Math.round(p.y * g[1])} px` : ''}${p.rotate ? ` · ${Math.round(p.rotate * 10) / 10}°` : ''}` : 'As fitted, centred';
+    $('.place-reset', el).disabled = !changed;
   }
 
   counter(i, n) {
@@ -876,6 +1134,7 @@ class Card {
     const canvas = $('.canvas', el); const img = $('.out-img', el); const lc = $('.lottie-canvas', el); const msg = $('.stage-msg', el);
     const play = $('.play', el); const scrub = $('.scrub', el);
     this.togglePlay(false);
+    if (name !== 'source' && this.placing) this.setPlacing(false); // a finished file can't be moved, only the frames
     this.dotLottie?.destroy?.(); this.dotLottie = null;
     canvas.hidden = true; img.hidden = true; lc.hidden = true; msg.hidden = true;
     play.disabled = false; scrub.disabled = false;
@@ -936,7 +1195,7 @@ class Card {
       name: this.name, fps: s.fps, loop_count: s.loop_count, quality: s.quality, effort: s.effort, formats: s.formats,
       width: s.width, height: s.height, scale_pct: s.scale_pct, fit: s.fit, background: s.flatten ? s.background : null,
       max_colors: s.max_colors, dither: s.dither, delta: s.delta, dedupe: s.dedupe, reverse: s.reverse, pingpong: s.pingpong,
-      target_kb: s.target_kb, lottie_image: s.lottie_image, sizes: this.extraFactors(),
+      target_kb: s.target_kb, lottie_image: s.lottie_image, sizes: this.extraFactors(), place: this.place,
       // name files @2x/@3x when sizes come only from the density chips
       base_density: s.densities?.length && !parseSizes(s.sizes).length ? (s.base_density || 1) : null,
     };

@@ -657,7 +657,12 @@ async fn estimate(State(st): State<Arc<AppState>>, mut mp: Multipart) -> ApiResu
         std::panic::catch_unwind(AssertUnwindSafe(|| {
             let quiet = |_: f32, _: &str| {};
             let full = janimate_core::render(&files, &settings, &quiet)?;
-            let half = if n >= 4 { Some(janimate_core::render(&files[..n / 2], &settings, &quiet)?) } else { None };
+            // With every frame in the sample the size is already exact.
+            let half = if n >= 4 && total > n {
+                Some(janimate_core::render(&files[..n / 2], &settings, &quiet)?)
+            } else {
+                None
+            };
             Ok::<_, janimate_core::Error>((full, half))
         }))
     })
