@@ -2041,6 +2041,17 @@ img.app-logo { object-fit: contain; }
 .place-scale::-moz-range-thumb { width: var(--sl-thumb); height: var(--sl-thumb); border-radius: 50%; box-sizing: border-box; background: var(--accent); border: 4px solid var(--surface); box-shadow: 0 0 0 1.5px var(--accent); }
 .place-scale:focus-visible { outline: none; }
 .place-scale:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1.5px var(--accent), var(--focus); }
+.place-rotate { -webkit-appearance: none; appearance: none; height: 24px; min-height: 24px; background: transparent; cursor: pointer; }
+.place-rotate::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--primary) 0 var(--v, 0%), var(--sl-track) var(--v, 0%)); }
+.place-rotate::-moz-range-track { height: 4px; border-radius: 2px; background: var(--sl-track); }
+.place-rotate::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--primary); }
+.place-rotate::-webkit-slider-thumb {
+  -webkit-appearance: none; width: var(--sl-thumb); height: var(--sl-thumb); margin-top: -8px; border-radius: 50%; box-sizing: border-box;
+  background: var(--accent); border: 4px solid var(--surface); box-shadow: 0 0 0 1.5px var(--accent);
+}
+.place-rotate::-moz-range-thumb { width: var(--sl-thumb); height: var(--sl-thumb); border-radius: 50%; box-sizing: border-box; background: var(--accent); border: 4px solid var(--surface); box-shadow: 0 0 0 1.5px var(--accent); }
+.place-rotate:focus-visible { outline: none; }
+.place-rotate:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1.5px var(--accent), var(--focus); }
 @media (max-width: 640px) { .place-bar { grid-template-columns: auto minmax(0, 1fr) auto; padding: var(--s3); } .place-pos { grid-column: 1 / -1; } }
 .place-bar { grid-template-columns: auto minmax(120px, 1fr) auto auto auto; border: 1px solid var(--border); border-radius: var(--r-lg); margin-top: var(--s3); }
 .place-actions { grid-column: auto; }
@@ -2071,3 +2082,6 @@ img.app-logo { object-fit: contain; }
 .place-btn .place-title { white-space: nowrap; }
 .place-btn .place-sum { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .place-panel.open .place-btn .place-sum { visibility: hidden; }
+
+.place-rot-val { font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; font-weight: var(--fw-semi); }
+.place-btn > svg:first-child { flex: none; width: 16px; height: 16px; }

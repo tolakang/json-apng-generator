@@ -66,25 +66,29 @@ pub struct Place {
     pub scale: f32,
     pub x: f32,
     pub y: f32,
+    /// Clockwise, in degrees (-180..=180), around the picture's centre.
+    pub rotate: f32,
 }
 
 impl Default for Place {
     fn default() -> Self {
-        Place { scale: 1.0, x: 0.0, y: 0.0 }
+        Place { scale: 1.0, x: 0.0, y: 0.0, rotate: 0.0 }
     }
 }
 
 impl Place {
     pub fn is_identity(&self) -> bool {
-        (self.scale - 1.0).abs() < 1e-4 && self.x.abs() < 1e-5 && self.y.abs() < 1e-5
+        (self.scale - 1.0).abs() < 1e-4 && self.x.abs() < 1e-5 && self.y.abs() < 1e-5 && self.rotate.abs() < 1e-3
     }
 
     fn normalized(self) -> Place {
         let fin = |v: f32, d: f32| if v.is_finite() { v } else { d };
+        let r = fin(self.rotate, 0.0).rem_euclid(360.0);
         Place {
             scale: fin(self.scale, 1.0).clamp(0.05, 20.0),
             x: fin(self.x, 0.0).clamp(-2.0, 2.0),
             y: fin(self.y, 0.0).clamp(-2.0, 2.0),
+            rotate: if r > 180.0 { r - 360.0 } else { r },
         }
     }
 }

@@ -22,7 +22,7 @@ export const ICONS = [
     ['eye', 'Preview a frame'], ['replace', 'Replace a frame'], ['reset-order', 'Reset frame order'], ['trash', 'Delete'], ['plus', 'Add, zoom in'],
   ]],
   ['Preview', [
-    ['play', 'Play'], ['pause', 'Pause'], ['loop', 'Loop'], ['minus', 'Zoom out'], ['fit-screen', 'Fit to box'], ['move', 'Move & scale'],
+    ['play', 'Play'], ['pause', 'Pause'], ['loop', 'Loop'], ['minus', 'Zoom out'], ['fit-screen', 'Fit to box'], ['move', 'Move, scale & rotate'],
     ['checker', 'Checkerboard background'], ['download', 'Download'],
   ]],
   ['Settings', [

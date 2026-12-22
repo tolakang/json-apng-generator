@@ -45,9 +45,10 @@ const ESTIMATE_SAMPLE = 10;
 /** Move & scale of a card: scale around the centre, x/y as fractions of the output size. */
 const normPlace = (p) => {
   const n = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
-  return { scale: Math.min(20, Math.max(0.05, n(p?.scale, 1))), x: Math.min(2, Math.max(-2, n(p?.x, 0))), y: Math.min(2, Math.max(-2, n(p?.y, 0))) };
+  let r = ((n(p?.rotate, 0) % 360) + 360) % 360; if (r > 180) r -= 360;
+  return { scale: Math.min(20, Math.max(0.05, n(p?.scale, 1))), x: Math.min(2, Math.max(-2, n(p?.x, 0))), y: Math.min(2, Math.max(-2, n(p?.y, 0))), rotate: Math.round(r * 10) / 10 };
 };
-const isIdentityPlace = (p) => Math.abs(p.scale - 1) < 1e-4 && Math.abs(p.x) < 1e-5 && Math.abs(p.y) < 1e-5;
+const isIdentityPlace = (p) => Math.abs(p.scale - 1) < 1e-4 && Math.abs(p.x) < 1e-5 && Math.abs(p.y) < 1e-5 && Math.abs(p.rotate || 0) < 1e-3;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let info = { max_jobs: 2, auth_required: false, max_upload_mb: 200 };
@@ -786,74 +787,149 @@ class Card {
   }
 
   /**
-   * Source frames as they will be exported: fitted into the output size, then moved and scaled.
-   * While Move & scale is on, a margin around the frame shows the parts that will be cut off, dimmed.
+   * Source frames as they will be exported: fitted into the output size, then moved, scaled and rotated.
+   * While Move & scale is on, a margin around the frame shows the parts that will be cut off (dimmed), the
+   * export frame gets a label like "@1x · 750 × 1624", and the picture gets a box with scale and rotate handles.
    */
   drawPlaced(c, ctx, im) {
     const out = this.outSize(); if (!out) return false;
     const [W, H] = out; const sw = im.naturalWidth || im.width; const sh = im.naturalHeight || im.height;
     if (!sw || !sh) return false;
     const adjusting = this.placing;
-    const mx = adjusting ? Math.round(W * 0.3) : 0; const my = adjusting ? Math.round(H * 0.3) : 0;
-    const cw = W + 2 * mx; const ch = H + 2 * my;
-    if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; if (this.zoom !== 'fit') this.applyZoom(); }
-    c.classList.toggle('placing', !!adjusting);
-    ctx.clearRect(0, 0, cw, ch);
     const fit = this.settings.fit || 'contain';
     const k0 = fit === 'cover' ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh);
     let [rw, rh] = fit === 'stretch' ? [W, H] : [sw * k0, sh * k0];
     const p = this.place; rw *= p.scale; rh *= p.scale;
-    const rx = mx + W / 2 + p.x * W - rw / 2; const ry = my + H / 2 + p.y * H - rh / 2;
+    // The margin grows so the picture's box and its handles stay reachable (fixed while dragging, so the
+    // pointer maths does not shift under the finger), up to 1.5× the frame.
+    let mx = 0;
+    if (adjusting) {
+      if (this.placeDragging && this.placeGeom) mx = this.placeGeom.mx;
+      else {
+        const t = (p.rotate * Math.PI) / 180; const ex = Math.abs(rw * Math.cos(t)) / 2 + Math.abs(rh * Math.sin(t)) / 2;
+        const ey = Math.abs(rw * Math.sin(t)) / 2 + Math.abs(rh * Math.cos(t)) / 2;
+        const need = Math.max(Math.abs(p.x * W) + ex - W / 2, Math.abs(p.y * H) + ey - H / 2) * 1.15 + 0.08 * Math.max(W, H);
+        mx = Math.round(Math.min(1.5 * Math.max(W, H), Math.max(0.3 * Math.max(W, H), need)));
+      }
+    }
+    const my = mx;
+    const cw = W + 2 * mx; const ch = H + 2 * my;
+    if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; if (this.zoom !== 'fit') this.applyZoom(); }
+    c.classList.toggle('placing', !!adjusting);
+    ctx.clearRect(0, 0, cw, ch);
+    const C = { x: mx + W / 2 + p.x * W, y: my + H / 2 + p.y * H }; const th = (p.rotate * Math.PI) / 180;
     if (this.settings.flatten) { ctx.fillStyle = this.settings.background; ctx.fillRect(mx, my, W, H); }
     ctx.save();
     if (!adjusting) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); }
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(im, rx, ry, rw, rh);
+    ctx.translate(C.x, C.y); ctx.rotate(th); ctx.drawImage(im, -rw / 2, -rh / 2, rw, rh);
     ctx.restore();
-    if (adjusting) {
-      // dim everything outside the export frame, then outline the frame in the brand colour
-      ctx.save();
-      ctx.fillStyle = 'rgba(12, 12, 14, 0.55)';
-      ctx.beginPath(); ctx.rect(0, 0, cw, ch); ctx.rect(mx, my, W, H); ctx.fill('evenodd');
-      const lw = Math.max(2, Math.round(Math.max(cw, ch) / 300));
-      ctx.strokeStyle = getComputedStyle(this.el).getPropertyValue('--accent').trim() || '#ff5a1f';
-      ctx.lineWidth = lw; ctx.strokeRect(mx - lw / 2, my - lw / 2, W + lw, H + lw);
-      ctx.restore();
+    const r = cw / (c.getBoundingClientRect().width || cw); // canvas pixels per screen pixel
+    this.placeGeom = { mx, my, W, H, C, rw, rh, th, r };
+    if (!adjusting) return true;
+    const accent = getComputedStyle(this.el).getPropertyValue('--accent').trim() || '#ff5a1f';
+    ctx.save();
+    // dim everything outside the export frame, then outline the frame in the brand colour
+    ctx.fillStyle = 'rgba(12, 12, 14, 0.55)';
+    ctx.beginPath(); ctx.rect(0, 0, cw, ch); ctx.rect(mx, my, W, H); ctx.fill('evenodd');
+    const lw = 2 * r;
+    ctx.strokeStyle = accent; ctx.lineWidth = lw; ctx.strokeRect(mx - lw / 2, my - lw / 2, W + lw, H + lw);
+    // the picture's box: outline, corner handles (scale) and a round handle on a stem (rotate)
+    // drawn in the text colour with a light halo, so it reads apart from the orange export frame on any background
+    ctx.translate(C.x, C.y); ctx.rotate(th);
+    const ink = getComputedStyle(this.el).getPropertyValue('--primary').trim() || '#111';
+    const halo = getComputedStyle(this.el).getPropertyValue('--surface').trim() || '#fff';
+    const stem = 26 * r; const hs = 10 * r;
+    const box = () => {
+      ctx.strokeRect(-rw / 2, -rh / 2, rw, rh);
+      ctx.beginPath(); ctx.moveTo(0, -rh / 2); ctx.lineTo(0, -rh / 2 - stem + 6 * r); ctx.stroke();
+    };
+    ctx.strokeStyle = halo; ctx.lineWidth = 4 * r; box();
+    ctx.strokeStyle = ink; ctx.lineWidth = 1.5 * r; box();
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(0, -rh / 2 - stem, 6 * r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      ctx.fillRect((sx * rw) / 2 - hs / 2, (sy * rh) / 2 - hs / 2, hs, hs); ctx.strokeRect((sx * rw) / 2 - hs / 2, (sy * rh) / 2 - hs / 2, hs, hs);
     }
-    this.placeGeom = { mx, my, W, H };
+    ctx.restore();
+    ctx.save();
+    // frame label above its top-left corner
+    const dens = this.settings.densities?.length && !parseSizes(this.settings.sizes).length ? this.settings.base_density || 1 : 1;
+    const text = `@${+dens.toFixed(2)}x · ${W} × ${H}`;
+    ctx.font = `600 ${12 * r}px ${getComputedStyle(this.el).fontFamily}`;
+    const tw = ctx.measureText(text).width; const ph = 20 * r; const py = Math.max(0, my - ph - 6 * r);
+    ctx.fillStyle = accent; ctx.beginPath(); ctx.roundRect?.(mx - lw, py, tw + 16 * r, ph, 5 * r); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(text, mx - lw + 8 * r, py + ph / 2 + 0.5 * r);
+    ctx.restore();
     return true;
   }
 
-  /* --- Move & scale: drag to move, wheel / pinch / slider to scale; used by the export --- */
+  /* --- Move & scale: drag inside to move, corners to scale, the round handle to rotate; used by the export --- */
   wirePlace() {
-    const el = this.el; const c = $('.canvas', el); const bar = $('.place-bar', el);
-    const ptrs = new Map(); let start = null;
-    const ratio = () => c.width / (c.getBoundingClientRect().width || c.width);
+    const el = this.el; const c = $('.canvas', el);
+    const ptrs = new Map(); let drag = null;
+    const toCanvas = (e) => { const b = c.getBoundingClientRect(); const r = c.width / (b.width || c.width); return { x: (e.clientX - b.left) * r, y: (e.clientY - b.top) * r }; };
+    const local = (P, g) => { const dx = P.x - g.C.x; const dy = P.y - g.C.y; return { x: dx * Math.cos(g.th) + dy * Math.sin(g.th), y: -dx * Math.sin(g.th) + dy * Math.cos(g.th) }; };
+    const world = (L, g, C = g.C) => ({ x: C.x + L.x * Math.cos(g.th) - L.y * Math.sin(g.th), y: C.y + L.x * Math.sin(g.th) + L.y * Math.cos(g.th) });
+    const hit = (P) => {
+      const g = this.placeGeom; if (!g) return { kind: 'move' };
+      const L = local(P, g); const near = 12 * g.r;
+      if (Math.hypot(L.x, L.y + g.rh / 2 + 26 * g.r) < near) return { kind: 'rotate' };
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) if (Math.hypot(L.x - (sx * g.rw) / 2, L.y - (sy * g.rh) / 2) < near) return { kind: 'corner', sx, sy };
+      return { kind: 'move' };
+    };
+    const cursor = (h) => (h.kind === 'rotate' ? 'crosshair' : h.kind === 'corner' ? (h.sx * h.sy > 0 ? 'nwse-resize' : 'nesw-resize') : 'move');
     $('.place-btn', el).onclick = () => this.setPlacing(!this.placing);
     $('.place-done', el).onclick = () => this.setPlacing(false);
-    $('.place-reset', el).onclick = () => this.setPlace({ scale: 1, x: 0, y: 0 });
+    $('.place-reset', el).onclick = () => this.setPlace({ scale: 1, x: 0, y: 0, rotate: 0 });
     $('.place-center', el).onclick = () => this.setPlace({ ...this.place, x: 0, y: 0 });
-    $('.place-scale', bar).oninput = (e) => this.setPlace({ ...this.place, scale: Number(e.target.value) / 100 });
+    $('.place-scale', el).oninput = (e) => this.setPlace({ ...this.place, scale: Number(e.target.value) / 100 }, true);
+    $('.place-rotate', el).oninput = (e) => this.setPlace({ ...this.place, rotate: Number(e.target.value) }, true);
+    for (const s of ['.place-scale', '.place-rotate']) $(s, el).onchange = () => this.placeChanged();
     c.addEventListener('pointerdown', (e) => {
-      if (!this.placing) return;
-      c.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-      start = { place: { ...this.place }, ptrs: new Map(ptrs) };
-      e.preventDefault();
+      if (!this.placing || !this.placeGeom) return;
+      c.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, toCanvas(e)); e.preventDefault();
+      this.placeDragging = true;
+      const g = { ...this.placeGeom }; const P = toCanvas(e);
+      if (ptrs.size >= 2) { const [a, b] = [...ptrs.values()]; drag = { kind: 'pinch', place: { ...this.place }, d0: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; return; }
+      const h = hit(P);
+      drag = { ...h, place: { ...this.place }, g, P0: P };
+      if (h.kind === 'corner') {
+        drag.A = world({ x: (-h.sx * g.rw) / 2, y: (-h.sy * g.rh) / 2 }, g);
+        const D = world({ x: (h.sx * g.rw) / 2, y: (h.sy * g.rh) / 2 }, g);
+        drag.len0 = Math.hypot(D.x - drag.A.x, D.y - drag.A.y) || 1; drag.u = { x: (D.x - drag.A.x) / drag.len0, y: (D.y - drag.A.y) / drag.len0 };
+      }
+      if (h.kind === 'rotate') drag.a0 = Math.atan2(P.y - g.C.y, P.x - g.C.x);
     });
     c.addEventListener('pointermove', (e) => {
-      if (!this.placing || !ptrs.has(e.pointerId) || !start || !this.placeGeom) return;
-      ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-      const { W, H } = this.placeGeom; const r = ratio();
-      const ids = [...start.ptrs.keys()].filter((id) => ptrs.has(id));
-      if (ids.length >= 2) {
-        const d = (m) => Math.hypot(m.get(ids[0])[0] - m.get(ids[1])[0], m.get(ids[0])[1] - m.get(ids[1])[1]) || 1;
-        this.setPlace({ ...start.place, scale: start.place.scale * (d(ptrs) / d(start.ptrs)) }, true);
-      } else if (ids.length === 1) {
-        const [x0, y0] = start.ptrs.get(ids[0]); const [x1, y1] = ptrs.get(ids[0]);
-        this.setPlace({ ...start.place, x: start.place.x + ((x1 - x0) * r) / W, y: start.place.y + ((y1 - y0) * r) / H }, true);
+      if (!this.placing) return;
+      const P = toCanvas(e);
+      if (!drag || !ptrs.has(e.pointerId)) { c.style.cursor = cursor(hit(P)); return; }
+      ptrs.set(e.pointerId, P);
+      const { W, H, mx, my } = drag.g || this.placeGeom; const st = drag.place;
+      if (drag.kind === 'pinch') {
+        const [a, b] = [...ptrs.values()]; if (!b) return;
+        this.setPlace({ ...st, scale: st.scale * ((Math.hypot(a.x - b.x, a.y - b.y) || 1) / drag.d0) }, true);
+      } else if (drag.kind === 'move') {
+        this.setPlace({ ...st, x: st.x + (P.x - drag.P0.x) / W, y: st.y + (P.y - drag.P0.y) / H }, true);
+      } else if (drag.kind === 'corner') {
+        // the opposite corner stays put; proportions are kept
+        const len = Math.max(drag.len0 * 0.02, (P.x - drag.A.x) * drag.u.x + (P.y - drag.A.y) * drag.u.y);
+        const Cn = { x: drag.A.x + (drag.u.x * len) / 2, y: drag.A.y + (drag.u.y * len) / 2 };
+        this.setPlace({ ...st, scale: (st.scale * len) / drag.len0, x: (Cn.x - mx - W / 2) / W, y: (Cn.y - my - H / 2) / H }, true);
+      } else if (drag.kind === 'rotate') {
+        const a = Math.atan2(P.y - drag.g.C.y, P.x - drag.g.C.x);
+        let deg = st.rotate + ((a - drag.a0) * 180) / Math.PI;
+        if (e.shiftKey) deg = Math.round(deg / 15) * 15; // Shift snaps to 15°
+        this.setPlace({ ...st, rotate: deg }, true);
       }
     });
-    const up = (e) => { if (!ptrs.delete(e.pointerId)) return; start = { place: { ...this.place }, ptrs: new Map(ptrs) }; if (!ptrs.size) this.placeChanged(); };
+    const up = (e) => {
+      if (!ptrs.delete(e.pointerId)) return;
+      if (!ptrs.size) { drag = null; this.placeDragging = false; this.draw(); this.placeChanged(); } else if (drag?.kind === 'pinch') {
+        const [P] = [...ptrs.values()]; drag = { kind: 'move', place: { ...this.place }, g: { ...this.placeGeom }, P0: P };
+      }
+    };
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
     c.addEventListener('wheel', (e) => {
       if (!this.placing) return;
@@ -866,6 +942,7 @@ class Card {
       if (e.key === 'ArrowLeft') p.x -= step / W; else if (e.key === 'ArrowRight') p.x += step / W;
       else if (e.key === 'ArrowUp') p.y -= step / H; else if (e.key === 'ArrowDown') p.y += step / H;
       else if (e.key === '+' || e.key === '=') p.scale *= 1.05; else if (e.key === '-') p.scale /= 1.05;
+      else if (e.key === '[') p.rotate -= step; else if (e.key === ']') p.rotate += step;
       else if (e.key === 'Escape' || e.key === 'Enter') { this.setPlacing(false); e.preventDefault(); return; } else return;
       e.preventDefault(); this.setPlace(p);
     });
@@ -901,11 +978,14 @@ class Card {
     const r = $('.place-scale', el); r.value = String(Math.min(Number(r.max), Math.max(Number(r.min), pct)));
     r.style.setProperty('--v', `${((Number(r.value) - r.min) / (r.max - r.min)) * 100}%`);
     $('.place-val', el).textContent = `${pct}%`;
+    const rr = $('.place-rotate', el); rr.value = String(Math.round(p.rotate));
+    rr.style.setProperty('--v', `${((Number(rr.value) + 180) / 360) * 100}%`);
+    $('.place-rot-val', el).textContent = `${Math.round(p.rotate * 10) / 10}°`;
     const g = this.outSize();
     $('.place-pos', el).textContent = g ? `X ${Math.round(p.x * g[0])} · Y ${Math.round(p.y * g[1])} px` : '';
     const changed = !isIdentityPlace(p);
     $('.place-btn', el).classList.toggle('changed', changed);
-    $('.place-sum', el).textContent = changed ? `${pct}%${g ? ` · X ${Math.round(p.x * g[0])} · Y ${Math.round(p.y * g[1])} px` : ''}` : 'As fitted, centred';
+    $('.place-sum', el).textContent = changed ? `${pct}%${g ? ` · X ${Math.round(p.x * g[0])} · Y ${Math.round(p.y * g[1])} px` : ''}${p.rotate ? ` · ${Math.round(p.rotate * 10) / 10}°` : ''}` : 'As fitted, centred';
     $('.place-reset', el).disabled = !changed;
   }
 

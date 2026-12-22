@@ -132,6 +132,23 @@ def main():
             # Move & scale: opens under the preview, the slider changes the summary, and the export request carries it
             card.locator(".place-btn").click()
             check("Move & scale panel opens", card.locator(".place-bar").is_visible() and card.locator(".place-btn").get_attribute("aria-expanded") == "true")
+            # handles: drag the top-left corner out (scales up, bottom-right corner stays), then the round handle (rotates)
+            cv = card.locator(".stage .canvas"); m = round(256 * 0.3)
+
+            def to_screen(x, y):
+                cv.scroll_into_view_if_needed(); bb = cv.bounding_box(); r = int(cv.get_attribute("width")) / bb["width"]
+                return bb["x"] + x / r, bb["y"] + y / r
+
+            r = int(cv.get_attribute("width")) / cv.bounding_box()["width"]
+            page.mouse.move(*to_screen(m, m)); page.mouse.down(); page.mouse.move(*to_screen(m - 40 * r, m - 40 * r), steps=4); page.mouse.up()
+            grown = int(card.locator(".place-val").inner_text().rstrip("%"))
+            check("corner handle scales the picture", 115 < grown < 150, f"{grown}%")
+            card.locator(".place-reset").click()
+            hx, hy = to_screen(m + 128, m - 26 * r)
+            page.mouse.move(hx, hy); page.mouse.down(); page.mouse.move(hx + 80, hy + 40, steps=4); page.mouse.up()
+            rot = card.locator(".place-rot-val").inner_text()
+            check("round handle rotates the picture", 10 < float(rot.rstrip("°")) < 90, rot)
+            card.locator(".place-reset").click()
             card.locator(".place-scale").fill("50")
             card.locator(".stage .canvas").focus()
             page.keyboard.press("ArrowRight")

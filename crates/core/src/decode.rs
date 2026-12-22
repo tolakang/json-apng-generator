@@ -146,6 +146,7 @@ pub fn render_svg(bytes: &[u8], w: u32, h: u32, fit: Fit, place: Place) -> Resul
     let transform = transform
         .post_translate(-cw / 2.0, -ch / 2.0)
         .post_scale(place.scale, place.scale)
+        .post_rotate(place.rotate)
         .post_translate(cw / 2.0 + place.x * cw, ch / 2.0 + place.y * ch);
     let mut pixmap = tiny_skia::Pixmap::new(w, h).ok_or_else(|| Error::Invalid("bad canvas size".into()))?;
     resvg::render(&tree, transform, &mut pixmap.as_mut());

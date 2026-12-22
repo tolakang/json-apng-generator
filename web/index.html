@@ -320,18 +320,21 @@
               </div>
             </div>
             <div class="place-panel">
-              <button type="button" class="place-btn" aria-expanded="false" title="Move and scale the animation inside the export frame"><svg data-icon="move" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><span class="place-title">Move &amp; scale</span><span class="place-sum">As fitted, centred</span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
-              <div class="place-bar" hidden role="group" aria-label="Move and scale">
+              <button type="button" class="place-btn" aria-expanded="false" title="Move, scale and rotate the animation inside the export frame"><svg data-icon="move" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><span class="place-title">Move, scale &amp; rotate</span><span class="place-sum">As fitted, centred</span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+              <div class="place-bar" hidden role="group" aria-label="Move, scale and rotate">
                 <span class="flabel">Scale</span>
                 <input type="range" class="place-scale" min="10" max="400" step="1" value="100" aria-label="Scale in percent">
                 <output class="place-val">100%</output>
+                <span class="flabel">Rotate</span>
+                <input type="range" class="place-rotate" min="-180" max="180" step="1" value="0" aria-label="Rotate in degrees">
+                <output class="place-rot-val">0°</output>
                 <small class="place-pos"></small>
                 <span class="place-actions">
                   <button type="button" class="btn small ghost place-center">Center</button>
                   <button type="button" class="btn small ghost place-reset" disabled>Reset</button>
                   <button type="button" class="btn small primary place-done">Done</button>
                 </span>
-                <small class="hint place-hint">Drag the picture to move it. Scroll, pinch or use the slider to scale. Arrow keys nudge it 1 px (Shift: 10 px). Parts outside the orange frame are cut off.</small>
+                <small class="hint place-hint">Drag the picture to move it, a corner to scale it, or the round handle to rotate it (hold Shift for 15° steps). Scroll or pinch also scales. Arrow keys nudge it 1 px (Shift: 10 px). Parts outside the orange frame are cut off.</small>
               </div>
             </div>
           </div>
