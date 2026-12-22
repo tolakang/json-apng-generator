@@ -172,7 +172,6 @@ pub fn try_router(cfg: Config) -> anyhow::Result<Router> {
     let limit = state.cfg.max_upload_mb * 1024 * 1024;
     let api = Router::new()
         .route("/jobs", post(create_job))
-        .route("/estimate", post(estimate))
         .route("/jobs/{id}", get(job_status).delete(delete_job))
         .route("/jobs/{id}/files/{name}", get(job_file).delete(delete_file))
         .route("/jobs/{id}/zip", get(job_zip))
@@ -591,111 +590,6 @@ async fn info(State(st): State<Arc<AppState>>) -> Json<Info> {
 #[derive(Serialize)]
 struct Created {
     id: String,
-}
-
-/// Most sample frames an estimate encodes; the client sends a few consecutive frames, not the whole set.
-const ESTIMATE_MAX_SAMPLE: usize = 12;
-
-#[derive(Serialize)]
-struct EstimateOut {
-    name: String,
-    format: janimate_core::Format,
-    width: u32,
-    height: u32,
-    /// Estimated size of the full export in bytes.
-    size: u64,
-}
-
-#[derive(Serialize)]
-struct Estimate {
-    outputs: Vec<EstimateOut>,
-    sample_frames: usize,
-    total_frames: usize,
-    ms: u64,
-}
-
-/// Rough output sizes: encode a short run of frames with the real settings, then scale up.
-/// Sizes grow with the number of frames plus a fixed part (headers, the Lottie layout), so two runs
-/// (the whole sample and its first half) give both: size(n) = fixed + per_frame × n.
-async fn estimate(State(st): State<Arc<AppState>>, mut mp: Multipart) -> ApiResult<Json<Estimate>> {
-    let mut settings = Settings::default();
-    let mut files = Vec::new();
-    let mut total = 0usize;
-    while let Some(field) = mp.next_field().await.map_err(multipart_err)? {
-        match field.name().unwrap_or("") {
-            "settings" => {
-                let text = field.text().await.map_err(multipart_err)?;
-                settings =
-                    serde_json::from_str(&text).map_err(|e| err(StatusCode::BAD_REQUEST, format!("settings: {e}")))?;
-            }
-            "total" => {
-                total = field.text().await.map_err(multipart_err)?.trim().parse().unwrap_or(0);
-            }
-            "frames" | "frames[]" => {
-                let name = field.file_name().unwrap_or("frame").to_string();
-                let bytes = field.bytes().await.map_err(multipart_err)?;
-                if !bytes.is_empty() {
-                    files.push(InputFile::new(name, bytes.to_vec()));
-                }
-            }
-            _ => {}
-        }
-    }
-    if files.is_empty() {
-        return Err(err(StatusCode::BAD_REQUEST, "no frames uploaded"));
-    }
-    if files.len() > ESTIMATE_MAX_SAMPLE {
-        return Err(err(StatusCode::BAD_REQUEST, format!("too many sample frames (max {ESTIMATE_MAX_SAMPLE})")));
-    }
-    let n = files.len();
-    let total = total.clamp(n, janimate_core::MAX_FRAMES);
-    // The size search for a target would aim the sample at the whole file's target; the client caps instead.
-    let settings = Settings { target_kb: None, ..settings.normalized() };
-    let _permit = st.sem.clone().acquire_owned().await.map_err(|_| err(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
-    let t0 = Instant::now();
-    let res = tokio::task::spawn_blocking(move || {
-        std::panic::catch_unwind(AssertUnwindSafe(|| {
-            let quiet = |_: f32, _: &str| {};
-            let full = janimate_core::render(&files, &settings, &quiet)?;
-            // With every frame in the sample the size is already exact.
-            let half = if n >= 4 && total > n {
-                Some(janimate_core::render(&files[..n / 2], &settings, &quiet)?)
-            } else {
-                None
-            };
-            Ok::<_, janimate_core::Error>((full, half))
-        }))
-    })
-    .await;
-    let (full, half) = match res {
-        Ok(Ok(Ok(r))) => r,
-        Ok(Ok(Err(e))) => return Err(err(StatusCode::BAD_REQUEST, e.to_string())),
-        _ => return Err(err(StatusCode::INTERNAL_SERVER_ERROR, "internal error while estimating")),
-    };
-    let outputs = full
-        .outputs
-        .iter()
-        .enumerate()
-        .map(|(i, o)| {
-            let (sn, sz) = (n as f64, o.size as f64);
-            let (fixed, per) = match half.as_ref().and_then(|h| h.outputs.get(i)) {
-                Some(h) if h.format == o.format => {
-                    let hn = (n / 2) as f64;
-                    let per = ((sz - h.size as f64) / (sn - hn)).max(0.0);
-                    ((sz - per * sn).clamp(0.0, sz), per)
-                }
-                _ => (0.0, sz / sn),
-            };
-            EstimateOut {
-                name: o.name.clone(),
-                format: o.format,
-                width: o.width,
-                height: o.height,
-                size: (fixed + per * total as f64).round() as u64,
-            }
-        })
-        .collect();
-    Ok(Json(Estimate { outputs, sample_frames: n, total_frames: total, ms: t0.elapsed().as_millis() as u64 }))
 }
 
 async fn create_job(

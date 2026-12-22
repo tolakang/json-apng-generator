@@ -103,25 +103,27 @@ def main():
             expect(card.locator(".thumb")).to_have_count(len(BALL))
             check("drop zone opens file chooser from keyboard", True)
             check("card name taken from files", card.locator(".name").input_value() == "ball", card.locator(".name").input_value())
-            # size estimate: nothing is sent until the button is pressed; a change only marks the numbers as old
-            est = card.locator(".est"); asked = []
-            page.on("request", lambda q: asked.append(q.url) if q.url.endswith("/api/estimate") else None)
+            # size estimate: only from the button, worked out in the browser; a change only marks the numbers as old
+            est = card.locator(".est"); asked = []; workers = []
+            on_req = lambda q: asked.append(q.url) if "/api/" in q.url else None
+            page.on("request", on_req); page.on("worker", lambda w: workers.append(w.url))
             card.locator('[data-effort="1"]').click(); card.locator('[data-effort="2"]').click()
-            page.wait_for_timeout(1500)
-            check("no size estimate until asked", not asked and est.locator(".est-list li").count() == 0 and "Estimate sizes" in est.inner_text(), est.inner_text())
+            page.wait_for_timeout(1200)
+            check("no size estimate until asked", not workers and est.locator(".est-list li").count() == 0 and "Estimate sizes" in est.inner_text(), est.inner_text())
             est.locator(".est-btn").click()
-            est.locator(".est-list li.est-total").wait_for(timeout=60000)
+            est.locator(".est-list li.est-total").wait_for(timeout=20000)
             rows = est.locator(".est-list li:not(.est-total)")
             check("size estimate lists each output", rows.count() == len(card.locator("input[name=fmt]:checked").all()), est.inner_text()[:120])
+            check("size estimate asks nothing of the server", not asked and len(workers) == 1, f"{asked} {workers}")
             card.locator('[data-effort="1"]').click()
-            page.wait_for_timeout(1500)
-            check("a change marks the estimate as old and sends nothing", len(asked) == 1 and "Outdated" in est.inner_text() and "Estimate again" in est.inner_text(), f"{len(asked)} {est.inner_text()}")
+            check("a change marks the estimate as old", len(workers) == 1 and "Outdated" in est.inner_text() and "Estimate again" in est.inner_text(), est.inner_text())
             card.locator('[data-effort="2"]').click()
             check("undoing the change makes it current again", "Outdated" not in est.inner_text())
-            card.locator('[data-effort="1"]').click(); est.locator(".est-btn").click()
-            expect(est).not_to_contain_text("Outdated"); expect(est.locator(".est-btn")).to_be_enabled(timeout=60000)
-            check("Estimate again refreshes it", len(asked) == 2 and "~" in est.inner_text() and "Outdated" not in est.inner_text(), est.inner_text()[-90:])
-            card.locator('[data-effort="2"]').click()
+            # Cancel: shown only while it runs, and leaves the button ready again
+            check("no Cancel when nothing runs", est.locator(".est-cancel").is_hidden())
+            page.evaluate("() => { document.querySelector('.est-btn').click(); window.__c = !document.querySelector('.est-cancel').hidden; document.querySelector('.est-cancel').click(); }")
+            check("Cancel stops the estimate", page.evaluate("window.__c") and est.locator(".est-btn").is_enabled() and est.locator(".est-cancel").is_hidden() and "Estimating" not in est.inner_text(), est.inner_text())
+            page.remove_listener("request", on_req)
 
             # Reset order: shown only after dragging, puts frames back in import order; marks show in the list view too
             check("Reset order hidden before any dragging", not card.locator(".reset-order").is_visible())
@@ -233,6 +235,41 @@ def main():
             check("custom scale becomes a chip", card.locator(".chip.custom").all_inner_texts() == ["0.5x"], str(card.locator(".chip.custom").all_inner_texts()))
             card.locator(".chip.custom").click()
             check("clicking the custom chip takes it off", card.locator(".chip.custom").count() == 0)
+            # sizes in pixels, typed or picked, and the main size switched off
+            cap = card.locator(".size-caption"); main = card.locator("[data-density='1']"); add = card.locator(".size-add-input")
+            main.click()
+            check("the only size can't be switched off", main.get_attribute("aria-pressed") == "true" and "Keep at least one" in cap.inner_text(), cap.inner_text())
+            add.fill("90"); add.press("Enter")
+            check("a bare number as a scale explains itself", "Width or Height" in cap.inner_text() and card.locator(".chip.custom").count() == 0, cap.inner_text())
+            add.fill("W90"); add.press("Enter")
+            check("W90 becomes a 90 px wide size", card.locator(".chip.custom").all_inner_texts() == ["W 90 px"] and "90 × 90" in cap.inner_text(), cap.inner_text())
+            card.locator("[data-size-unit='h']").click(); add.fill("64"); add.press("Enter")
+            check("Height px takes a bare number", "H 64 px" in card.locator(".chip.custom").all_inner_texts() and "64 × 64" in cap.inner_text(), cap.inner_text())
+            main.click()
+            check("@1x can be switched off", main.get_attribute("aria-pressed") == "false" and "256" not in cap.inner_text(), cap.inner_text())
+            sent = page.evaluate("JSON.parse(localStorage.getItem('janimate:last-settings')).skip_main")
+            check("the choice is remembered", sent is True)
+            with page.expect_request(lambda q: q.url.endswith("/api/jobs") and q.method == "POST"):
+                card.locator(".generate").click()
+            expect(card.locator(".results .result").first).to_be_visible(timeout=60000)
+            page.wait_for_timeout(500)
+            files = [x.get_attribute("data-name") for x in card.locator(".results .result").all()]
+            check("only the pixel sizes are exported", files and all("-90x90." in f or "-64x64." in f for f in files), str(files))
+            for _ in range(2): card.locator(".chip.custom").first.click()
+            check("@1x comes back with the last other size gone", main.get_attribute("aria-pressed") == "true" and "256 × 256" in cap.inner_text(), cap.inner_text())
+            card.locator("[data-size-unit='x']").click()
+            # zooming in: the box grows, and the controls never lie over the picture
+            low = card.locator(".stage").bounding_box()["height"]
+            for _ in range(3): card.locator(".zoom-in").click()
+            st, ct = card.locator(".stage").bounding_box(), card.locator(".controls").bounding_box()
+            check("preview grows when zoomed in, controls below it", st["height"] > low + 50 and ct["y"] >= st["y"] + st["height"] - 1, f"{low} {st} {ct}")
+            check("zoom keeps the middle in view", card.locator(".stage").evaluate("e => Math.abs(e.scrollTop + e.clientHeight / 2 - e.scrollHeight / 2) < 3 && Math.abs(e.scrollLeft + e.clientWidth / 2 - e.scrollWidth / 2) < 3"))
+            mid = "e => Math.abs(e.scrollTop + e.clientHeight / 2 - e.scrollHeight / 2) < 3 && Math.abs(e.scrollLeft + e.clientWidth / 2 - e.scrollWidth / 2) < 3"
+            card.locator(".place-btn").click(); opened = card.locator(".stage").evaluate(mid)
+            card.locator(".place-done").click()
+            check("Move, scale & rotate keeps the middle in view when zoomed", opened and card.locator(".stage").evaluate(mid))
+            card.locator(".zoom-fit").click()
+            check("Fit puts the box back", abs(card.locator(".stage").bounding_box()["height"] - low) < 1)
             check("advanced options open by default", card.locator("details.advanced").get_attribute("open") is not None)
             card.locator("input[name=flatten]").check()
             card.locator("input[name=background]").fill("#336699")

@@ -482,3 +482,16 @@ fn oversize_frames_keep_their_shape() {
     let got: Vec<_> = rep.outputs.iter().map(|o| (o.width, o.height)).collect();
     assert_eq!(got, [(205, 4096), (100, 2000)]);
 }
+
+/// Exact pixel sizes come in as factors of the main size, which itself can be left out.
+#[test]
+fn main_size_can_be_skipped() {
+    let files = inputs(&[RgbaImage::from_pixel(2000, 1000, image::Rgba([200, 30, 30, 255]))]);
+    let s = Settings { sizes: vec![90.0 / 2000.0], skip_main: true, ..settings(80, 1, vec![Format::Apng]) };
+    let r = render(&files, &s, &noop).unwrap();
+    assert_eq!(r.outputs.iter().map(|o| (o.width, o.height)).collect::<Vec<_>>(), [(90, 45)]);
+    assert!(r.outputs[0].name.ends_with("-90x45.png"), "{}", r.outputs[0].name);
+    // with no other size there is nothing to leave out
+    let only = Settings { skip_main: true, ..settings(80, 1, vec![Format::Apng]) };
+    assert_eq!(render(&files, &only, &noop).unwrap().outputs[0].width, 2000);
+}
