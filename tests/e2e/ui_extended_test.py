@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 
+from PIL import Image, ImageDraw
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -334,6 +335,27 @@ def main():
             c3.locator(".clear").click()
             garbage = os.path.join(tmp, "broken.png")
             open(garbage, "wb").write(b"this is not a png")
+            # big frames: the preview uses small copies, at the true @1x size even when the export is over the size limit
+            tall = []
+            for i in range(3):
+                im = Image.new("RGBA", (1500, 6000))
+                ImageDraw.Draw(im).rectangle([300, 600 + i * 300, 1200, 3000], fill=(230, 60, 50, 255))
+                tall.append(os.path.join(tempfile.gettempdir(), f"tall_{i}.png"))
+                im.save(tall[-1])
+            c3.locator(".file-input").set_input_files(tall)
+            expect(c3.locator(".thumb")).to_have_count(3)
+            c3.locator(".src-badge").click()
+            c3.locator(".src-menu [data-base='3']").click()
+            big = c3.locator(".stage .canvas")
+            expect(big).to_have_attribute("width", "500")
+            page.wait_for_timeout(1500)
+            c3.locator(".scrub").fill("0")
+            px = big.evaluate("c => [...c.getContext('2d').getImageData(250, 500, 1, 1).data]")
+            check("big frames preview at true @1x from small copies", big.get_attribute("height") == "2000" and px[0] > 200 and px[3] == 255, str(px))
+            check("size line says the export was shrunk", "Shrunk to fit" in c3.locator(".size-caption").inner_text(), c3.locator(".size-caption").inner_text())
+            c3.locator(".src-badge").click()
+            c3.locator(".src-menu [data-base='1']").click()
+            c3.locator(".clear").click()
             c3.locator(".file-input").set_input_files(garbage)
             c3.locator(".generate").click()
             expect(c3.locator(".pill")).to_have_text("Error", timeout=30_000)

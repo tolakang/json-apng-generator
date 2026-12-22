@@ -6,8 +6,15 @@ use image::RgbaImage;
 
 /// Compute the output canvas size from the first frame and the settings.
 pub fn canvas_size(src: (u32, u32), width: Option<u32>, height: Option<u32>, scale_pct: Option<f32>) -> (u32, u32) {
+    let (w, h) = wanted_size(src, width, height, scale_pct);
+    limit_size(w, h)
+}
+
+/// The size asked for, before the [`MAX_SIDE`] limit. Other export scales are taken from this one, so @1x of
+/// an over-limit @3x source is still a true third.
+pub fn wanted_size(src: (u32, u32), width: Option<u32>, height: Option<u32>, scale_pct: Option<f32>) -> (f64, f64) {
     let (sw, sh) = (src.0.max(1) as f64, src.1.max(1) as f64);
-    let (w, h) = match (width, height) {
+    match (width, height) {
         (Some(w), Some(h)) => (w as f64, h as f64),
         (Some(w), None) => (w as f64, (w as f64 * sh / sw).round()),
         (None, Some(h)) => ((h as f64 * sw / sh).round(), h as f64),
@@ -15,8 +22,7 @@ pub fn canvas_size(src: (u32, u32), width: Option<u32>, height: Option<u32>, sca
             let s = scale_pct.unwrap_or(100.0) as f64 / 100.0;
             ((sw * s).round(), (sh * s).round())
         }
-    };
-    limit_size(w, h)
+    }
 }
 
 /// Longest side of any output.
