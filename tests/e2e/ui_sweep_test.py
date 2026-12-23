@@ -80,9 +80,9 @@ def card_flow(pg, where, mobile):
     c.locator('input[name=width]').fill('120')
     for fit in ('cover', 'stretch', 'contain'):
         c.locator(f'.fit-pic:has(input[value={fit}])').click()
-    c.locator('.adv-grid .seg-btn:has(input[value=jpeg])').click()
+    c.locator('.lottie-row .choice:has(input[value=jpeg])').click()
     for sw in ('flatten', 'pingpong', 'reverse'):
-        c.locator(f'input[name={sw}]').check()
+        c.locator(f'.choice:has(input[name={sw}])').click()
     c.locator('input[name=max_colors]').fill('64')
     c.locator('input[name=limit_size]').check(); c.locator('input[name=target_kb]').fill('40')
     c.locator('[data-effort="3"]').click()

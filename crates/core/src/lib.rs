@@ -86,6 +86,43 @@ pub struct Timeline {
     pub durations: Vec<u32>,
 }
 
+/// Longest side of the pictures inside a Lottie when their detail is chosen automatically.
+const LOTTIE_AUTO_SIDE: f64 = 1024.0;
+
+/// Pixel size of the pictures inside a Lottie with a `w`×`h` canvas (see [`Settings::lottie_detail`]).
+pub fn lottie_picture_size(files: &[InputFile], s: &Settings, w: u32, h: u32) -> (u32, u32) {
+    let longest = w.max(h) as f64;
+    let mut k = match s.lottie_detail as f64 {
+        d if d >= 1.0 => d,
+        _ => (if s.is_lossless() { 4.0 } else { 3.0f64 }).min(LOTTIE_AUTO_SIDE / longest),
+    };
+    // Stored pixels beyond those of the source would only make the file bigger. Vector input has no such limit.
+    let source = files
+        .iter()
+        .map(|f| match decode::probe_size(&f.name, &f.bytes) {
+            Ok(_) if decode::is_svg(&f.name, &f.bytes) => 8.0,
+            Ok((sw, sh)) => {
+                let (x, y) = (sw as f64 / w as f64, sh as f64 / h as f64);
+                let most = if s.fit == Fit::Cover { x.min(y) } else { x.max(y) };
+                most / s.place.scale as f64
+            }
+            Err(_) => 1.0,
+        })
+        .fold(1.0, f64::max);
+    k = k.min(source).min(resize::MAX_SIDE / longest).max(1.0);
+    (((w as f64) * k).round() as u32, ((h as f64) * k).round() as u32)
+}
+
+/// Whether every frame, fitted inside `canvas`, covers it completely.
+fn fills(files: &[InputFile], (w, h): (u32, u32)) -> bool {
+    files.iter().all(|f| {
+        decode::probe_size(&f.name, &f.bytes).is_ok_and(|(sw, sh)| {
+            let k = (w as f64 / sw as f64).min(h as f64 / sh as f64);
+            (sw as f64 * k).round() as u32 >= w && (sh as f64 * k).round() as u32 >= h
+        })
+    })
+}
+
 /// Decode, resize/fit, flatten, reverse/ping-pong and merge identical consecutive frames.
 pub fn prepare(files: &[InputFile], s: &Settings, progress: Progress) -> Result<(Timeline, Stats)> {
     if files.is_empty() {
@@ -245,15 +282,46 @@ pub fn encode_apng(tl: &Timeline, s: &Settings, quality: u8, effort: u8) -> (Vec
 }
 
 fn encode_webp(tl: &Timeline, s: &Settings, quality: u8, effort: u8) -> Result<(Vec<u8>, Option<String>)> {
-    let lossy = webp::encode_anim(&tl.frames, &tl.durations, s.fps, s.loop_count, quality, effort)?;
+    let anim = |frames: &[RgbaImage], q: u8, e: u8| webp::encode_anim(frames, &tl.durations, s.fps, s.loop_count, q, e);
     if quality >= 100 {
-        return Ok((lossy, None));
+        return Ok((anim(&tl.frames, 100, effort)?, None));
     }
-    let lossless = webp::encode_anim(&tl.frames, &tl.durations, s.fps, s.loop_count, 100, effort.min(2))?;
-    if lossless.len() <= lossy.len() {
+    // Three ways: lossy WebP (smooth, a little soft), a palette stored losslessly (crisp), fully lossless.
+    let colors = quality_to_colors(quality).min(s.max_colors.unwrap_or(256) as usize);
+    let (lossy, (palette, lossless)) = rayon::join(
+        || anim(&tl.frames, quality, effort),
+        || {
+            rayon::join(
+                || {
+                    let pal = quant::build_palette(&tl.frames, colors, s.effort);
+                    let q = quant::remap(&tl.frames, &pal, s.dither);
+                    anim(&q, 100, effort.min(2)).map(|b| (b, mean_psnr(&tl.frames, &q)))
+                },
+                || anim(&tl.frames, 100, effort.min(2)),
+            )
+        },
+    );
+    let (lossy, (palette, palette_db), lossless) = (lossy?, palette?, lossless?);
+    if lossless.len() <= lossy.len().min(palette.len()) {
         return Ok((lossless, Some("lossless WebP was not larger than lossy, so it was shipped".into())));
     }
+    let crisp = if s.target_kb.is_some() {
+        palette.len() < lossy.len()
+    } else {
+        // A frame count that differs means players merge frames; then only the size can be compared.
+        let shown = webp::decode(&lossy).filter(|f| f.len() == tl.frames.len());
+        let lossy_db = shown.map_or(palette_db, |f| mean_psnr(&tl.frames, &f));
+        quant::best_trade(&[(lossy.len(), lossy_db), (palette.len(), palette_db)]) == 1
+    };
+    if crisp {
+        return Ok((palette, Some(format!("up to {colors} colours stored losslessly: sharper than lossy WebP here"))));
+    }
     Ok((lossy, None))
+}
+
+fn mean_psnr(a: &[RgbaImage], b: &[RgbaImage]) -> f64 {
+    let sum: f64 = a.par_iter().zip(b).map(|(a, b)| quant::psnr(a, b).min(60.0)).sum();
+    sum / a.len().max(1) as f64
 }
 
 type EncFn<'a> = dyn Fn(u8, u8) -> Result<(Vec<u8>, Option<String>)> + Sync + 'a;
@@ -380,9 +448,10 @@ fn render_one(files: &[InputFile], s: &Settings, progress: Progress) -> Result<R
     }
     let (tl, mut stats) = prepare(files, &s, progress)?;
     if s.formats.contains(&Format::Lottie) || s.formats.contains(&Format::Dotlottie) {
-        let px = stats.width as usize * stats.height as usize * tl.frames.len();
+        let (lw, lh) = lottie_picture_size(files, &s, stats.width, stats.height);
+        let px = lw as usize * lh as usize * tl.frames.len();
         if px > 60_000_000 {
-            warnings.push("very large Lottie: image-sequence Lottie files decode every frame as a bitmap; consider fewer frames or a smaller size".into());
+            warnings.push("very large Lottie: image-sequence Lottie files decode every frame as a bitmap; consider fewer frames, a smaller size or less picture detail".into());
         }
     }
     let mut outputs = Vec::new();
@@ -410,11 +479,27 @@ fn render_one(files: &[InputFile], s: &Settings, progress: Progress) -> Result<R
                 let want_json = s.formats.contains(&Format::Lottie);
                 let want_zip = s.formats.contains(&Format::Dotlottie);
                 let notes = std::sync::Mutex::new(Vec::new());
-                let f = |q: u8, e: u8| {
+                let canvas = (stats.width, stats.height);
+                // The pictures' own timeline when they hold more pixels than the canvas; `None` = the shared one.
+                let sharper = |(w, h): (u32, u32)| -> Result<Option<Timeline>> {
+                    if (w, h) == canvas {
+                        return Ok(None);
+                    }
+                    // Frames that fill the canvas must fill the larger picture too: rounding its size could otherwise
+                    // leave a see-through line at one edge.
+                    let fit = if s.fit == Fit::Contain && fills(files, canvas) { Fit::Stretch } else { s.fit };
+                    let hi = Settings { width: Some(w), height: Some(h), scale_pct: None, fit, ..s.clone() };
+                    Ok(Some(prepare(files, &hi, &|_, _| {})?.0))
+                };
+                let encode = |t: &Timeline, q: u8, e: u8| {
                     let s2 = Settings { effort: e, ..s.clone() };
-                    let o = lottie::build(&tl.frames, &tl.durations, &s2, want_json, want_zip, q)?;
+                    let o = lottie::build(&t.frames, &t.durations, canvas, &s2, want_json, want_zip, q)?;
                     *notes.lock().unwrap() = o.notes.clone();
-                    let note = format!("{} layout, {} layers, {} image assets", o.layout, o.layers, o.assets);
+                    let (pw, ph) = t.frames[0].dimensions();
+                    let note = format!(
+                        "{} layout, {} layers, {} image assets, pictures {pw}×{ph}",
+                        o.layout, o.layers, o.assets
+                    );
                     // Pack both outputs into one buffer for the size search: [len_json u64][json][zip]
                     let j = o.json.unwrap_or_default();
                     let z = o.dotlottie.unwrap_or_default();
@@ -432,7 +517,19 @@ fn render_one(files: &[InputFile], s: &Settings, progress: Progress) -> Result<R
                         jl
                     }
                 };
-                let (packed, note, q) = with_target(&s, &mut warnings, "lottie", &f, &measure)?;
+                let mut size = lottie_picture_size(files, &s, canvas.0, canvas.1);
+                let (packed, note, q) = loop {
+                    let hi = sharper(size)?;
+                    let t = hi.as_ref().unwrap_or(&tl);
+                    let mut missed = Vec::new();
+                    let r = with_target(&s, &mut missed, "lottie", &|q, e| encode(t, q, e), &measure)?;
+                    // A size limit comes first: halve the picture detail until it fits, down to the export size.
+                    if missed.is_empty() || size == canvas {
+                        warnings.extend(missed);
+                        break r;
+                    }
+                    size = ((size.0 / 2).max(canvas.0), (size.1 / 2).max(canvas.1));
+                };
                 let jl = u64::from_le_bytes(packed[..8].try_into().unwrap()) as usize;
                 let (j, z) = (packed[8..8 + jl].to_vec(), packed[8 + jl..].to_vec());
                 warnings.extend(notes.into_inner().unwrap());

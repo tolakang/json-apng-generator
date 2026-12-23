@@ -10,7 +10,7 @@ crates/core/      pure engine (no web code): decode → fit → timeline → enc
   src/settings.rs   Settings (serde), presets, quality→palette/tolerance mapping
   src/decode.rs     image-crate decoders + resvg (SVG at target size, data: hrefs only)
   src/resize.rs     fast_image_resize Lanczos3 (premultiplied), contain/cover/stretch, flatten
-  src/quant.rs      NeuQuant global palette (index 0 = transparent), Bayer 8×8 ordered dither, PSNR
+  src/quant.rs      NeuQuant + k-means palette (index 0 = transparent), Bayer dither on smooth areas only, PSNR, best_trade
   src/apng.rs       hand-written APNG muxer (delta rects, OVER/SOURCE, dispose ops, colour key, Zopfli)
   src/webp.rs       WebPAnimEncoder via webp-animation (allow_mixed, minimize_size); stills via webp
   src/lottie.rs     Lottie JSON + dotLottie zip, dedupe, base+patch layers
@@ -32,7 +32,7 @@ web/              dependency-free ES-module UI + PWA (no build step); vendor/dot
   theme.js          theme before first paint + one-time FrameCraft→janimate localStorage move
 src-tauri/        Tauri 2 desktop/mobile shell (NOT part of the cargo workspace)
 scripts/          make_samples.py, bench.py, build_knowledge.py
-tests/e2e/        Playwright: ui_test (1360 + 390 px), ui_extended_test, accounts_test, ui_sweep_test
+tests/e2e/        Playwright: ui_test (1360 + 390 px), ui_extended_test, accounts_test, ui_sweep_test, ui_frames_test
 tests/smoke/      CLI smoke_test.py, api_smoke.py
 deploy/           systemd unit, Caddy + nginx examples, Dokploy notes
 docs/             ARCHITECTURE, DEPLOY, ROADMAP, knowledge/, screenshots/
@@ -47,7 +47,7 @@ cargo run --release -p janimate-server -- render samples/ball --preset balanced 
 python3 scripts/make_samples.py                               # demo sequences → samples/
 python3 scripts/bench.py                                      # → docs/knowledge/benchmarks.md.tables
 python3 tests/e2e/ui_test.py                                  # needs `pip install playwright` + Chrome
-python3 tests/e2e/ui_extended_test.py && python3 tests/e2e/accounts_test.py && python3 tests/e2e/ui_sweep_test.py
+python3 tests/e2e/ui_extended_test.py && python3 tests/e2e/accounts_test.py && python3 tests/e2e/ui_sweep_test.py && python3 tests/e2e/ui_frames_test.py
 python3 tests/smoke/smoke_test.py && python3 tests/smoke/api_smoke.py
 python3 scripts/build_knowledge.py                            # regenerate docs/PROJECT-KNOWLEDGE.md
 docker build -t janimate . && docker run -p 8080:8080 janimate

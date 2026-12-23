@@ -33,9 +33,17 @@ i/img_0.png …       image assets (stored, they are already compressed)
 ## Asset codec
 `lottie_image`: Auto / PNG / JPEG / WebP.
 - Lossless (q100): Auto picks the smaller of optimised PNG and lossless WebP per asset.
-- Lossy: Auto picks the smallest of palette PNG, lossy WebP and (opaque only) JPEG.
+- Lossy: Auto compares palette PNG, palette in lossless WebP, lossy WebP, (opaque only) JPEG and, for flat art, full
+  lossless WebP. It takes the sharpest one that costs at most 1.5× the smallest. With `target_kb` only size counts.
 - WebP assets play in dotlottie-web and lottie-web (browser `<img>` decode), on Android and on iOS 14+.
   Very old players may lack WebP; choose `png` for maximum compatibility (janimate warns).
+
+## Picture detail
+`lottie_detail`: how many pixels a picture stores per canvas pixel, each way. A 120×120 Lottie with 120×120 pictures
+looks soft on a 3x phone and in any larger box, so the pictures hold more pixels and the layer scales them down.
+- 0 (Auto): 3×, or 4× when lossless, as long as the picture's longest side stays within 1024 px. Larger exports get 1×.
+- 1, 2, 3 …: that factor. The web UI's **Full** sends 64, meaning everything the source has.
+- Never more than the source has, never over 4096 px. With `target_kb`, detail is halved until the size fits.
 
 ## Base + patch layers (opaque sequences)
 Raw frames have no inter-frame delta, so for opaque content with `delta` on janimate also builds:

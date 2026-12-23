@@ -131,7 +131,7 @@ async function measure(pics, size, s, total, pixels) {
   const indexed = whole(idx, 20) * soft;
   const plain = exact ? indexed : whole(rgba, 20) * 0.75; // fitted
   const speed = s.effort === 1 ? 1.1 : 1;
-  const apng = (lossless ? plain : Math.min(plain, indexed * 1.1)) * speed;
+  const apng = (lossless ? plain : Math.min(plain, indexed * 0.95)) * speed;
   const best = plain * (exact ? 1 : 0.87); // fitted: lossless WebP against PNG
   const web = lossless ? best : Math.min(best, webp.length ? whole(webp, 80) : indexed * 0.8);
   const lottie = Math.min(apng, web) * 1.1;
@@ -143,7 +143,15 @@ if (typeof document === 'undefined') {
     try {
       const maps = await Promise.all(pics.map((p) => (p instanceof Blob ? createImageBitmap(p) : p)));
       const out = [];
-      for (const size of sizes) out.push(await measure(maps, size, settings, total, out.length ? MORE_PIXELS : MAX_PIXELS));
+      for (const size of sizes) {
+        const budget = out.length ? MORE_PIXELS : MAX_PIXELS;
+        const r = await measure(maps, size, settings, total, budget);
+        if (size.detail > 1) { // the pictures inside a Lottie hold more pixels than the export
+          const big = { w: Math.round(size.w * size.detail), h: Math.round(size.h * size.detail) };
+          const { lottie, dotlottie } = await measure(maps, big, settings, total, budget); Object.assign(r, { lottie, dotlottie });
+        }
+        out.push(r);
+      }
       self.postMessage({ out });
     } catch (e) { self.postMessage({ error: String(e?.message || e) }); }
   };

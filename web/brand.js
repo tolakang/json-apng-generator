@@ -13,16 +13,16 @@ export const DEFAULT_ACCENT_DARK = '#ff6a3d';
 /** Every replaceable icon: name → where it is used. Groups keep the Branding page easy to scan. */
 export const ICONS = [
   ['App', [
-    ['menu', 'Menu (☰)'], ['folder', 'Saved projects'], ['sun', 'Light theme, white background'], ['moon', 'Dark theme, black background'],
+    ['menu', 'Menu (☰)'], ['folder', 'Saved projects, choose folder'], ['sun', 'Light theme, white background'], ['moon', 'Dark theme, black background'],
     ['chevron-down', 'Menus and collapse'], ['shield', 'Admin option'], ['image', 'Card title'],
-    ['save', 'Save'], ['duplicate', 'Duplicate'], ['close', 'Close, remove, clear'],
+    ['save', 'Save'], ['duplicate', 'Duplicate, copy settings'], ['paste', 'Paste settings'], ['close', 'Close, remove, clear'],
   ]],
   ['Frames', [
     ['upload', 'Drop frames'], ['grid', 'Grid view'], ['list', 'List view'], ['more', 'Frame menu (⋮)'],
-    ['eye', 'Preview a frame'], ['replace', 'Replace a frame'], ['reset-order', 'Reset frame order'], ['trash', 'Delete'], ['plus', 'Add, zoom in'],
+    ['eye', 'Preview a frame'], ['select', 'Select frames'], ['replace', 'Replace frames'], ['reset-order', 'Reset frame order'], ['trash', 'Delete'], ['plus', 'Add, zoom in'],
   ]],
   ['Preview', [
-    ['play', 'Play'], ['pause', 'Pause'], ['loop', 'Loop'], ['minus', 'Zoom out'], ['fit-screen', 'Fit to box'], ['move', 'Move, scale & rotate'],
+    ['play', 'Play'], ['pause', 'Pause'], ['loop', 'Loop'], ['loop-once', 'Play once'], ['loop-count', 'Play a set number of times'], ['minus', 'Zoom out'], ['fit-screen', 'Fit to box'], ['move', 'Move, scale & rotate'],
     ['checker', 'Checkerboard background'], ['download', 'Download'],
   ]],
   ['Settings', [

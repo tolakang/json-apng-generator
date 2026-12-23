@@ -125,6 +125,10 @@ pub struct Settings {
     /// Per-output size target in KiB. Quality is searched downwards to meet it.
     pub target_kb: Option<u32>,
     pub lottie_image: LottieImage,
+    /// Pixels stored per canvas pixel in the pictures inside a Lottie, so they stay sharp on phone screens and
+    /// when enlarged. 0 = automatic (3, or 4 when lossless, while a picture stays within 1024 px); 1 = the export
+    /// size; a large number = all the detail the source has. Never more than the source has.
+    pub lottie_detail: f32,
     /// Extra export sizes as multipliers of the main size (e.g. `[0.667, 0.333]` for @2x and @1x
     /// from a @3x source). Every format is produced at each size; files get `@{n}x` (with `base_density`)
     /// or a `-{w}x{h}` suffix.
@@ -161,6 +165,7 @@ impl Default for Settings {
             pingpong: false,
             target_kb: None,
             lottie_image: LottieImage::Auto,
+            lottie_detail: 0.0,
             sizes: Vec::new(),
             base_density: None,
             skip_main: false,
@@ -197,6 +202,7 @@ impl Settings {
         self.height = self.height.filter(|h| *h > 0).map(|h| h.min(4096));
         self.target_kb = self.target_kb.filter(|t| *t > 0);
         self.place = self.place.normalized();
+        self.lottie_detail = if self.lottie_detail >= 1.0 { self.lottie_detail.min(64.0) } else { 0.0 };
         if self.formats.is_empty() {
             self.formats = vec![Format::Apng];
         }

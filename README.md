@@ -42,12 +42,13 @@ docker compose up -d                                       # or the Docker image
 - **Resize/fit:** Lanczos3 with premultiplied alpha; contain / cover / stretch; flatten onto a colour;
   reverse; ping-pong; merge duplicate frames.
 - **APNG:** hand-written muxer: changed-rectangle frames, per-frame OVER vs SOURCE, per-frame dispose op
-  (NONE / BACKGROUND / PREVIOUS), RGB colour-key transparency for opaque clips, global palette (NeuQuant,
-  transparent index 0, ordered dither) or true-colour (whichever is smaller), 1/2/4/8-bit packing, adaptive
+  (NONE / BACKGROUND / PREVIOUS), RGB colour-key transparency for opaque clips, global palette (NeuQuant refined
+  with k-means, transparent index 0, dither only on smooth gradients) or true-colour (whichever is smaller), 1/2/4/8-bit packing, adaptive
   filters, Zopfli at max effort with a ~8 s budget, drift-free delays.
-- **Animated WebP:** libwebp WebPAnimEncoder with `allow_mixed` and `minimize_size`.
-- **Lottie / dotLottie v2:** image layers, identical frames share assets, base + patch layers for opaque
-  clips, per-asset codec Auto/PNG/WebP/JPEG.
+- **Animated WebP:** libwebp WebPAnimEncoder with `allow_mixed` and `minimize_size`; sharp colour edges (`use_sharp_yuv`) always on.
+- **Lottie / dotLottie v2:** pictures stored sharper than the canvas (3× by default, 4× when lossless, up to
+  the source with **Full**; API: `lottie_detail`), image layers, identical frames share assets, base + patch layers for opaque
+  clips, per-asset codec Auto/PNG/WebP/JPEG (Auto takes a sharper picture when it costs at most 1.5× the smallest).
 - **Quality:** 1–100 (100 = pixel-exact lossless), effort 1–3, optional target size in KB (quality is
   binary-searched). Hard rule: a lossy file is never shipped if the lossless one is smaller.
 - **Web UI:** each animation is a card in three parts: **Frames & preview** (frame tiles with a ⋮ menu for
@@ -55,7 +56,9 @@ docker compose up -d                                       # or the Docker image
   them on phones), **Outputs** (Formats, Dimensions & scaling, Playback, Compression & file size, Advanced
   options) and **Generated files** (play, download or delete each file, Delete all, Download all as one zip).
   The drop box shows only while a card has no frames. The Export button says "Exporting…" while it runs and
-  "Export again" afterwards; Cancel shows only during an export. Output previews include a vendored dotLottie
+  "Export again" afterwards; Cancel shows only during an export. Select picks several frames to delete at once,
+  Replace frames loads another folder or files and keeps every setting (both can be undone), and Copy settings /
+  Paste settings carry the export settings to other cards. Output previews include a vendored dotLottie
   player; dark/light theme, PWA, settings remembered.
 - **Saved projects:** a card's Save button keeps its frames and settings (never the generated files). On a
   server with a data folder they are saved per person on the server; otherwise in the browser.
@@ -70,8 +73,8 @@ docker compose up -d                                       # or the Docker image
 ## Results (real numbers, see [docs/knowledge/benchmarks.md](docs/knowledge/benchmarks.md))
 | Clip | Source PNGs | APNG | WebP | dotLottie |
 |---|---|---|---|---|
-| Transparent bouncing ball, 48×256², balanced | 372 KB | 200 KB | 138 KB | 77 KB |
-| Photo-like noisy scene, 36×320×240, balanced | 2685 KB | 83 KB | 82 KB | 37 KB |
+| Transparent bouncing ball, 48×256², balanced | 372 KB | 181 KB | 142 KB | 80 KB |
+| Photo-like noisy scene, 36×320×240, balanced | 2685 KB | 88 KB | 83 KB | 28 KB |
 | Same scene, lossless | 2685 KB | 188 KB | 126 KB | 90 KB |
 
 Lossless APNG vs baselines: on the ball janimate (274 KB) beats Pillow `optimize=True` (312 KB) and
@@ -138,10 +141,14 @@ Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same s
   mixed inputs (animated GIF, JPEG, transparent PNG), all four formats, every fit, three sizes, a running export
   cancelled. Fails on page or console errors, failed requests, sideways scrolling, controls off screen,
   unlabeled controls, clipped text or broken images.
+- Frames and settings test (`tests/e2e/ui_frames_test.py`): selecting frames by click, Shift, Ctrl, keyboard and tap,
+  deleting them together, Undo, replacing the frames from a folder or files with every setting kept, copying settings
+  to another card and tab, Images inside Lottie showing only with a Lottie format,
+  the picture detail in an exported Lottie, the pills, 390 and 320 px widths.
 - File size estimate (**Estimate sizes** button in Compression & file size; it never runs by itself): a rough guide worked
-  out in the browser by `web/estimate.js` from strips of 4 frames. Nothing is uploaded. Compared with 75 real exports
-  (5 animations × 5 settings): 61 within 1.5×, 63 within 2×, median 0.98× of the real size. Very small files of flat art
-  (5–12 KB) are guessed 3–5× too big. It took 0.15 s (median) and at most 0.54 s; eight 3375×7308 frames of pure noise
+  out in the browser by `web/estimate.js` from strips of 4 frames. Nothing is uploaded. Compared with 90 real files
+  (5 animations × 5 settings): 66 within 1.5×, 72 within 2×, median 1.08× of the real size. Very small files of flat art
+  (5–12 KB) are guessed 3–5× too big. It took 0.15 s (median) and at most 0.84 s; eight 3375×7308 frames of pure noise
   (46 MB each) took 3 s. Only Chrome was tried; browsers that can't write WebP use a cruder guess for WebP.
 - Lasting storage: the server warns (log, and a notice for admins) when its data folder goes away with the container. Tried in
   Docker with no volume, a named volume and a bind mount, replacing the container each time. Not tried in Dokploy itself.

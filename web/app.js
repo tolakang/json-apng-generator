@@ -6,6 +6,7 @@ import { projectStore } from './projects.js';
 import { initBranding } from './brand.js';
 
 const LS_SETTINGS = 'janimate:last-settings';
+const LS_COPIED = 'janimate:copied-settings';
 const LS_TOKEN = 'janimate:token';
 const LS_THEME = 'janimate:theme';
 const DOTLOTTIE_URL = new URL('vendor/dotlottie-web/index.js', import.meta.url).href;
@@ -20,11 +21,14 @@ const PRESETS = {
 const DEFAULTS = {
   preset: 'balanced', formats: ['apng', 'webp', 'dotlottie'], quality: 80, fps: 24, loop_count: 1, effort: 2,
   width: null, height: null, scale_pct: null, fit: 'contain', target_kb: null, max_colors: null, dither: 'ordered',
-  lottie_image: 'auto', delta: true, dedupe: true, reverse: false, pingpong: false, flatten: false, background: '#ffffff',
+  lottie_image: 'auto', lottie_detail: 0, delta: true, dedupe: true, reverse: false, pingpong: false, flatten: false, background: '#ffffff',
   sizes: '', scale_unit: 'pct', lock_aspect: true, thumb: 'm', frames_view: 'grid', base_density: 1, densities: [], skip_main: false,
 };
 // Fields that do not change encoding quality, so editing them keeps the chosen preset.
-const NON_PRESET = ['limit_size', 'base', 'density', 'preset', 'fmt', 'loop_count', 'fps', 'width', 'height', 'scale', 'scale_unit', 'sizes', 'fit', 'flatten', 'background', 'reverse', 'pingpong'];
+const NON_PRESET = ['paste', 'lottie_detail', 'limit_size', 'base', 'density', 'preset', 'fmt', 'loop_count', 'fps', 'width', 'height', 'scale', 'scale_unit', 'sizes', 'fit', 'flatten', 'background', 'reverse', 'pingpong'];
+// Kept on each card when settings are pasted: how this person looks at frames, not what is exported.
+const VIEW_ONLY = ['thumb', 'frames_view'];
+const EXPORT_KEYS = Object.keys(DEFAULTS).filter((k) => !VIEW_ONLY.includes(k));
 const FMT_LABEL = { apng: 'APNG', webp: 'WebP', dotlottie: 'dotLottie', lottie: 'Lottie JSON' };
 const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|ico|tga|qoi|pnm|ppm|pgm|pbm|pam|svg)$/i;
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -80,6 +84,10 @@ function loadSettings() {
   } catch { return { ...DEFAULTS, loop_v2: true }; }
 }
 function saveSettings(s) { try { localStorage.setItem(LS_SETTINGS, JSON.stringify(s)); } catch { /* private mode */ } }
+/** Export settings copied from a card: { from, settings }. Kept in this browser, so other tabs can paste them too. */
+let copied = null;
+function readCopied() { try { const c = JSON.parse(localStorage.getItem(LS_COPIED)); copied = c?.settings && Array.isArray(c.settings.formats) ? c : null; } catch { copied = null; } }
+readCopied();
 const getToken = () => { try { return localStorage.getItem(LS_TOKEN) || ''; } catch { return ''; } };
 
 /* ---------- API ---------- */
@@ -201,6 +209,35 @@ class Card {
     this.saving = false; this.updateSave();
   }
 
+  copySettings() {
+    copied = { from: this.name, settings: Object.fromEntries(EXPORT_KEYS.map((k) => [k, this.settings[k]])) };
+    try { localStorage.setItem(LS_COPIED, JSON.stringify(copied)); } catch { /* private mode: still works in this tab */ }
+    copied = JSON.parse(JSON.stringify(copied)); // a copy, so later edits here do not change it
+    cards.forEach((c) => c.applyPaste()); this.flash('.copy-set', 'Copied');
+  }
+
+  pasteSettings() {
+    if (!copied) return;
+    for (const k of EXPORT_KEYS) if (k in copied.settings) this.settings[k] = JSON.parse(JSON.stringify(copied.settings[k]));
+    this.loopTimes = false;
+    this.flash('.paste-set', 'Pasted');
+    this.writeForm(); this.readForm({ name: 'paste' }); this.draw(); this.applyPlace();
+  }
+
+  /** Paste shows only when it would change something on this card. */
+  applyPaste() {
+    const b = $('.paste-set', this.el); if (b.classList.contains('flash')) return;
+    b.hidden = !copied || EXPORT_KEYS.every((k) => !(k in copied.settings) || JSON.stringify(copied.settings[k]) === JSON.stringify(this.settings[k]));
+    if (copied) b.title = `Use the export settings copied from “${copied.from}”`;
+  }
+
+  /** Say on the button itself that it worked. */
+  flash(sel, text) {
+    const b = $(sel, this.el); const t = $('span:last-child', b); if (b.classList.contains('flash')) return;
+    const was = t.textContent; b.classList.add('flash'); t.textContent = text;
+    setTimeout(() => { b.classList.remove('flash'); t.textContent = was; this.applyPaste(); }, 1400);
+  }
+
   get name() { return $('.name', this.el).value.trim() || 'animation'; }
 
   wire() {
@@ -220,6 +257,25 @@ class Card {
     $('.remove', el).onclick = () => removeCard(this);
     $('.save-project', el).onclick = () => this.saveProject();
     $('.name', el).oninput = () => { this.markDirty(); this.update(); };
+
+    $('.copy-set', el).onclick = () => this.copySettings();
+    $('.paste-set', el).onclick = () => this.pasteSettings();
+
+    // Replace frames: other pictures, same settings.
+    const swap = $('.swap', el); const swapMenu = $('.swap-menu', el);
+    const closeSwap = () => { swapMenu.hidden = true; swap.setAttribute('aria-expanded', 'false'); };
+    swap.onclick = (e) => { e.stopPropagation(); swapMenu.hidden = !swapMenu.hidden; swap.setAttribute('aria-expanded', String(!swapMenu.hidden)); if (!swapMenu.hidden) $('button', swapMenu).focus(); };
+    swapMenu.onkeydown = (e) => { if (e.key === 'Escape') { closeSwap(); swap.focus(); } };
+    document.addEventListener('click', (e) => { if (!e.target.closest('.swap-wrap')) closeSwap(); });
+    for (const kind of ['folder', 'files']) {
+      const input = $(`.swap-${kind}-input`, el);
+      $(`.swap-${kind}`, el).onclick = () => { closeSwap(); input.click(); };
+      input.onchange = () => { this.replaceFrames([...input.files]); input.value = ''; };
+    }
+    $('.undo', el).onclick = () => this.undoFrames();
+    $('.sel-start', el).onclick = () => this.setSelecting(!this.selecting);
+    $('.sel-all', el).onclick = () => { this.picks = new Set(this.picks.size === this.frames.length ? [] : this.frames); this.applySelection(); };
+    $('.sel-del', el).onclick = () => this.removeFrames([...this.picks]);
 
     const drop = $('.drop', el);
     const fileInput = $('.file-input', el);
@@ -251,7 +307,7 @@ class Card {
       this.framesChanged();
       $('.strip .thumb', el)?.focus?.();
     };
-    $('.clear', el).onclick = () => { this.frames.forEach((f) => URL.revokeObjectURL(f.url)); this.frames = []; this.framesChanged(); };
+    $('.clear', el).onclick = () => this.removeFrames(this.frames);
     // "Source: @1x" opens the choice of how dense the frames are drawn; "+" shows @4x and free sizes.
     $('.src-badge', el).onclick = (e) => { const m = $('.src-menu', el); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', String(!m.hidden)); };
     $('.add-scale', el).onclick = (e) => {
@@ -368,6 +424,12 @@ class Card {
       const thumb = e.target.closest('.thumb'); if (!thumb) return;
       const i = Number(thumb.dataset.i);
       const btn = e.target.closest('button[data-op]');
+      // Ctrl/⌘-click or Shift-click starts a selection, as in a file manager.
+      if (!btn && !this.selecting && (e.ctrlKey || e.metaKey || e.shiftKey)) {
+        this.setSelecting(true);
+        if (e.shiftKey && this.picked) this.pickFrame(this.player.i);
+      }
+      if (this.selecting) { this.pickFrame(i, e.shiftKey); return; }
       if (!btn) { this.showFrame(i); return; }
       const op = btn.dataset.op;
       if (op === 'menu') {
@@ -382,11 +444,21 @@ class Card {
       thumb.classList.remove('open');
       if (op === 'show') { this.showFrame(i); return; }
       if (op === 'replace') { replaceInput.dataset.i = i; replaceInput.click(); return; }
-      if (op === 'del') { URL.revokeObjectURL(this.frames[i].url); this.frames.splice(i, 1); }
-      this.framesChanged();
+      if (op === 'del') this.removeFrames([this.frames[i]]);
     };
     document.addEventListener('click', (e) => { if (!e.target.closest('.thumb.open')) $$('.thumb.open', strip).forEach((t) => t.classList.remove('open')); });
-    strip.onkeydown = (e) => { if (e.key === 'Escape') $$('.thumb.open', strip).forEach((t) => { t.classList.remove('open'); $('.kebab', t)?.focus(); }); };
+    strip.onkeydown = (e) => {
+      if (this.selecting) {
+        const t = e.target.closest('.thumb'); const k = e.key;
+        if (k === 'Escape') { this.setSelecting(false); $('.sel-start', el).focus(); }
+        else if ((k === ' ' || k === 'Enter') && t) this.pickFrame(Number(t.dataset.i), e.shiftKey);
+        else if ((k === 'Delete' || k === 'Backspace') && this.picks.size) this.removeFrames([...this.picks]);
+        else if (k.toLowerCase() === 'a' && (e.ctrlKey || e.metaKey)) { this.picks = new Set(this.frames); this.applySelection(); }
+        else return;
+        e.preventDefault(); return;
+      }
+      if (e.key === 'Escape') $$('.thumb.open', strip).forEach((t) => { t.classList.remove('open'); $('.kebab', t)?.focus(); });
+    };
     replaceInput.onchange = () => {
       const f = replaceInput.files[0]; const i = Number(replaceInput.dataset.i);
       if (f && this.frames[i]) { URL.revokeObjectURL(this.frames[i].url); this.frames[i] = { file: f, url: URL.createObjectURL(f), order: this.frames[i].order }; this.framesChanged(); }
@@ -440,7 +512,7 @@ class Card {
     const s = this.settings; const f = $('.settings', this.el);
     f.preset.value = s.preset in PRESETS ? s.preset : 'custom';
     $$('input[name=fmt]', f).forEach((c) => { c.checked = s.formats.includes(c.value); });
-    for (const k of ['quality', 'fps', 'effort', 'width', 'height', 'fit', 'target_kb', 'max_colors', 'lottie_image', 'background', 'sizes']) {
+    for (const k of ['quality', 'fps', 'effort', 'width', 'height', 'fit', 'target_kb', 'max_colors', 'lottie_image', 'lottie_detail', 'background', 'sizes']) {
       if (f[k]) f[k].value = s[k] ?? '';
     }
     this.applyLoop();
@@ -488,7 +560,7 @@ class Card {
     }
     s.fit = f.fit.value; s.target_kb = f.limit_size.checked ? num(f.target_kb.value) : null; s.max_colors = num(f.max_colors.value);
     s.dither = f.smooth.checked ? 'ordered' : 'none';
-    s.lottie_image = f.lottie_image.value; s.background = f.background.value;
+    s.lottie_image = f.lottie_image.value; s.lottie_detail = Number(f.lottie_detail.value) || 0; s.background = f.background.value;
     for (const k of ['delta', 'dedupe', 'reverse', 'pingpong', 'flatten']) s[k] = f[k].checked;
     this.caption();
     this.estimateState();
@@ -559,6 +631,21 @@ class Card {
   skipsMain() { return !!this.settings.skip_main && this.hasExtraSizes() && !this.extraFactors().some((k) => Math.abs(k - 1) <= 1e-4); }
 
   /** The sizes the export makes: [{ w, h, k }], k = multiplier of the main size. Same-size repeats are made once. */
+  /** How many times more pixels each way the pictures inside a Lottie hold. Same rules as lottie_picture_size() in the engine. */
+  lottieDetail(w, h) {
+    const s = this.settings; const long = Math.max(w, h); const of = s.fit === 'cover' ? Math.min : Math.max;
+    const want = s.lottie_detail >= 1 ? s.lottie_detail : Math.min(s.quality >= 100 ? 4 : 3, 1024 / long);
+    const source = this.sourceImgs.filter(Boolean).map((im) => (/\.svg$/i.test(im.file?.name || '') ? 8 : of(im.naturalWidth / w, im.naturalHeight / h) / this.place.scale));
+    return Math.max(1, Math.min(want, Math.max(1, ...source), 4096 / long));
+  }
+
+  lottieCaption() {
+    const o = this.exportSizes()[0]; const el = $('.lottie-cap', this.el); el.hidden = !o; if (!o) return;
+    const k = this.lottieDetail(o.w, o.h); const size = `${Math.round(o.w * k)} × ${Math.round(o.h * k)} px`;
+    el.textContent = k > 1.01 ? `Pictures stored at ${size}, ${+k.toFixed(1)}× the export size: sharper, but a bigger file.`
+      : `Pictures stored at the export size, ${size}. They look soft when shown larger.`;
+  }
+
   exportSizes() {
     const want = this.wantedSize(); if (!want) return [];
     const named = !!this.buildSettings().base_density; const out = [];
@@ -682,25 +769,98 @@ class Card {
     if (!matchMedia('(min-width: 960px)').matches) $('.preview-block', this.el)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
-  addFiles(files, sort = true) {
+  addFiles(files, sort = true, undoable = false) {
     const ok = files.filter((f) => f && (IMG_EXT.test(f.name) || f.type.startsWith('image/')));
     if (sort) ok.sort((a, b) => collator.compare(a.name, b.name));
     for (const file of ok) this.frames.push({ file, url: URL.createObjectURL(file), order: ++this.imported });
-    if (this.frames.length && this.name.startsWith('animation-') && ok[0]) {
+    // The card is named after its first frames, until someone types a name.
+    if (this.frames.length && (this.name.startsWith('animation-') || this.renaming) && ok[0]) {
       const base = (ok[0].webkitRelativePath?.split('/')[0] || ok[0].name.replace(/[_-]?\d*\.[^.]+$/, ''))
         .replace(/[^\w-]+/g, '_').replace(/_{2,}/g, '_').replace(/^[_-]+|[_-]+$/g, '');
-      if (base) $('.name', this.el).value = base.slice(0, 64);
+      if (base) { $('.name', this.el).value = base.slice(0, 64); this.autoName = this.name; }
     }
+    this.framesChanged(undoable);
+  }
+
+  /** Other pictures in this card. Every setting stays; a name taken from the old frames follows the new ones. */
+  replaceFrames(files) {
+    const ok = files.filter((f) => IMG_EXT.test(f.name) || f.type.startsWith('image/'));
+    if (!ok.length) { if (files.length) this.showError('No pictures found there. Your frames are unchanged.'); return; }
+    ok.sort((a, b) => collator.compare(a.webkitRelativePath || a.name, b.webkitRelativePath || b.name));
+    this.keepUndo(`Replaced ${this.frames.length} frame${this.frames.length === 1 ? '' : 's'} with ${ok.length}. Settings kept.`);
+    this.frames = []; this.imported = 0;
+    this.projectId = null; // Save makes a new project, so the one with the old frames is not overwritten
+    this.renaming = this.name === this.autoName;
+    this.addFiles(ok, false, true); this.renaming = false;
+  }
+
+  removeFrames(list) {
+    const gone = new Set(list); if (!gone.size) return;
+    this.keepUndo(gone.size === this.frames.length ? 'All frames removed.' : `${gone.size} frame${gone.size === 1 ? '' : 's'} deleted.`);
+    this.frames = this.frames.filter((f) => !gone.has(f));
+    this.selecting = false;
+    this.framesChanged(true);
+  }
+
+  /** Remember the frames before a delete or replace. One step back, until the frames change again. */
+  keepUndo(text) {
+    this.dropUndo();
+    this.undo = { text, frames: [...this.frames], imported: this.imported, projectId: this.projectId, name: this.name, autoName: this.autoName };
+  }
+
+  dropUndo() {
+    const now = new Set(this.frames);
+    this.undo?.frames.forEach((f) => { if (!now.has(f)) URL.revokeObjectURL(f.url); });
+    this.undo = null;
+  }
+
+  undoFrames() {
+    const u = this.undo; if (!u) return;
+    const back = new Set(u.frames); this.frames.forEach((f) => { if (!back.has(f)) URL.revokeObjectURL(f.url); });
+    if (this.name === this.autoName) $('.name', this.el).value = u.name;
+    Object.assign(this, { undo: null, frames: u.frames, imported: u.imported, projectId: u.projectId, autoName: u.autoName });
     this.framesChanged();
   }
 
-  framesChanged() {
+  setSelecting(on) { this.selecting = on; this.picks = new Set(); this.lastPick = -1; this.applySelection(); }
+
+  /** Select or unselect frame i; with `range`, everything from the last one picked. */
+  pickFrame(i, range = false) {
+    const f = this.frames[i]; if (!f) return;
+    if (range && this.lastPick >= 0) this.frames.slice(Math.min(i, this.lastPick), Math.max(i, this.lastPick) + 1).forEach((x) => this.picks.add(x));
+    else if (!this.picks.delete(f)) this.picks.add(f);
+    this.lastPick = i; this.applySelection();
+  }
+
+  applySelection() {
+    const on = !!this.selecting && this.frames.length > 0; this.selecting = on;
+    const strip = $('.strip', this.el); const desktop = matchMedia('(pointer: fine)').matches;
+    this.picks = new Set(on ? this.frames.filter((f) => this.picks?.has(f)) : []);
+    const k = this.picks.size; const n = this.frames.length;
+    strip.classList.toggle('selecting', on);
+    if (on) strip.setAttribute('role', 'group'); else strip.removeAttribute('role');
+    $$('.thumb', strip).forEach((t, i) => {
+      const sel = this.picks.has(this.frames[i]);
+      t.classList.toggle('selected', sel); t.draggable = desktop && !on; if (on) t.classList.remove('open');
+      if (on) { t.tabIndex = 0; t.setAttribute('role', 'checkbox'); t.setAttribute('aria-checked', String(sel)); t.setAttribute('aria-label', `Frame ${i + 1}, ${this.frames[i].file.name}`); }
+      else for (const a of ['tabindex', 'role', 'aria-checked', 'aria-label']) t.removeAttribute(a);
+    });
+    const start = $('.sel-start', this.el); start.setAttribute('aria-pressed', String(on)); $('span', start).textContent = on ? 'Done' : 'Select';
+    $('.sel-bar', this.el).hidden = !on; $('.strip-actions', this.el).hidden = on;
+    $('.sel-count', this.el).textContent = k ? `${k} of ${n} selected` : `${desktop ? 'Click' : 'Tap'} the frames to select`;
+    $('.sel-all span', this.el).textContent = k === n && n ? 'Select none' : 'Select all';
+    const del = $('.sel-del', this.el); del.disabled = !k; $('span', del).textContent = k ? `Delete ${k}` : 'Delete';
+  }
+
+  framesChanged(undoable = false) {
+    if (!undoable) this.dropUndo();
+    const bar = $('.undo-bar', this.el); bar.hidden = !this.undo; $('span', bar).textContent = this.undo?.text || '';
     this.markDirty();
     // The old files no longer match these frames: delete them on the server now rather than in an hour.
     if (this.job) api(`/api/jobs/${this.job}`, { method: 'DELETE' }).catch(() => {});
     this.report = null; this.job = null; this.expiresAt = 0;
-    // No frames left: the next ones start as fitted, not with the old frames' placement.
-    if (!this.frames.length) { this.place = normPlace(); this.setPlacing(false); }
+    // Move, scale & rotate stays for the next frames, like every other setting.
+    if (!this.frames.length) this.setPlacing(false);
     if (this.status !== 'running' && this.status !== 'queued') this.status = this.frames.length ? 'ready' : 'empty';
     this.renderStrip();
     this.loadPlayer();
@@ -763,7 +923,8 @@ class Card {
     try {
       // consecutive frames from the middle: what changes between them is what the file has to store
       const k = Math.min(n, ESTIMATE_SAMPLE); const a = Math.floor((n - k) / 2);
-      const zoom = Math.max(1, st.place.scale); const longest = Math.max(...sizes.map((o) => Math.max(o.w, o.h))) * zoom;
+      const zoom = Math.max(1, st.place.scale); if (st.formats.some((f) => f === 'lottie' || f === 'dotlottie')) sizes.forEach((o) => { o.detail = this.lottieDetail(o.w, o.h); });
+      const longest = Math.max(...sizes.map((o) => Math.max(o.w, o.h) * (o.detail || 1))) * zoom;
       const pics = await Promise.all(this.frames.slice(a, a + k).map((f) => this.estimatePic(f, longest)));
       if (this.estRun !== run) return false;
       const worker = (run.worker = new Worker('estimate.js'));
@@ -814,7 +975,7 @@ class Card {
     $('.reset-order', this.el).hidden = !orig.some((p, i) => p !== i + 1);
     strip.innerHTML = this.frames.map((f, i) => `
       <li class="thumb" data-i="${i}" draggable="${desktop}" title="${esc(f.file.name)}${f.w ? ` · ${f.w}×${f.h}` : ''} · ${fmtBytes(f.file.size)}">
-        <span class="pic checker"><img src="${f.url}" alt="Frame ${i + 1}" loading="lazy" decoding="async"></span>
+        <span class="tick" aria-hidden="true"></span><span class="pic checker"><img src="${f.url}" alt="Frame ${i + 1}" loading="lazy" decoding="async"></span>
         <span class="idx${orig[i] !== i + 1 ? ' moved' : ''}"${orig[i] !== i + 1 ? ` title="Moved from ${orig[i]} to ${i + 1}"` : ''}>${orig[i] !== i + 1 ? `${orig[i]}→` : ''}${i + 1}</span>
         <span class="meta">${esc(f.file.name)}</span>
         <span class="meta dim">${f.w ? `${f.w}×${f.h} · ` : ''}${fmtBytes(f.file.size)}</span>
@@ -827,6 +988,7 @@ class Card {
       </li>`).join('') + (n ? `<li class="add-tile"><button type="button" aria-label="Add frames"><svg data-icon="plus" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg><span>Add frame</span></button></li>` : '');
     const total = this.frames.reduce((a, f) => a + f.file.size, 0);
     $('.count', this.el).textContent = n ? `${n} image${n === 1 ? '' : 's'} · ${fmtBytes(total)}` : '';
+    this.applySelection();
     this.markCurrent();
   }
 
@@ -1378,7 +1540,7 @@ class Card {
       name: this.name, fps: s.fps, loop_count: s.loop_count, quality: s.quality, effort: s.effort, formats: s.formats,
       width: s.width, height: s.height, scale_pct: s.scale_pct, fit: s.fit, background: s.flatten ? s.background : null,
       max_colors: s.max_colors, dither: s.dither, delta: s.delta, dedupe: s.dedupe, reverse: s.reverse, pingpong: s.pingpong,
-      target_kb: s.target_kb, lottie_image: s.lottie_image, sizes: this.extraFactors(), skip_main: this.skipsMain(), place: this.place,
+      target_kb: s.target_kb, lottie_image: s.lottie_image, lottie_detail: s.lottie_detail, sizes: this.extraFactors(), skip_main: this.skipsMain(), place: this.place,
       // name files @2x/@3x when sizes come only from the density chips
       base_density: s.densities?.length && !parseSizes(s.sizes).length ? (s.base_density || 1) : null,
     };
@@ -1558,7 +1720,9 @@ class Card {
     const pill = $('.pill', this.el);
     const labels = { empty: 'Empty', ready: 'Ready', queued: 'Queued', running: 'Encoding', done: 'Done', error: 'Error' };
     pill.dataset.state = this.status; pill.textContent = labels[this.status] || this.status;
-    this.updateSave(); this.playSummary();
+    this.updateSave(); this.playSummary(); this.applyPaste();
+    const lottie = this.settings.formats.some((f) => f === 'lottie' || f === 'dotlottie'); // both keep pictures inside
+    $('.lottie-row', this.el).hidden = !lottie; if (lottie) this.lottieCaption(); $('.fill-colour', this.el).hidden = !this.settings.flatten;
     const gen = $('.generate', this.el); gen.disabled = !this.canGenerate();
     $('.add-format-wrap', this.el).hidden = this.settings.formats.length >= 4;
     const busy = this.status === 'running' || this.status === 'queued'; const k = this.assetCount();
@@ -1574,7 +1738,7 @@ class Card {
   destroy() {
     this.player.playing = false;
     this.dotLottie?.destroy?.();
-    this.frames.forEach((f) => URL.revokeObjectURL(f.url));
+    this.dropUndo(); this.frames.forEach((f) => URL.revokeObjectURL(f.url));
     if (this.job) api(`/api/jobs/${this.job}`, { method: 'DELETE' }).catch(() => {});
     this.el.remove();
   }
@@ -1710,6 +1874,7 @@ async function init() {
   $('#open-projects').onclick = () => openProjects();
   $('#menu-projects').onclick = () => openProjects();
   window.addEventListener('pagehide', clearTemporaryFiles);
+  window.addEventListener('storage', (e) => { if (e.key === LS_COPIED) { readCopied(); cards.forEach((c) => c.applyPaste()); } });
   discardLeftovers();
   setInterval(() => cards.forEach((c) => c.tickExpiry()), 30000);
   addCard();

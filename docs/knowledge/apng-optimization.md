@@ -44,6 +44,11 @@ On the noisy photo scene this cut lossless APNG from 1811 KB to ~188 KB (apngasm
 - ≤ 256 distinct colours across all frames → exact palette: lossless and almost always smallest.
 - Otherwise lossy: NeuQuant (`color_quant`, MIT) trained on a subsample of all frames, with index 0 reserved
   for transparent. tRNS is written up to the last non-opaque entry.
+- The palette is then refined with a few k-means rounds (more at higher effort), measuring colour distance weighted
+  by alpha. Ordered dither goes only on smooth gradients, where it hides banding. On edges and detail it was
+  grain: it softened lines and made the file bigger, because noise does not compress.
+- Measured on five clips before and after (quality 55 / 80 / 92, median): size −14 / −15 / −14 %, PSNR +3.5 / +4.3 /
+  +4.3 dB, SSIM 0.911 → 0.969, 0.939 → 0.984, 0.947 → 0.987. Not every clip shrinks: see benchmarks.md.
 - Pack indices at 1/2/4/8 bits from palette size. Low bit depths compress better with filter None.
 
 ## Filters and deflate

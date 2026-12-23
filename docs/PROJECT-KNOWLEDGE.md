@@ -18,7 +18,7 @@ crates/core/      pure engine (no web code): decode → fit → timeline → enc
   src/settings.rs   Settings (serde), presets, quality→palette/tolerance mapping
   src/decode.rs     image-crate decoders + resvg (SVG at target size, data: hrefs only)
   src/resize.rs     fast_image_resize Lanczos3 (premultiplied), contain/cover/stretch, flatten
-  src/quant.rs      NeuQuant global palette (index 0 = transparent), Bayer 8×8 ordered dither, PSNR
+  src/quant.rs      NeuQuant + k-means palette (index 0 = transparent), Bayer dither on smooth areas only, PSNR, best_trade
   src/apng.rs       hand-written APNG muxer (delta rects, OVER/SOURCE, dispose ops, colour key, Zopfli)
   src/webp.rs       WebPAnimEncoder via webp-animation (allow_mixed, minimize_size); stills via webp
   src/lottie.rs     Lottie JSON + dotLottie zip, dedupe, base+patch layers
@@ -40,7 +40,7 @@ web/              dependency-free ES-module UI + PWA (no build step); vendor/dot
   theme.js          theme before first paint + one-time FrameCraft→janimate localStorage move
 src-tauri/        Tauri 2 desktop/mobile shell (NOT part of the cargo workspace)
 scripts/          make_samples.py, bench.py, build_knowledge.py
-tests/e2e/        Playwright: ui_test (1360 + 390 px), ui_extended_test, accounts_test, ui_sweep_test
+tests/e2e/        Playwright: ui_test (1360 + 390 px), ui_extended_test, accounts_test, ui_sweep_test, ui_frames_test
 tests/smoke/      CLI smoke_test.py, api_smoke.py
 deploy/           systemd unit, Caddy + nginx examples, Dokploy notes
 docs/             ARCHITECTURE, DEPLOY, ROADMAP, knowledge/, screenshots/
@@ -55,7 +55,7 @@ cargo run --release -p janimate-server -- render samples/ball --preset balanced 
 python3 scripts/make_samples.py                               # demo sequences → samples/
 python3 scripts/bench.py                                      # → docs/knowledge/benchmarks.md.tables
 python3 tests/e2e/ui_test.py                                  # needs `pip install playwright` + Chrome
-python3 tests/e2e/ui_extended_test.py && python3 tests/e2e/accounts_test.py && python3 tests/e2e/ui_sweep_test.py
+python3 tests/e2e/ui_extended_test.py && python3 tests/e2e/accounts_test.py && python3 tests/e2e/ui_sweep_test.py && python3 tests/e2e/ui_frames_test.py
 python3 tests/smoke/smoke_test.py && python3 tests/smoke/api_smoke.py
 python3 scripts/build_knowledge.py                            # regenerate docs/PROJECT-KNOWLEDGE.md
 docker build -t janimate . && docker run -p 8080:8080 janimate
@@ -259,7 +259,7 @@ Update `docs/knowledge/benchmarks.md` (re-run `scripts/bench.py`) and note trade
  │ crates/core                                                 │
  │ prepare: probe → decode (rayon) → SVG@size | Lanczos fit →  │
  │          flatten → clean alpha → reverse/ping-pong → merge  │
- │ APNG:    exact palette | NeuQuant+Bayer vs true-colour(+key)│
+ │ APNG:    exact palette | NeuQuant+k-means vs true-colour    │
  │          → plan (rects, dispose, OVER/SOURCE) → filters →   │
  │          zlib/Zopfli (rayon, budget) → mux                  │
  │ WebP:    WebPAnimEncoder (allow_mixed, minimize_size)       │
@@ -335,7 +335,7 @@ hashes run at once. Generated files are `Cache-Control: private, no-store`. See 
 ### Settings (JSON, all optional)
 `name, fps, loop_count, quality (1–100, 100 = lossless), effort (1–3), formats [apng|webp|lottie|dotlottie],
 width, height, scale_pct, fit (contain|cover|stretch), background ("#rrggbb" = flatten), max_colors,
-dither (ordered|none), delta, dedupe, reverse, pingpong, target_kb, lottie_image (auto|png|jpeg|webp), sizes [extra multipliers of the main size, e.g. 0.5], base_density (density of the main size, e.g. 3)`.
+dither (ordered|none), delta, dedupe, reverse, pingpong, target_kb, lottie_image (auto|png|jpeg|webp), lottie_detail (0 = auto, 1 = export size, 2, 3 …; pixels stored per canvas pixel), sizes [extra multipliers of the main size, e.g. 0.5], base_density (density of the main size, e.g. 3)`.
 With `sizes`, every format is rendered at each size; file names get `@{n}x` when `base_density` is set,
 otherwise `-{w}x{h}`. Outputs carry `width`/`height`.
 
@@ -389,6 +389,11 @@ On the noisy photo scene this cut lossless APNG from 1811 KB to ~188 KB (apngasm
 - ≤ 256 distinct colours across all frames → exact palette: lossless and almost always smallest.
 - Otherwise lossy: NeuQuant (`color_quant`, MIT) trained on a subsample of all frames, with index 0 reserved
   for transparent. tRNS is written up to the last non-opaque entry.
+- The palette is then refined with a few k-means rounds (more at higher effort), measuring colour distance weighted
+  by alpha. Ordered dither goes only on smooth gradients, where it hides banding. On edges and detail it was
+  grain: it softened lines and made the file bigger, because noise does not compress.
+- Measured on five clips before and after (quality 55 / 80 / 92, median): size −14 / −15 / −14 %, PSNR +3.5 / +4.3 /
+  +4.3 dB, SSIM 0.911 → 0.969, 0.939 → 0.984, 0.947 → 0.987. Not every clip shrinks: see benchmarks.md.
 - Pack indices at 1/2/4/8 bits from palette size. Low bit depths compress better with filter None.
 
 ### Filters and deflate
@@ -457,9 +462,17 @@ i/img_0.png …       image assets (stored, they are already compressed)
 ### Asset codec
 `lottie_image`: Auto / PNG / JPEG / WebP.
 - Lossless (q100): Auto picks the smaller of optimised PNG and lossless WebP per asset.
-- Lossy: Auto picks the smallest of palette PNG, lossy WebP and (opaque only) JPEG.
+- Lossy: Auto compares palette PNG, palette in lossless WebP, lossy WebP, (opaque only) JPEG and, for flat art, full
+  lossless WebP. It takes the sharpest one that costs at most 1.5× the smallest. With `target_kb` only size counts.
 - WebP assets play in dotlottie-web and lottie-web (browser `<img>` decode), on Android and on iOS 14+.
   Very old players may lack WebP; choose `png` for maximum compatibility (janimate warns).
+
+### Picture detail
+`lottie_detail`: how many pixels a picture stores per canvas pixel, each way. A 120×120 Lottie with 120×120 pictures
+looks soft on a 3x phone and in any larger box, so the pictures hold more pixels and the layer scales them down.
+- 0 (Auto): 3×, or 4× when lossless, as long as the picture's longest side stays within 1024 px. Larger exports get 1×.
+- 1, 2, 3 …: that factor. The web UI's **Full** sends 64, meaning everything the source has.
+- Never more than the source has, never over 4096 px. With `target_kb`, detail is halved until the size fits.
 
 ### Base + patch layers (opaque sequences)
 Raw frames have no inter-frame delta, so for opaque content with `delta` on janimate also builds:
@@ -492,7 +505,10 @@ Sources: [WebP container / WebPAnimEncoder API](https://developers.google.com/sp
 - `minimize_size = true` at effort 3: slower, tries more sub-frame/blend combinations.
 - `kmin = kmax = 0`: key-frame insertion disabled (smallest files; seeking is not needed for UI animations).
 - `method` = 2 / 4 / 6 for effort 1 / 2 / 3. Lossy `alpha_quality = min(100, q + 15)` keeps soft alpha clean;
-  `use_sharp_yuv` at effort 3.
+  `use_sharp_yuv` is always on (sharper coloured edges).
+- For lossless WebP the libwebp "quality" is search time: 100 at effort 3, 75 below. At 100 a busy 60-frame 300×300
+  clip took over 28 s; at 75 it takes about 11 s.
+- For q < 100 a palette version stored losslessly also competes with the lossy one.
 - Timestamps are cumulative-rounded ms, like APNG fractional delays.
 - Hard rule: for q < 100 a lossless encode (method ≤ 4) is also made; if it is not larger, it ships.
 - Still WebP (for Lottie assets) uses the `webp` crate with `WebPConfig` (lossless or lossy, method from effort).
@@ -556,31 +572,31 @@ The support matrix above is from general platform knowledge, not measured in thi
 
 ## Benchmarks
 
-Generated by `scripts/bench.py` on 2026-12-15 (Linux x86_64, 4 threads). Release build. Sources come from `scripts/make_samples.py`. Times are wall-clock for the whole CLI run (decode + all three encoders), so per-format times overlap with the other formats. Re-run after engine changes.
+Generated by `scripts/bench.py` on 2026-12-23 (Linux x86_64, 4 threads). Release build. Sources come from `scripts/make_samples.py`. Times are wall-clock for the whole CLI run (decode + all three encoders), so per-format times overlap with the other formats. Re-run after engine changes.
 
 ### janimate by preset
 
 | Sample | Source | Preset | APNG | WebP | dotLottie | Encode time (APNG / WebP / dotLottie) | Total |
 |---|---|---|---|---|---|---|---|
-| ball (48× 256×256) | 372.1 KB | mobile-tiny | 156.6 KB | 70.0 KB | 39.2 KB | 5298 / 2155 / 2572 ms | 10.0 s |
-| ball (48× 256×256) | 372.1 KB | balanced | 200.4 KB | 137.7 KB | 77.4 KB | 255 / 1112 / 94 ms | 1.5 s |
-| ball (48× 256×256) | 372.1 KB | high | 194.1 KB | 168.8 KB | 84.3 KB | 4008 / 2633 / 3783 ms | 10.4 s |
-| ball (48× 256×256) | 372.1 KB | lossless | 273.7 KB | 205.4 KB | 113.5 KB | 4920 / 1873 / 4818 ms | 11.6 s |
-| scene (36× 320×240) | 2684.7 KB | mobile-tiny | 38.0 KB | 13.9 KB | 5.0 KB | 2966 / 2147 / 855 ms | 6.0 s |
-| scene (36× 320×240) | 2684.7 KB | balanced | 82.6 KB | 81.8 KB | 36.9 KB | 1596 / 1695 / 396 ms | 3.7 s |
-| scene (36× 320×240) | 2684.7 KB | high | 76.8 KB | 94.9 KB | 66.7 KB | 8548 / 4379 / 6158 ms | 19.1 s |
-| scene (36× 320×240) | 2684.7 KB | lossless | 187.9 KB | 126.3 KB | 89.5 KB | 9962 / 13547 / 7233 ms | 30.8 s |
-| svg (24× 200×200) | 10.9 KB | mobile-tiny | 28.6 KB | 29.7 KB | 34.3 KB | 1300 / 905 / 3470 ms | 5.7 s |
-| svg (24× 200×200) | 10.9 KB | balanced | 33.1 KB | 34.8 KB | 39.8 KB | 200 / 512 / 71 ms | 0.8 s |
-| svg (24× 200×200) | 10.9 KB | high | 32.4 KB | 49.0 KB | 48.5 KB | 1303 / 1300 / 4359 ms | 7.0 s |
-| svg (24× 200×200) | 10.9 KB | lossless | 73.2 KB | 61.7 KB | 67.7 KB | 3139 / 767 / 5235 ms | 9.2 s |
+| ball (48× 256×256) | 372.1 KB | mobile-tiny | 130.4 KB | 70.0 KB | 41.2 KB | 6684 / 1730 / 6000 ms | 14.4 s |
+| ball (48× 256×256) | 372.1 KB | balanced | 181.2 KB | 141.8 KB | 79.6 KB | 283 / 722 / 390 ms | 1.4 s |
+| ball (48× 256×256) | 372.1 KB | high | 178.9 KB | 168.8 KB | 76.5 KB | 5360 / 2236 / 7726 ms | 15.3 s |
+| ball (48× 256×256) | 372.1 KB | lossless | 273.7 KB | 205.4 KB | 113.5 KB | 5496 / 2457 / 5656 ms | 13.6 s |
+| scene (36× 320×240) | 2684.7 KB | mobile-tiny | 34.4 KB | 13.9 KB | 4.4 KB | 4531 / 1813 / 2747 ms | 9.1 s |
+| scene (36× 320×240) | 2684.7 KB | balanced | 87.9 KB | 82.6 KB | 28.4 KB | 1846 / 835 / 857 ms | 3.6 s |
+| scene (36× 320×240) | 2684.7 KB | high | 82.3 KB | 88.6 KB | 52.0 KB | 7160 / 3375 / 7954 ms | 18.5 s |
+| scene (36× 320×240) | 2684.7 KB | lossless | 188.2 KB | 126.3 KB | 89.5 KB | 9937 / 12999 / 6509 ms | 29.5 s |
+| svg (24× 200×200) | 10.9 KB | mobile-tiny | 20.0 KB | 29.7 KB | 102.4 KB | 1115 / 749 / 13911 ms | 15.8 s |
+| svg (24× 200×200) | 10.9 KB | balanced | 24.4 KB | 22.3 KB | 117.2 KB | 230 / 320 / 1800 ms | 2.4 s |
+| svg (24× 200×200) | 10.9 KB | high | 22.1 KB | 21.7 KB | 146.0 KB | 1085 / 920 / 15467 ms | 17.5 s |
+| svg (24× 200×200) | 10.9 KB | lossless | 73.2 KB | 61.7 KB | 211.2 KB | 2771 / 810 / 12486 ms | 16.1 s |
 
 ### Lossless APNG vs baselines (same frames, 24 fps)
 
 | Sample | janimate lossless (effort 3) | Pillow `optimize=True` | apngasm 2.91 `-z1` (zlib) | apngasm `-z2` (7-Zip) | Pillow lossless WebP (method 6) | janimate lossless WebP |
 |---|---|---|---|---|---|---|
-| ball | 273.7 KB (4.9 s) | 311.6 KB (0.7 s) | 289.6 KB (3.6 s) | 279.4 KB (28.5 s) | 211.9 KB (2.7 s) | 205.4 KB |
-| scene | 187.9 KB (10.0 s) | 2164.5 KB (2.3 s) | 162.2 KB (8.1 s) | 155.8 KB (35.1 s) | 211.7 KB (2.5 s) | 126.3 KB |
+| ball | 273.7 KB (5.5 s) | 311.6 KB (0.8 s) | 289.6 KB (4.1 s) | 279.4 KB (29.7 s) | 211.9 KB (3.9 s) | 205.4 KB |
+| scene | 188.2 KB (9.9 s) | 2164.5 KB (2.9 s) | 162.2 KB (8.1 s) | 155.8 KB (33.7 s) | 211.7 KB (2.5 s) | 126.3 KB |
 
 ### Reading the numbers
 
@@ -588,7 +604,7 @@ Generated by `scripts/bench.py` on 2026-12-15 (Linux x86_64, 4 threads). Release
   (311.6 KB), apngasm `-z1` (289.6 KB) and apngasm `-z2` (279.4 KB, 28 s). On the opaque scene it beats
   Pillow by 11× (Pillow has no inter-frame OVER/colour-key trick).
 - **Where apngasm wins:** lossless APNG on the noisy opaque scene: apngasm `-z1` 162.2 KB and `-z2` 155.8 KB
-  vs janimate 187.9 KB. janimate hits its 8 s Zopfli deadline on this clip (Zopfli is slow on long
+  vs janimate 188.2 KB. janimate hits its 8 s Zopfli deadline on this clip (Zopfli is slow on long
   transparent runs), so later frames stay at zlib-9; apngasm's frames are also ~8 % smaller at plain zlib.
   Closing this gap is on the ROADMAP (faster deflate backend such as libdeflate, smarter per-frame budget).
 - **WebP** is the smallest *lossless* format on both clips (and janimate's lossless WebP is 3–40 % smaller
@@ -596,11 +612,15 @@ Generated by `scripts/bench.py` on 2026-12-15 (Linux x86_64, 4 threads). Release
 - **dotLottie** wins on the transparent ball because 48 frames dedupe to 25 assets (the bounce is
   symmetric), and on the opaque scene because of base + patch layers.
 - **SVG input** is tiny as vectors (10.9 KB); any raster animation is bigger. That row only shows that SVG
-  frames go through the pipeline at the target size.
+  frames go through the pipeline at the target size. Its dotLottie is larger than the other two because
+  Lottie pictures are stored at 3× (4× lossless) the canvas, drawn fresh from the vectors.
+- **Compared with the 2026-12-15 run** (older palette, dither everywhere): lossy APNG is 8–17 % smaller on the ball
+  and 26–32 % on the SVG; on the noisy scene it is 9 % smaller at mobile-tiny but 6–7 % larger at balanced and high.
+  Lottie encoding is slower, since more versions of each picture are tried.
 - Lossy APNG on soft alpha (the ball) saves less than WebP or dotLottie: the shadow's partial alpha needs
   many palette entries and the whole ball moves every frame.
 - Encode times include Zopfli at effort 3 (high/lossless/mobile-tiny presets) and WebP `minimize_size`;
-  the balanced preset (effort 2) runs in 0.6–3.7 s for the whole three-format job.
+  the balanced preset (effort 2) runs in 1.4–3.6 s for the whole three-format job.
 
 ### Browser verification
 

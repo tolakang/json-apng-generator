@@ -9,6 +9,9 @@ use std::collections::{HashMap, HashSet};
 
 pub type Palette = Vec<[u8; 4]>;
 
+/// Largest step between neighbours that still counts as a smooth gradient.
+const SMOOTH_STEP: u8 = 6;
+
 const BAYER8: [[u8; 8]; 8] = [
     [0, 32, 8, 40, 2, 34, 10, 42],
     [48, 16, 56, 24, 50, 18, 58, 26],
@@ -74,8 +77,38 @@ pub fn build_palette(frames: &[RgbaImage], colors: usize, effort: u8) -> Palette
             pal.push(c);
         }
     }
+    refine(&mut pal, &sample, 2 + 2 * effort.min(3) as usize);
     snap_dominant(&mut pal, &sample);
     pal
+}
+
+/// A few k-means rounds: every entry moves to the average of the colours it stands for. Sharper than NeuQuant
+/// alone at the same number of colours. Near-identical colours are counted together to keep this quick.
+fn refine(pal: &mut Palette, sample: &[u8], rounds: usize) {
+    let mut bins: HashMap<[u8; 4], [u64; 5]> = HashMap::new();
+    for c in sample.as_chunks::<4>().0 {
+        let s = bins.entry([c[0] >> 2, c[1] >> 2, c[2] >> 2, c[3] >> 3]).or_default();
+        for k in 0..4 {
+            s[k] += c[k] as u64;
+        }
+        s[4] += 1;
+    }
+    let mean = |s: &[u64; 5]| -> [u8; 4] { std::array::from_fn(|k| ((s[k] + s[4] / 2) / s[4]) as u8) };
+    let bins: Vec<[u64; 5]> = bins.into_values().collect();
+    for _ in 0..rounds {
+        let near: Vec<u8> = bins.par_iter().map(|s| nearest(pal, mean(s).map(|v| v as i32))).collect();
+        let mut sum = vec![[0u64; 5]; pal.len()];
+        for (s, i) in bins.iter().zip(&near) {
+            for k in 0..5 {
+                sum[*i as usize][k] += s[k];
+            }
+        }
+        for (p, s) in pal.iter_mut().zip(&sum).skip(1) {
+            if s[4] > 0 {
+                *p = mean(s);
+            }
+        }
+    }
 }
 
 /// NeuQuant drifts large flat areas (backgrounds, flattened colours) by several levels, which is
@@ -114,26 +147,26 @@ fn snap_dominant(pal: &mut Palette, sample: &[u8]) {
     }
 }
 
+/// How different two colours look: green counts most, and colour counts less the more see-through `c` is, so
+/// the palette is not spent on tints nobody can see in soft shadows and glows.
+#[inline]
 fn dist(p: &[u8; 4], c: [i32; 4]) -> u32 {
     let d = |k: usize| {
         let v = p[k] as i32 - c[k];
         (v * v) as u32
     };
-    d(0) * 2 + d(1) * 4 + d(2) + d(3) * 3
+    let visible = 64 + c[3] as u32 * 192 / 255;
+    (d(0) * 2 + d(1) * 4 + d(2)) * visible / 256 + d(3) * 3
 }
 
-/// Nearest palette entry (index ≥ 1) by weighted squared distance in RGBA.
+/// Nearest palette entry (index ≥ 1).
 fn nearest(pal: &Palette, c: [i32; 4]) -> u8 {
     let mut best = (u32::MAX, 1u8);
     for (i, p) in pal.iter().enumerate().skip(1) {
-        let d = |k: usize| {
-            let v = p[k] as i32 - c[k];
-            (v * v) as u32
-        };
-        let dist = d(0) * 2 + d(1) * 4 + d(2) + d(3) * 3;
-        if dist < best.0 {
-            best = (dist, i as u8);
-            if dist == 0 {
+        let d = dist(p, c);
+        if d < best.0 {
+            best = (d, i as u8);
+            if d == 0 {
                 break;
             }
         }
@@ -141,10 +174,24 @@ fn nearest(pal: &Palette, c: [i32; 4]) -> u8 {
     best.1
 }
 
+/// Whether the picture changes only gently around (x, y). Grain there hides banding; on lines and texture it
+/// would only blur them and make the file bigger.
+fn is_smooth(f: &RgbaImage, x: u32, y: u32) -> bool {
+    let c = f.get_pixel(x, y).0;
+    [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)].iter().all(|(dx, dy)| {
+        let (nx, ny) = (x as i64 + dx, y as i64 + dy);
+        if nx < 0 || ny < 0 || nx >= f.width() as i64 || ny >= f.height() as i64 {
+            return true;
+        }
+        let n = f.get_pixel(nx as u32, ny as u32).0;
+        (0..4).all(|k| n[k].abs_diff(c[k]) <= SMOOTH_STEP)
+    })
+}
+
 /// Map frames onto `pal`, returning RGBA frames whose pixels are palette colours exactly.
 pub fn remap(frames: &[RgbaImage], pal: &Palette, dither: Dither) -> Vec<RgbaImage> {
     let n = pal.len().max(2) as f32;
-    let spread = if dither == Dither::Ordered { (96.0 / n.cbrt()).clamp(4.0, 32.0) } else { 0.0 };
+    let spread = if dither == Dither::Ordered { (24.0 / n.cbrt()).clamp(2.0, 8.0) } else { 0.0 };
     let exact: HashSet<[u8; 4]> = pal.iter().skip(1).copied().collect();
     frames
         .par_iter()
@@ -163,7 +210,7 @@ pub fn remap(frames: &[RgbaImage], pal: &Palette, dither: Dither) -> Vec<RgbaIma
                     0.0
                 };
                 // colours the palette holds exactly are never dithered: flat areas stay flat
-                let o = if exact.contains(&p.0) { 0 } else { o.round() as i32 };
+                let o = if spread == 0.0 || exact.contains(&p.0) || !is_smooth(f, x, y) { 0 } else { o.round() as i32 };
                 let key = [
                     (r as i32 + o).clamp(0, 255),
                     (g as i32 + o).clamp(0, 255),
@@ -176,6 +223,25 @@ pub fn remap(frames: &[RgbaImage], pal: &Palette, dither: Dither) -> Vec<RgbaIma
             out
         })
         .collect()
+}
+
+/// Fewer than one distinct colour per eight pixels.
+pub fn is_flat_art(img: &RgbaImage) -> bool {
+    let limit = (img.width() as usize * img.height() as usize) / 8;
+    let mut seen = HashSet::new();
+    img.pixels().all(|p| !seen.insert(p.0) || seen.len() <= limit)
+}
+
+/// Of several encodings of the same picture, the best trade between looks and size: a sharper one may cost up to
+/// half as much again as the smallest. `(bytes, psnr in dB)` each; returns the index.
+pub fn best_trade(candidates: &[(usize, f64)]) -> usize {
+    // Measured on lossy WebP: one dB more costs about a fifth of a doubling in size.
+    let cost = |c: &(usize, f64)| (c.0.max(1) as f64).log2() - 0.2 * c.1.min(48.0);
+    let limit = candidates.iter().map(|c| c.0).min().unwrap_or(0) * 3 / 2;
+    (0..candidates.len())
+        .filter(|&i| candidates[i].0 <= limit)
+        .min_by(|&a, &b| cost(&candidates[a]).total_cmp(&cost(&candidates[b])))
+        .unwrap_or(0)
 }
 
 /// Peak signal-to-noise ratio over RGBA (alpha-weighted colour + alpha), in dB.
