@@ -75,7 +75,10 @@ def still(page, card, width):
     """Nothing may move while pictures load or on the next change, or a click lands beside its button."""
     top = "e => Math.round(e.getBoundingClientRect().top + scrollY)"
     fps = card.locator("[data-fps='8']")
+    height = "e => e.offsetHeight"
+    cap = card.locator(".lottie-cap")
     card.locator(".clear").click()
+    empty = cap.evaluate(height)
     card.locator(".undo").click()
     tops = [fps.evaluate(top)]
     page.wait_for_timeout(500)
@@ -83,6 +86,7 @@ def still(page, card, width):
     card.locator("[data-fps='24']").click()
     tops.append(fps.evaluate(top))
     check(f"{width} px: buttons stay in place while pictures load", len(set(tops)) == 1, str(tops))
+    check(f"{width} px: the Lottie picture line keeps its height", cap.evaluate(height) == empty, f"{empty} {cap.evaluate(height)} {cap.inner_text()}")
 
 
 def replace(page, card, folder):
@@ -162,7 +166,7 @@ def pills(card):
     check("1x stores the export size", "export size, 20 × 20" in cap.inner_text(), cap.inner_text())
     card.locator(".choice:has(input[name=lottie_detail][value='64'])").click()
     full = cap.inner_text()
-    check("Full stores all the frames have", "20 × 20" not in full and "Pictures stored at" in full, full)
+    check("Full stores all the frames have", "20 × 20" not in full and "Stored at" in full, full)
     card.locator(".generate").click()
     expect(card.locator(".pill")).to_have_text("Done", timeout=60_000)
     got = card.locator(".result a[download$='.json']").evaluate("a => fetch(a.href).then(r => r.json()).then(j => [j.w, j.assets[0].w, j.assets[0].h])")

@@ -642,10 +642,11 @@ class Card {
   lottieCaption() {
     const o = this.exportSizes()[0]; const el = $('.lottie-cap', this.el);
     // The line always keeps its place: appearing late, it pushed the buttons below away from under a click.
-    if (!o) { if (!this.frames.length || !el.textContent) el.textContent = 'Add frames to see the size of the pictures.'; return; }
+    if (!o) { if (!this.frames.length || !el.textContent) el.textContent = 'Add frames to see the picture size.'; return; }
     const k = this.lottieDetail(o.w, o.h); const size = `${Math.round(o.w * k)} × ${Math.round(o.h * k)} px`;
-    el.textContent = k > 1.01 ? `Pictures stored at ${size}, ${+k.toFixed(1)}× the export size: sharper, but a bigger file.`
-      : `Pictures stored at the export size, ${size}. They look soft when shown larger.`;
+    // short enough for one line on desktop and two on a phone, in any font: see .lottie-cap
+    el.textContent = k > 1.01 ? `Stored at ${size} (${+k.toFixed(1)}×): sharper, bigger file.`
+      : `Stored at the export size, ${size}: soft if enlarged.`;
   }
 
   exportSizes() {
