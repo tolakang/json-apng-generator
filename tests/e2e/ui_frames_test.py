@@ -71,6 +71,15 @@ def frames_and_undo(page, card):
     still(page, card, 1360)
 
 
+# Pictures normally load within milliseconds; window.slowPictures holds them back so the moment before can be measured.
+SLOW = """(() => {
+  const d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+  Object.defineProperty(HTMLImageElement.prototype, 'src', { ...d, set(v) {
+    if (window.slowPictures && !this.isConnected) setTimeout(() => d.set.call(this, v), window.slowPictures); else d.set.call(this, v);
+  } });
+})()"""
+
+
 def still(page, card, width):
     """Nothing may move while pictures load or on the next change, or a click lands beside its button."""
     top = "e => Math.round(e.getBoundingClientRect().top + scrollY)"
@@ -79,9 +88,12 @@ def still(page, card, width):
     cap = card.locator(".lottie-cap")
     card.locator(".clear").click()
     empty = cap.evaluate(height)
+    page.evaluate("window.slowPictures = 500")
     card.locator(".undo").click()
     tops = [fps.evaluate(top)]
-    page.wait_for_timeout(500)
+    check(f"{width} px: measured before the pictures load", "Add frames" in cap.inner_text(), cap.inner_text())
+    page.wait_for_timeout(1200)
+    page.evaluate("window.slowPictures = 0")
     tops.append(fps.evaluate(top))
     card.locator("[data-fps='24']").click()
     tops.append(fps.evaluate(top))
@@ -163,7 +175,7 @@ def pills(card):
     card.locator(".preset-pills .seg-btn:has(input[value=lossless])").click()
     check("Auto stores 4x pictures when lossless", "80 × 80" in cap.inner_text(), cap.inner_text())
     card.locator(".choice:has(input[name=lottie_detail][value='1'])").click()
-    check("1x stores the export size", "export size, 20 × 20" in cap.inner_text(), cap.inner_text())
+    check("1x stores the export size", "Export size, 20 × 20" in cap.inner_text(), cap.inner_text())
     card.locator(".choice:has(input[name=lottie_detail][value='64'])").click()
     full = cap.inner_text()
     check("Full stores all the frames have", "20 × 20" not in full and "Stored at" in full, full)
@@ -204,6 +216,7 @@ def main():
                 browser = p.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"))
             errors = []
             ctx = browser.new_context(viewport={"width": 1360, "height": 900}, service_workers="block")
+            ctx.add_init_script(SLOW)
             page = ctx.new_page()
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
@@ -218,6 +231,7 @@ def main():
             pills(card)
             for width in (390, 320):
                 small = browser.new_context(viewport={"width": width, "height": 800}, has_touch=True, service_workers="block")
+                small.add_init_script(SLOW)
                 page = small.new_page()
                 page.goto(f"http://127.0.0.1:{port}/")
                 card = page.locator(".card").first

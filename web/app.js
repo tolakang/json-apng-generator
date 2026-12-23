@@ -646,7 +646,7 @@ class Card {
     const k = this.lottieDetail(o.w, o.h); const size = `${Math.round(o.w * k)} × ${Math.round(o.h * k)} px`;
     // short enough for one line on desktop and two on a phone, in any font: see .lottie-cap
     el.textContent = k > 1.01 ? `Stored at ${size} (${+k.toFixed(1)}×): sharper, bigger file.`
-      : `Stored at the export size, ${size}: soft if enlarged.`;
+      : `Export size, ${size}: soft if enlarged.`;
   }
 
   exportSizes() {

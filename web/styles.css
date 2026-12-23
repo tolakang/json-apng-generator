@@ -279,7 +279,7 @@ a.btn { text-decoration: none; }
 .field label, .flabel { font-size: var(--fs-sm); color: var(--text-2); font-weight: var(--fw-medium); display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .field label small { color: var(--muted); font-weight: 400; }
 .field output { color: var(--text); font-weight: var(--fw-bold); font-family: var(--mono); font-size: var(--fs-sm); }
-.caption, .hint, .size-caption { color: var(--muted); font-size: var(--fs-xs); min-height: 1.2em; margin: 0; }
+.caption, .hint, .size-caption { color: var(--muted); font-size: var(--fs-xs); min-height: 1.5em; margin: 0; } /* one full line, so text arriving later moves nothing */
 .size-caption { font-family: var(--mono); font-size: 11.5px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
 

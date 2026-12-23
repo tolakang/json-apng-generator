@@ -11,8 +11,8 @@ jobs:
     env:
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -63,7 +63,7 @@ jobs:
             --out janimate-test-signed.apk aligned.apk
           rm aligned.apk
           "$BT/apksigner" verify janimate-test-signed.apk && echo "::notice::Test-signed APK: janimate-test-signed.apk"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: android
           path: src-tauri/gen/android/app/build/outputs/**/*
@@ -73,7 +73,7 @@ jobs:
     env:
       HAS_TEAM: ${{ secrets.APPLE_TEAM_ID != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
@@ -102,7 +102,7 @@ jobs:
           cargo tauri icon app-icon.png
           cargo tauri ios init
           cargo tauri ios build --export-method app-store-connect
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: env.HAS_TEAM == 'true'
         with:
           name: ios
