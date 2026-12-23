@@ -2116,11 +2116,12 @@ img.app-logo { object-fit: contain; }
   .settings .sgroup { min-width: 0; }
 }
 
-/* ---------- Chosen buttons (tola, 2026-12-23): black button (white in dark mode), only text and icon in brand colour ----------
-   Text-only pills keep a tick in front. Brand colour on white is darkened a little so it stays readable. */
+/* ---------- Chosen buttons (tola, 2026-12-23): black button with text and icon in brand colour;
+   in dark mode a white button with black text and icon ----------
+   Text-only pills keep a tick in front. */
 :root { --on-text: var(--accent); }
-:root[data-theme="dark"] { --on-text: color-mix(in srgb, var(--accent) 74%, #000); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --on-text: color-mix(in srgb, var(--accent) 74%, #000); } }
+:root[data-theme="dark"] { --on-text: var(--primary-ink); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --on-text: var(--primary-ink); } }
 .choice:is([aria-pressed="true"], :has(input:checked)), .formats label:has(input:checked), .chip.toggle[aria-pressed="true"],
 .radio-seg.preset-pills .seg-btn:has(input:checked) { background: var(--primary); border-color: var(--primary); color: var(--on-text); }
 .radio-seg.preset-pills .seg-btn:has(input:checked) span { background: none; color: inherit; }
