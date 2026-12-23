@@ -1,5 +1,7 @@
 //! Lottie JSON (base64 data-URI image assets) and dotLottie v2 (zip: manifest.json, a/, i/).
 //!
+//! The pictures can hold more pixels than the canvas (`lottie_detail`); each layer is scaled down to fit it.
+//!
 //! Raw frames have no inter-frame delta in Lottie, so two layer layouts are built:
 //! * **full**: one image layer per (merged) frame, identical images share one asset;
 //! * **patch** (opaque sequences, `delta` on): a per-pixel-mode background layer spanning the
@@ -41,15 +43,21 @@ struct Encoded {
     mime: &'static str,
 }
 
+/// `frames` may be larger than `canvas`; the layers then shrink them to it.
 pub fn build(
     frames: &[RgbaImage],
     durations: &[u32],
+    canvas: (u32, u32),
     s: &Settings,
     want_json: bool,
     want_zip: bool,
     quality: u8,
 ) -> Result<LottieOut> {
-    let (w, h) = frames[0].dimensions();
+    let (w, h) = canvas;
+    let (fw, fh) = frames[0].dimensions();
+    // Canvas pixels per stored pixel. Whole numbers are written as such, so a 1:1 file stays compact.
+    let (kx, ky) = (w as f64 / fw as f64, h as f64 / fh as f64);
+    let num = |v: f64| if v.fract() == 0.0 { json!(v as i64) } else { json!((v * 1e6).round() / 1e6) };
     let total: u32 = durations.iter().sum();
     let opaque = frames.iter().all(|f| f.pixels().all(|p| p.0[3] == 255));
     let mut notes = Vec::new();
@@ -115,8 +123,8 @@ pub fn build(
                     "sr": 1, "ao": 0, "bm": 0, "ip": l.ip, "op": l.op, "st": 0,
                     "ks": {
                         "o": {"a": 0, "k": 100}, "r": {"a": 0, "k": 0},
-                        "p": {"a": 0, "k": [l.x, l.y, 0]}, "a": {"a": 0, "k": [0, 0, 0]},
-                        "s": {"a": 0, "k": [100, 100, 100]}
+                        "p": {"a": 0, "k": [num(l.x as f64 * kx), num(l.y as f64 * ky), 0]}, "a": {"a": 0, "k": [0, 0, 0]},
+                        "s": {"a": 0, "k": [num(100.0 * kx), num(100.0 * ky), 100]}
                     }
                 })
             })

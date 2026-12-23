@@ -335,7 +335,7 @@ hashes run at once. Generated files are `Cache-Control: private, no-store`. See 
 ### Settings (JSON, all optional)
 `name, fps, loop_count, quality (1–100, 100 = lossless), effort (1–3), formats [apng|webp|lottie|dotlottie],
 width, height, scale_pct, fit (contain|cover|stretch), background ("#rrggbb" = flatten), max_colors,
-dither (ordered|none), delta, dedupe, reverse, pingpong, target_kb, lottie_image (auto|png|jpeg|webp), sizes [extra multipliers of the main size, e.g. 0.5], base_density (density of the main size, e.g. 3)`.
+dither (ordered|none), delta, dedupe, reverse, pingpong, target_kb, lottie_image (auto|png|jpeg|webp), lottie_detail (0 = auto, 1 = export size, 2, 3 …; pixels stored per canvas pixel), sizes [extra multipliers of the main size, e.g. 0.5], base_density (density of the main size, e.g. 3)`.
 With `sizes`, every format is rendered at each size; file names get `@{n}x` when `base_density` is set,
 otherwise `-{w}x{h}`. Outputs carry `width`/`height`.
 
@@ -460,6 +460,13 @@ i/img_0.png …       image assets (stored, they are already compressed)
 - Lossy: Auto picks the smallest of palette PNG, lossy WebP and (opaque only) JPEG.
 - WebP assets play in dotlottie-web and lottie-web (browser `<img>` decode), on Android and on iOS 14+.
   Very old players may lack WebP; choose `png` for maximum compatibility (janimate warns).
+
+### Picture detail
+`lottie_detail`: how many pixels a picture stores per canvas pixel, each way. A 120×120 Lottie with 120×120 pictures
+looks soft on a 3x phone and in any larger box, so the pictures hold more pixels and the layer scales them down.
+- 0 (Auto): 3×, or 4× when lossless, as long as the picture's longest side stays within 1024 px. Larger exports get 1×.
+- 1, 2, 3 …: that factor. The web UI's **Full** sends 64, meaning everything the source has.
+- Never more than the source has, never over 4096 px. With `target_kb`, detail is halved until the size fits.
 
 ### Base + patch layers (opaque sequences)
 Raw frames have no inter-frame delta, so for opaque content with `delta` on janimate also builds:

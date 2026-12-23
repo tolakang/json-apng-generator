@@ -143,7 +143,15 @@ if (typeof document === 'undefined') {
     try {
       const maps = await Promise.all(pics.map((p) => (p instanceof Blob ? createImageBitmap(p) : p)));
       const out = [];
-      for (const size of sizes) out.push(await measure(maps, size, settings, total, out.length ? MORE_PIXELS : MAX_PIXELS));
+      for (const size of sizes) {
+        const budget = out.length ? MORE_PIXELS : MAX_PIXELS;
+        const r = await measure(maps, size, settings, total, budget);
+        if (size.detail > 1) { // the pictures inside a Lottie hold more pixels than the export
+          const big = { w: Math.round(size.w * size.detail), h: Math.round(size.h * size.detail) };
+          const { lottie, dotlottie } = await measure(maps, big, settings, total, budget); Object.assign(r, { lottie, dotlottie });
+        }
+        out.push(r);
+      }
       self.postMessage({ out });
     } catch (e) { self.postMessage({ error: String(e?.message || e) }); }
   };

@@ -95,6 +95,6 @@ hashes run at once. Generated files are `Cache-Control: private, no-store`. See 
 ## Settings (JSON, all optional)
 `name, fps, loop_count, quality (1–100, 100 = lossless), effort (1–3), formats [apng|webp|lottie|dotlottie],
 width, height, scale_pct, fit (contain|cover|stretch), background ("#rrggbb" = flatten), max_colors,
-dither (ordered|none), delta, dedupe, reverse, pingpong, target_kb, lottie_image (auto|png|jpeg|webp), sizes [extra multipliers of the main size, e.g. 0.5], base_density (density of the main size, e.g. 3)`.
+dither (ordered|none), delta, dedupe, reverse, pingpong, target_kb, lottie_image (auto|png|jpeg|webp), lottie_detail (0 = auto, 1 = export size, 2, 3 …; pixels stored per canvas pixel), sizes [extra multipliers of the main size, e.g. 0.5], base_density (density of the main size, e.g. 3)`.
 With `sizes`, every format is rendered at each size; file names get `@{n}x` when `base_density` is set,
 otherwise `-{w}x{h}`. Outputs carry `width`/`height`.

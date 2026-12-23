@@ -46,7 +46,8 @@ docker compose up -d                                       # or the Docker image
   transparent index 0, ordered dither) or true-colour (whichever is smaller), 1/2/4/8-bit packing, adaptive
   filters, Zopfli at max effort with a ~8 s budget, drift-free delays.
 - **Animated WebP:** libwebp WebPAnimEncoder with `allow_mixed` and `minimize_size`.
-- **Lottie / dotLottie v2:** image layers, identical frames share assets, base + patch layers for opaque
+- **Lottie / dotLottie v2:** pictures stored sharper than the canvas (3× by default, 4× when lossless, up to
+  the source with **Full**; API: `lottie_detail`), image layers, identical frames share assets, base + patch layers for opaque
   clips, per-asset codec Auto/PNG/WebP/JPEG.
 - **Quality:** 1–100 (100 = pixel-exact lossless), effort 1–3, optional target size in KB (quality is
   binary-searched). Hard rule: a lossy file is never shipped if the lossless one is smaller.
@@ -142,7 +143,8 @@ Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same s
   unlabeled controls, clipped text or broken images.
 - Frames and settings test (`tests/e2e/ui_frames_test.py`): selecting frames by click, Shift, Ctrl, keyboard and tap,
   deleting them together, Undo, replacing the frames from a folder or files with every setting kept, copying settings
-  to another card and tab, Images inside Lottie showing only with a Lottie format, the pills, 390 and 320 px widths.
+  to another card and tab, Images inside Lottie showing only with a Lottie format,
+  the picture detail in an exported Lottie, the pills, 390 and 320 px widths.
 - File size estimate (**Estimate sizes** button in Compression & file size; it never runs by itself): a rough guide worked
   out in the browser by `web/estimate.js` from strips of 4 frames. Nothing is uploaded. Compared with 75 real exports
   (5 animations × 5 settings): 61 within 1.5×, 63 within 2×, median 0.98× of the real size. Very small files of flat art

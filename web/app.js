@@ -21,11 +21,11 @@ const PRESETS = {
 const DEFAULTS = {
   preset: 'balanced', formats: ['apng', 'webp', 'dotlottie'], quality: 80, fps: 24, loop_count: 1, effort: 2,
   width: null, height: null, scale_pct: null, fit: 'contain', target_kb: null, max_colors: null, dither: 'ordered',
-  lottie_image: 'auto', delta: true, dedupe: true, reverse: false, pingpong: false, flatten: false, background: '#ffffff',
+  lottie_image: 'auto', lottie_detail: 0, delta: true, dedupe: true, reverse: false, pingpong: false, flatten: false, background: '#ffffff',
   sizes: '', scale_unit: 'pct', lock_aspect: true, thumb: 'm', frames_view: 'grid', base_density: 1, densities: [], skip_main: false,
 };
 // Fields that do not change encoding quality, so editing them keeps the chosen preset.
-const NON_PRESET = ['paste', 'limit_size', 'base', 'density', 'preset', 'fmt', 'loop_count', 'fps', 'width', 'height', 'scale', 'scale_unit', 'sizes', 'fit', 'flatten', 'background', 'reverse', 'pingpong'];
+const NON_PRESET = ['paste', 'lottie_detail', 'limit_size', 'base', 'density', 'preset', 'fmt', 'loop_count', 'fps', 'width', 'height', 'scale', 'scale_unit', 'sizes', 'fit', 'flatten', 'background', 'reverse', 'pingpong'];
 // Kept on each card when settings are pasted: how this person looks at frames, not what is exported.
 const VIEW_ONLY = ['thumb', 'frames_view'];
 const EXPORT_KEYS = Object.keys(DEFAULTS).filter((k) => !VIEW_ONLY.includes(k));
@@ -512,7 +512,7 @@ class Card {
     const s = this.settings; const f = $('.settings', this.el);
     f.preset.value = s.preset in PRESETS ? s.preset : 'custom';
     $$('input[name=fmt]', f).forEach((c) => { c.checked = s.formats.includes(c.value); });
-    for (const k of ['quality', 'fps', 'effort', 'width', 'height', 'fit', 'target_kb', 'max_colors', 'lottie_image', 'background', 'sizes']) {
+    for (const k of ['quality', 'fps', 'effort', 'width', 'height', 'fit', 'target_kb', 'max_colors', 'lottie_image', 'lottie_detail', 'background', 'sizes']) {
       if (f[k]) f[k].value = s[k] ?? '';
     }
     this.applyLoop();
@@ -560,7 +560,7 @@ class Card {
     }
     s.fit = f.fit.value; s.target_kb = f.limit_size.checked ? num(f.target_kb.value) : null; s.max_colors = num(f.max_colors.value);
     s.dither = f.smooth.checked ? 'ordered' : 'none';
-    s.lottie_image = f.lottie_image.value; s.background = f.background.value;
+    s.lottie_image = f.lottie_image.value; s.lottie_detail = Number(f.lottie_detail.value) || 0; s.background = f.background.value;
     for (const k of ['delta', 'dedupe', 'reverse', 'pingpong', 'flatten']) s[k] = f[k].checked;
     this.caption();
     this.estimateState();
@@ -631,6 +631,21 @@ class Card {
   skipsMain() { return !!this.settings.skip_main && this.hasExtraSizes() && !this.extraFactors().some((k) => Math.abs(k - 1) <= 1e-4); }
 
   /** The sizes the export makes: [{ w, h, k }], k = multiplier of the main size. Same-size repeats are made once. */
+  /** How many times more pixels each way the pictures inside a Lottie hold. Same rules as lottie_picture_size() in the engine. */
+  lottieDetail(w, h) {
+    const s = this.settings; const long = Math.max(w, h); const of = s.fit === 'cover' ? Math.min : Math.max;
+    const want = s.lottie_detail >= 1 ? s.lottie_detail : Math.min(s.quality >= 100 ? 4 : 3, 1024 / long);
+    const source = this.sourceImgs.filter(Boolean).map((im) => (/\.svg$/i.test(im.file?.name || '') ? 8 : of(im.naturalWidth / w, im.naturalHeight / h) / this.place.scale));
+    return Math.max(1, Math.min(want, Math.max(1, ...source), 4096 / long));
+  }
+
+  lottieCaption() {
+    const o = this.exportSizes()[0]; const el = $('.lottie-cap', this.el); el.hidden = !o; if (!o) return;
+    const k = this.lottieDetail(o.w, o.h); const size = `${Math.round(o.w * k)} × ${Math.round(o.h * k)} px`;
+    el.textContent = k > 1.01 ? `Pictures stored at ${size}, ${+k.toFixed(1)}× the export size: sharper, but a bigger file.`
+      : `Pictures stored at the export size, ${size}. They look soft when shown larger.`;
+  }
+
   exportSizes() {
     const want = this.wantedSize(); if (!want) return [];
     const named = !!this.buildSettings().base_density; const out = [];
@@ -908,7 +923,8 @@ class Card {
     try {
       // consecutive frames from the middle: what changes between them is what the file has to store
       const k = Math.min(n, ESTIMATE_SAMPLE); const a = Math.floor((n - k) / 2);
-      const zoom = Math.max(1, st.place.scale); const longest = Math.max(...sizes.map((o) => Math.max(o.w, o.h))) * zoom;
+      const zoom = Math.max(1, st.place.scale); if (st.formats.some((f) => f === 'lottie' || f === 'dotlottie')) sizes.forEach((o) => { o.detail = this.lottieDetail(o.w, o.h); });
+      const longest = Math.max(...sizes.map((o) => Math.max(o.w, o.h) * (o.detail || 1))) * zoom;
       const pics = await Promise.all(this.frames.slice(a, a + k).map((f) => this.estimatePic(f, longest)));
       if (this.estRun !== run) return false;
       const worker = (run.worker = new Worker('estimate.js'));
@@ -1524,7 +1540,7 @@ class Card {
       name: this.name, fps: s.fps, loop_count: s.loop_count, quality: s.quality, effort: s.effort, formats: s.formats,
       width: s.width, height: s.height, scale_pct: s.scale_pct, fit: s.fit, background: s.flatten ? s.background : null,
       max_colors: s.max_colors, dither: s.dither, delta: s.delta, dedupe: s.dedupe, reverse: s.reverse, pingpong: s.pingpong,
-      target_kb: s.target_kb, lottie_image: s.lottie_image, sizes: this.extraFactors(), skip_main: this.skipsMain(), place: this.place,
+      target_kb: s.target_kb, lottie_image: s.lottie_image, lottie_detail: s.lottie_detail, sizes: this.extraFactors(), skip_main: this.skipsMain(), place: this.place,
       // name files @2x/@3x when sizes come only from the density chips
       base_density: s.densities?.length && !parseSizes(s.sizes).length ? (s.base_density || 1) : null,
     };
@@ -1706,7 +1722,7 @@ class Card {
     pill.dataset.state = this.status; pill.textContent = labels[this.status] || this.status;
     this.updateSave(); this.playSummary(); this.applyPaste();
     const lottie = this.settings.formats.some((f) => f === 'lottie' || f === 'dotlottie'); // both keep pictures inside
-    $('.lottie-row', this.el).hidden = !lottie; $('.fill-colour', this.el).hidden = !this.settings.flatten;
+    $('.lottie-row', this.el).hidden = !lottie; if (lottie) this.lottieCaption(); $('.fill-colour', this.el).hidden = !this.settings.flatten;
     const gen = $('.generate', this.el); gen.disabled = !this.canGenerate();
     $('.add-format-wrap', this.el).hidden = this.settings.formats.length >= 4;
     const busy = this.status === 'running' || this.status === 'queued'; const k = this.assetCount();

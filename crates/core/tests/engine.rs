@@ -495,3 +495,40 @@ fn main_size_can_be_skipped() {
     let only = Settings { skip_main: true, ..settings(80, 1, vec![Format::Apng]) };
     assert_eq!(render(&files, &only, &noop).unwrap().outputs[0].width, 2000);
 }
+
+#[test]
+fn lottie_pictures_hold_more_detail_than_the_canvas() {
+    let src = ball_frames(3, 400, 300);
+    let base = Settings { width: Some(40), height: Some(30), ..settings(100, 1, vec![Format::Lottie]) };
+    let doc = |s: &Settings, files: &[InputFile]| -> serde_json::Value {
+        let rep = render(files, s, &noop).unwrap();
+        serde_json::from_slice(&output(&rep, Format::Lottie).bytes).unwrap()
+    };
+    let width = |detail: f32, quality: u8| {
+        let v = doc(&Settings { lottie_detail: detail, quality, ..base.clone() }, &inputs(&src));
+        assert_eq!((v["w"].as_u64(), v["h"].as_u64()), (Some(40), Some(30)), "the canvas keeps the export size");
+        let (w, k) = (v["assets"][0]["w"].as_f64().unwrap(), v["layers"][0]["ks"]["s"]["k"][0].as_f64().unwrap());
+        assert!((w * k / 100.0 - 40.0).abs() < 0.01, "layers shrink the picture to the canvas");
+        w as u32
+    };
+    assert_eq!(width(0.0, 100), 160);
+    assert_eq!(width(0.0, 80), 120);
+    assert_eq!(width(1.0, 100), 40);
+    assert_eq!(width(64.0, 100), 400, "never more than the source has");
+    // A source no larger than the export has nothing to add.
+    let v = doc(&base, &inputs(&ball_frames(2, 40, 30)));
+    assert_eq!(v["assets"][0]["w"], 40);
+    // Patches of an opaque sequence land in canvas units.
+    let v = doc(&Settings { background: Some("#fff".into()), ..base.clone() }, &inputs(&src));
+    for l in v["layers"].as_array().unwrap() {
+        assert!(l["ks"]["p"]["k"][0].as_f64().unwrap() < 40.0);
+    }
+    // Rounding 401×299 to a 40-wide canvas must not leave a see-through edge in the larger pictures.
+    let rep = render(&inputs(&noisy_frames(3, 401, 299)), &Settings { height: None, ..base.clone() }, &noop).unwrap();
+    assert!(!rep.warnings.iter().any(|w| w.contains("transparent")), "{:?}", rep.warnings);
+    // A size limit wins over detail.
+    let s = Settings { target_kb: Some(4), lottie_detail: 64.0, ..base };
+    let rep = render(&inputs(&src), &s, &noop).unwrap();
+    let o = output(&rep, Format::Lottie);
+    assert!(o.size <= 4096 || rep.warnings.iter().any(|w| w.contains("could not reach")), "{}", o.size);
+}

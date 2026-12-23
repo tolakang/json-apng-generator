@@ -2116,17 +2116,18 @@ img.app-logo { object-fit: contain; }
   .settings .sgroup { min-width: 0; }
 }
 
-/* ---------- Chosen buttons (tola, 2026-12-23): brand colour on a light brand tint, and an icon stays an icon ----------
-   Text-only pills keep a tick in front, so the choice never depends on colour alone. */
-:root { --on-text: color-mix(in srgb, var(--accent) 82%, #000); --on-bg: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
-:root[data-theme="dark"] { --on-text: var(--accent); --on-bg: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --on-text: var(--accent); --on-bg: color-mix(in srgb, var(--accent) 14%, var(--surface)); } }
+/* ---------- Chosen buttons (tola, 2026-12-23): black button (white in dark mode), only text and icon in brand colour ----------
+   Text-only pills keep a tick in front. Brand colour on white is darkened a little so it stays readable. */
+:root { --on-text: var(--accent); }
+:root[data-theme="dark"] { --on-text: color-mix(in srgb, var(--accent) 74%, #000); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --on-text: color-mix(in srgb, var(--accent) 74%, #000); } }
 .choice:is([aria-pressed="true"], :has(input:checked)), .formats label:has(input:checked), .chip.toggle[aria-pressed="true"],
-.radio-seg.preset-pills .seg-btn:has(input:checked) { background: var(--on-bg); border-color: var(--accent); color: var(--on-text); }
+.radio-seg.preset-pills .seg-btn:has(input:checked) { background: var(--primary); border-color: var(--primary); color: var(--on-text); }
 .radio-seg.preset-pills .seg-btn:has(input:checked) span { background: none; color: inherit; }
-.choice:is([aria-pressed="true"], :has(input:checked)) > :is(svg, .icon-mask) { color: var(--accent); }
-.fit-pic:has(input:checked), .e-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--on-bg); }
-.fit-pic:has(input:checked)::after, .e-tile[aria-pressed="true"]::after { background: var(--accent); }
-.fit-pic:has(input:checked)::before, .e-tile[aria-pressed="true"]::before { background: var(--accent-ink); }
-.fit-pic:has(input:checked) small, .e-tile[aria-pressed="true"] small { color: var(--on-text); }
+.choice:is([aria-pressed="true"], :has(input:checked)) > :is(svg, .icon-mask) { color: inherit; }
+/* tiles hold pictures, so they stay light and get the black outline and badge */
+.fit-pic:has(input:checked)::before, .e-tile[aria-pressed="true"]::before { background: var(--on-text); }
+.fit-pic:has(input:checked) small, .e-tile[aria-pressed="true"] small { color: var(--accent-text); }
 .e-tile[aria-pressed="true"] .e-art { color: var(--accent); }
+.lottie-row .flabel:not(:first-child) { margin-top: var(--s2); }
+.lottie-cap { color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }

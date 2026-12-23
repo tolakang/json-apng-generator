@@ -44,8 +44,8 @@ Components:
   - Advanced options: Fit pictures on the left; on the right the switches as pills in three groups, Frame order,
     Colours and Smaller files (one column on phones). "Images inside Lottie" sits in Formats and shows only when
     Lottie JSON or dotLottie is chosen, because both keep pictures inside.
-  - `.choices` / `.choice` are the pills, for a choice (radio, `aria-pressed`) or a switch (checkbox): brand
-    colour on a light brand tint when on (`--on-text`, `--on-bg`). A pill with an icon keeps it; a text-only pill gets a tick. `.choice.plain` has no
+  - `.choices` / `.choice` are the pills, for a choice (radio, `aria-pressed`) or a switch (checkbox): near-black
+    (near-white in dark mode) with text and icon in brand colour when on (`--on-text`). A pill with an icon keeps it; a text-only pill gets a tick. `.choice.plain` has no
     tick (short numbers); `.choice-field` is a pill with a field inside.
   - Frames: **Select** turns the thumbnails into checkboxes and swaps the buttons below for `.sel-bar`
     (count, Select all, Delete N). Delete, Clear and Replace leave an `.undo-bar` until the frames change again.
@@ -65,6 +65,6 @@ Rules:
 - Interactive targets are at least 40 px on touch screens.
 - Prefer labelled buttons over bare icons, and button groups over dropdowns.
 - Phone order inside a card: preview → frames → outputs → Export → generated files.
-- Choice chips (formats, Lottie images, export scales, quality) and the Fit and optimizer tiles use the brand colour when on.
+- Choice chips (formats, Lottie images, export scales, quality) are near-black (near-white in dark mode) when on, with text and icon in brand colour; Fit and optimizer tiles get the outline and a brand-colour label.
 - Only show controls when they can be used: the drop box only with no frames, Cancel only while exporting.
 - The name is written `janimate`, all lowercase.
