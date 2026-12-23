@@ -2028,8 +2028,8 @@ img.app-logo { object-fit: contain; }
 .storage-warn p { margin: 0; }
 .storage-warn a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
-/* Pills: one choice (or switch) per pill, near-black with a tick when on. Used by Playback, Advanced options and
-   Images inside Lottie; Formats looks the same. A pill with an icon swaps it for the tick, so it keeps its width. */
+/* Pills: one choice (or switch) per pill. Used by Playback, Advanced options and Images inside Lottie; Formats looks
+   the same. The colours of a chosen pill are at the end of this file. */
 .choices { display: flex; flex-wrap: wrap; gap: var(--s2); min-width: 0; }
 .choice, .choice-field {
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 14px; margin: 0;
@@ -2039,13 +2039,11 @@ img.app-logo { object-fit: contain; }
 }
 .choice:hover, .choice-field:hover { border-color: var(--border-strong); }
 .choice > input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
-.choice > :is(svg, .icon-mask) { flex: none; width: 14px; height: 14px; color: var(--text-2); }
-.choice:is([aria-pressed="true"], :has(input:checked)) { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
-.choice:not(.plain):is([aria-pressed="true"], :has(input:checked))::before {
+.choice > :is(svg, .icon-mask) { flex: none; width: 16px; height: 16px; color: var(--text-2); }
+.choice:not(.plain, :has(> svg, > .icon-mask)):is([aria-pressed="true"], :has(input:checked))::before {
   content: ""; flex: none; width: 14px; height: 14px; background: currentColor;
   -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat;
 }
-.choice:is([aria-pressed="true"], :has(input:checked)) > :is(svg, .icon-mask) { display: none; }
 .choice:focus-visible, .choice:has(input:focus-visible), .choice-field:focus-within { box-shadow: var(--focus) !important; }
 .choice.plain { min-width: 44px; padding: 0 12px; font-variant-numeric: tabular-nums; }
 .choice-field { cursor: text; }
@@ -2117,3 +2115,18 @@ img.app-logo { object-fit: contain; }
   .e-tile .e-sub { font-size: 10px; gap: 3px; }
   .settings .sgroup { min-width: 0; }
 }
+
+/* ---------- Chosen buttons (tola, 2026-12-23): brand colour on a light brand tint, and an icon stays an icon ----------
+   Text-only pills keep a tick in front, so the choice never depends on colour alone. */
+:root { --on-text: color-mix(in srgb, var(--accent) 82%, #000); --on-bg: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
+:root[data-theme="dark"] { --on-text: var(--accent); --on-bg: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --on-text: var(--accent); --on-bg: color-mix(in srgb, var(--accent) 14%, var(--surface)); } }
+.choice:is([aria-pressed="true"], :has(input:checked)), .formats label:has(input:checked), .chip.toggle[aria-pressed="true"],
+.radio-seg.preset-pills .seg-btn:has(input:checked) { background: var(--on-bg); border-color: var(--accent); color: var(--on-text); }
+.radio-seg.preset-pills .seg-btn:has(input:checked) span { background: none; color: inherit; }
+.choice:is([aria-pressed="true"], :has(input:checked)) > :is(svg, .icon-mask) { color: var(--accent); }
+.fit-pic:has(input:checked), .e-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--on-bg); }
+.fit-pic:has(input:checked)::after, .e-tile[aria-pressed="true"]::after { background: var(--accent); }
+.fit-pic:has(input:checked)::before, .e-tile[aria-pressed="true"]::before { background: var(--accent-ink); }
+.fit-pic:has(input:checked) small, .e-tile[aria-pressed="true"] small { color: var(--on-text); }
+.e-tile[aria-pressed="true"] .e-art { color: var(--accent); }
