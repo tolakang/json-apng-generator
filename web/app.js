@@ -640,7 +640,9 @@ class Card {
   }
 
   lottieCaption() {
-    const o = this.exportSizes()[0]; const el = $('.lottie-cap', this.el); el.hidden = !o; if (!o) return;
+    const o = this.exportSizes()[0]; const el = $('.lottie-cap', this.el);
+    // The line always keeps its place: appearing late, it pushed the buttons below away from under a click.
+    if (!o) { if (!this.frames.length || !el.textContent) el.textContent = 'Add frames to see the size of the pictures.'; return; }
     const k = this.lottieDetail(o.w, o.h); const size = `${Math.round(o.w * k)} × ${Math.round(o.h * k)} px`;
     el.textContent = k > 1.01 ? `Pictures stored at ${size}, ${+k.toFixed(1)}× the export size: sharper, but a bigger file.`
       : `Pictures stored at the export size, ${size}. They look soft when shown larger.`;
@@ -1022,7 +1024,7 @@ class Card {
       const f = $('.settings', this.el);
       if (f.width.value && !f.height.value) this.syncAspect('width'); else if (f.height.value && !f.width.value) this.syncAspect('height');
     }
-    this.sizeCaption(); this.applyPlace();
+    this.sizeCaption(); this.lottieCaption(); this.applyPlace();
     this.player.i = Math.min(this.player.i, Math.max(0, imgs.length - 1));
     this.showTab('source');
     this.makeLite(imgs, token);

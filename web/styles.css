@@ -2122,3 +2122,4 @@ img.app-logo { object-fit: contain; }
 .choice:is([aria-pressed="true"], :has(input:checked)) > :is(svg, .icon-mask) { color: inherit; }
 .lottie-row .flabel:not(:first-child) { margin-top: var(--s2); }
 .lottie-cap { color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
+@media (max-width: 640px) { .lottie-cap { display: block; min-height: 2.9em; } } /* two lines, so the text can change without moving the page */

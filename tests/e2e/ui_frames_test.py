@@ -68,6 +68,21 @@ def frames_and_undo(page, card):
     card.locator(".clear").click()
     card.locator(".undo").click()
     check("Clear frames can be undone", files(card) == want[:6])
+    still(page, card, 1360)
+
+
+def still(page, card, width):
+    """Nothing may move while pictures load or on the next change, or a click lands beside its button."""
+    top = "e => Math.round(e.getBoundingClientRect().top + scrollY)"
+    fps = card.locator("[data-fps='8']")
+    card.locator(".clear").click()
+    card.locator(".undo").click()
+    tops = [fps.evaluate(top)]
+    page.wait_for_timeout(500)
+    tops.append(fps.evaluate(top))
+    card.locator("[data-fps='24']").click()
+    tops.append(fps.evaluate(top))
+    check(f"{width} px: buttons stay in place while pictures load", len(set(tops)) == 1, str(tops))
 
 
 def replace(page, card, folder):
@@ -204,6 +219,7 @@ def main():
                 card = page.locator(".card").first
                 card.locator(".file-input").set_input_files(BALL)
                 expect(card.locator(".thumb")).to_have_count(8)
+                still(page, card, width)
                 wide = "document.documentElement.scrollWidth - innerWidth"
                 for view in ("grid", "list"):
                     card.locator(f"[data-fview={view}]").click()
