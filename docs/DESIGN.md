@@ -41,8 +41,15 @@ Components:
     **Outputs** (`.settings`: Formats, Dimensions & scaling and Playback on the left, Compression & file size
     on the right, Advanced options across, then the Export row) and **Generated files** (`.outputs`).
     A hairline and `--part-gap` separate the parts.
-  - Advanced options: Fit pictures and "Images inside Lottie" on the left, all switch rows on the right
-    (one column on phones: Fit, Lottie images, then the switches).
+  - Advanced options: Fit pictures on the left; on the right the switches as pills in three groups, Frame order,
+    Colours and Smaller files (one column on phones). "Images inside Lottie" sits in Formats and shows only when
+    Lottie JSON or dotLottie is chosen, because both keep pictures inside.
+  - `.choices` / `.choice` are the pills, for a choice (radio, `aria-pressed`) or a switch (checkbox): near-black
+    with a tick when on. An icon gives its place to the tick, so the pill keeps its width. `.choice.plain` has no
+    tick (short numbers); `.choice-field` is a pill with a field inside.
+  - Frames: **Select** turns the thumbnails into checkboxes and swaps the buttons below for `.sel-bar`
+    (count, Select all, Delete N). Delete, Clear and Replace leave an `.undo-bar` until the frames change again.
+  - **Copy settings** sits beside the Outputs title; **Paste settings** shows only where it would change something.
 - **Icons:** every icon `<svg>` has a `data-icon` name so the Branding page can replace it. A replaced icon is
   a `span.icon-mask` painted with `currentColor`. `template#icon-library` holds the icons app.js draws later.
 - **Accounts:** `.auth-card` (sign-in, sign-up, request sent) with `.link-btn` switches, `.menu` account menu,

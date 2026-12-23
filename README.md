@@ -55,7 +55,9 @@ docker compose up -d                                       # or the Docker image
   them on phones), **Outputs** (Formats, Dimensions & scaling, Playback, Compression & file size, Advanced
   options) and **Generated files** (play, download or delete each file, Delete all, Download all as one zip).
   The drop box shows only while a card has no frames. The Export button says "Exporting…" while it runs and
-  "Export again" afterwards; Cancel shows only during an export. Output previews include a vendored dotLottie
+  "Export again" afterwards; Cancel shows only during an export. Select picks several frames to delete at once,
+  Replace frames loads another folder or files and keeps every setting (both can be undone), and Copy settings /
+  Paste settings carry the export settings to other cards. Output previews include a vendored dotLottie
   player; dark/light theme, PWA, settings remembered.
 - **Saved projects:** a card's Save button keeps its frames and settings (never the generated files). On a
   server with a data folder they are saved per person on the server; otherwise in the browser.
@@ -138,6 +140,9 @@ Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same s
   mixed inputs (animated GIF, JPEG, transparent PNG), all four formats, every fit, three sizes, a running export
   cancelled. Fails on page or console errors, failed requests, sideways scrolling, controls off screen,
   unlabeled controls, clipped text or broken images.
+- Frames and settings test (`tests/e2e/ui_frames_test.py`): selecting frames by click, Shift, Ctrl, keyboard and tap,
+  deleting them together, Undo, replacing the frames from a folder or files with every setting kept, copying settings
+  to another card and tab, Images inside Lottie showing only with a Lottie format, the pills, 390 and 320 px widths.
 - File size estimate (**Estimate sizes** button in Compression & file size; it never runs by itself): a rough guide worked
   out in the browser by `web/estimate.js` from strips of 4 frames. Nothing is uploaded. Compared with 75 real exports
   (5 animations × 5 settings): 61 within 1.5×, 63 within 2×, median 0.98× of the real size. Very small files of flat art

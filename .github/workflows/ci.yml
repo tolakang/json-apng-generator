@@ -35,6 +35,7 @@ jobs:
       - run: python tests/e2e/ui_extended_test.py
       - run: python tests/e2e/accounts_test.py
       - run: python tests/e2e/ui_sweep_test.py
+      - run: python tests/e2e/ui_frames_test.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

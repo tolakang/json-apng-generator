@@ -1231,28 +1231,16 @@ dialog.wide { width: min(620px, 94vw); }
 .advanced summary svg { transition: transform var(--t) var(--ease); }
 .advanced:not([open]) summary svg { transform: rotate(-90deg); }
 .advanced[open] summary { margin-bottom: var(--s3); }
-.adv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
 .adv {
   display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 4px 6px 4px 10px; min-width: 0;
   border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-sm); color: var(--text); cursor: pointer;
 }
 div.adv { cursor: default; }
-label.adv:hover { background: var(--bg-subtle); }
 .adv > svg { flex: none; color: var(--text-2); }
 .adv > span:first-of-type { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .adv.wide { grid-column: 1 / -1; }
-.adv input[type="checkbox"].switch { width: 32px; height: 18px; }
-.adv input[type="checkbox"].switch::before { top: 2px; left: 2px; width: 14px; height: 14px; }
-.adv input[type="checkbox"].switch:checked::before { transform: translateX(14px); }
-.settings .adv .adv-num { width: 62px; min-height: 0; height: 28px; padding: 0 8px; font-size: var(--fs-sm); flex: none; }
-.adv input[type="color"] { width: 26px; height: 22px; padding: 1px; flex: none; border-radius: 6px; }
-.adv .unit-input { display: inline-flex; gap: 4px; flex: none; }
-.adv .unit-seg .seg-btn { min-height: 26px; min-width: 26px; padding: 0 6px; }
-.adv .opt-seg .seg-btn { min-height: 28px; padding: 0 10px; }
 @media (max-width: 520px) {
-  .adv-grid { grid-template-columns: minmax(0, 1fr); }
   .adv.wide { flex-wrap: wrap; }
-  .adv.wide .opt-seg { margin-left: 23px; }
 }
 
 /* export */
@@ -1346,7 +1334,7 @@ label.adv:hover { background: var(--bg-subtle); }
 
 /* ---------- review round 3 ---------- */
 /* text sits optically in the middle of every button: trim the line box to cap height */
-:is(.btn, .chip, .seg-btn, .formats label, .sbadge, .fit-pic, .fmt-menu button, .e-labels button, .tab, .menu-item) > span,
+:is(.btn, .chip, .choice, .seg-btn, .formats label, .sbadge, .fit-pic, .fmt-menu button, .e-labels button, .tab, .menu-item) > span,
 .chip, .seg-btn, .src-badge, .fit-pic small, .fmt-menu button, .e-labels button, .zoom-pct, .live-fps { text-box: trim-both cap alphabetic; }
 .save-label { text-box: trim-both cap alphabetic; }
 
@@ -1366,7 +1354,6 @@ label.adv:hover { background: var(--bg-subtle); }
 .fit-pic:has(input:checked) { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: var(--accent-soft); }
 .adv .radio-seg .seg-btn:has(input:checked) { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
 /* advanced: the icon lights up when its switch is on */
-.adv:has(.switch:checked) > svg { color: var(--accent); }
 .adv > svg { transition: color var(--t) var(--ease); }
 .adv > span:first-of-type, .limit-row .check, .affix > span { text-box: trim-both cap alphabetic; }
 /* these labels clip (ellipsis), so trimming would cut descenders: centre them with the line box instead */
@@ -1401,7 +1388,6 @@ svg.icon-replaced { display: none !important; }
   display: inline-block; flex: none; width: 16px; height: 16px; vertical-align: middle; background-color: currentColor;
   -webkit-mask: var(--icon-url) center / contain no-repeat; mask: var(--icon-url) center / contain no-repeat;
 }
-.adv:has(.switch:checked) > .icon-mask { color: var(--accent); }
 .btn.link .icon-mask.l-on, .btn.link .icon-mask.l-off { display: none; }
 .btn.link[aria-pressed="true"] .icon-mask.l-on, .btn.link[aria-pressed="false"] .icon-mask.l-off { display: inline-block; }
 .play .icon-mask.i-pause { display: none; }
@@ -1468,21 +1454,6 @@ svg.icon-replaced { display: none !important; }
 /* choice rows (Fit, Images inside Lottie) are plain settings, not boxed like buttons */
 .settings .adv.wide { border-color: transparent; background: none; padding-inline: 0; }
 .settings .adv.wide:hover { border-color: transparent; background: none; }
-/* Images inside Lottie: separate pills, picked one looks like a chosen Format */
-.settings .adv .opt-seg { background: none; border: 0; padding: 0; gap: var(--s2); flex-wrap: wrap; box-shadow: none; }
-.settings .adv .opt-seg .seg-btn {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 14px;
-  border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface);
-  font-size: var(--fs-sm); font-weight: var(--fw-semi); color: var(--text); box-shadow: none;
-}
-.settings .adv .opt-seg .seg-btn:hover { border-color: var(--border-strong); }
-.settings .adv .opt-seg .seg-btn input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
-.settings .adv .opt-seg .seg-btn:has(input:checked) { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); box-shadow: none; }
-.settings .adv .opt-seg .seg-btn:has(input:checked)::before {
-  content: ""; width: 14px; height: 14px; background: currentColor;
-  -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat;
-}
-.settings .adv .opt-seg .seg-btn:has(input:focus-visible) { box-shadow: var(--focus); }
 /* left column: Drop + Your frames in one card, Preview in another, results in a third */
 .media { gap: var(--s4); }
 .media > :is(.block, .outputs) {
@@ -1654,7 +1625,7 @@ svg.icon-replaced { display: none !important; }
 .card-body { grid-template-areas: "t1" "work" "settings" "outputs"; }
 .part-title { margin: 0; font-size: var(--fs-xl, 20px); font-weight: 700; letter-spacing: -.01em; color: var(--text); text-transform: none; }
 .card-body > .media > .part-work { grid-area: t1; }
-.settings > .part-title { grid-column: 1 / -1; }
+.settings > .part-row { grid-column: 1 / -1; }
 .card-body { row-gap: var(--s4); }
 .card-body > .settings { margin-top: calc(var(--part-gap) - var(--s4)); }
 /* Generated files: the heading row sits outside, the list is the card */
@@ -1666,7 +1637,7 @@ svg.icon-replaced { display: none !important; }
 @media (max-width: 640px) { .outputs .results:not(:empty) { padding: var(--s3); } }
 @media (min-width: 960px) {
   .settings { grid-template-rows: auto auto auto 1fr; }
-  .settings > .part-title { grid-row: 1; }
+  .settings > .part-row { grid-row: 1; }
   .settings > section.sgroup:nth-of-type(1) { grid-row: 2; }
   .settings > section.sgroup:nth-of-type(2) { grid-row: 3; }
   .settings > section.sgroup:nth-of-type(3) { grid-row: 4; }
@@ -1678,11 +1649,6 @@ svg.icon-replaced { display: none !important; }
 @media (min-width: 960px) { .frames-block .clear { align-self: flex-start; width: auto; padding-inline: var(--s5); } }
 .fit-pic svg, .fit-pic .icon-mask { width: 60px; height: 56px; }
 .export-row .cancel-job[hidden] { display: none !important; }
-/* desktop: Fit and Images inside Lottie sit side by side under the switches */
-@media (min-width: 721px) {
-  .settings .adv-grid > .adv.wide.fit-row { grid-column: 1; margin-top: var(--s3); }
-  .settings .adv-grid > .adv.wide:not(.fit-row) { grid-column: 2; margin-top: var(--s3); }
-}
 /* phone: Generated files head stacks — title, expiry note, then the two buttons side by side */
 @media (max-width: 720px) {
   .outputs .results-head { flex-wrap: wrap; row-gap: var(--s2); }
@@ -1695,32 +1661,6 @@ svg.icon-replaced { display: none !important; }
 .fit-pic svg, .fit-pic .icon-mask { width: 64px; height: 92px; }
 .fit-pic .fit-frame { stroke: var(--accent); opacity: .55; }
 .fit-pic:has(input:checked) .fit-frame { opacity: 1; }
-.settings .adv-grid > .adv.wide { margin-top: 0 !important; margin-bottom: var(--s3); }
-.settings .adv-grid > .adv.wide:nth-child(2) { margin-bottom: var(--s5); }
-@media (min-width: 721px) {
-  .settings .adv-grid > .adv.wide:nth-child(1) { grid-column: 1; grid-row: 1; }
-  .settings .adv-grid > .adv.wide:nth-child(2) { grid-column: 2; grid-row: 1; margin-bottom: var(--s3); }
-  .settings .adv-grid > :nth-child(3) { grid-column: 1; grid-row: 2; }
-  .settings .adv-grid > :nth-child(4) { grid-column: 1; grid-row: 3; }
-  .settings .adv-grid > :nth-child(5) { grid-column: 1; grid-row: 4; }
-  .settings .adv-grid > :nth-child(6) { grid-column: 1; grid-row: 5; }
-  .settings .adv-grid > :nth-child(7) { grid-column: 2; grid-row: 2; }
-  .settings .adv-grid > :nth-child(8) { grid-column: 2; grid-row: 3; }
-  .settings .adv-grid > :nth-child(9) { grid-column: 2; grid-row: 4; }
-}
-/* desktop: Fit + Lottie images in the left column, all switches stacked in the right column */
-@media (min-width: 721px) {
-  .settings .adv-grid { column-gap: var(--s6); align-items: start; }
-  .settings .adv-grid > .adv.wide:nth-child(1) { grid-column: 1; grid-row: 1 / span 4; margin-bottom: 0; }
-  .settings .adv-grid > .adv.wide:nth-child(2) { grid-column: 1; grid-row: 5 / span 3; margin-bottom: 0; }
-  .settings .adv-grid > :nth-child(3) { grid-column: 2; grid-row: 1; }
-  .settings .adv-grid > :nth-child(4) { grid-column: 2; grid-row: 2; }
-  .settings .adv-grid > :nth-child(5) { grid-column: 2; grid-row: 3; }
-  .settings .adv-grid > :nth-child(6) { grid-column: 2; grid-row: 4; }
-  .settings .adv-grid > :nth-child(7) { grid-column: 2; grid-row: 5; }
-  .settings .adv-grid > :nth-child(8) { grid-column: 2; grid-row: 6; }
-  .settings .adv-grid > :nth-child(9) { grid-column: 2; grid-row: 7; }
-}
 /* round 2: every format chip is shown (unchosen ones outlined), no "Add format" menu */
 .formats label:not(:has(input:checked)) { display: inline-flex; background: var(--surface); border-color: var(--border); color: var(--text); }
 .formats label:not(:has(input:checked)):hover { border-color: var(--border-strong); }
@@ -1750,7 +1690,6 @@ svg.icon-replaced { display: none !important; }
 .kebab { min-width: 24px; min-height: 24px; }
 @media (max-width: 640px) { .kebab { width: 28px; height: 28px; } }
 input[type="range"] { min-height: 24px; }
-.adv input[type="color"] { min-width: 28px; min-height: 24px; }
 /* the "·" before the expiry note is drawn by CSS, so it can go when the note wraps to its own line */
 .expiry:not(:empty)::before { content: "· "; }
 @media (max-width: 720px) { .outputs .results-head > .expiry::before { content: none; } }
@@ -2076,12 +2015,8 @@ img.app-logo { object-fit: contain; }
 
 /* Playback: label above, then the value and its one-tap choices on one row */
 .playback { display: grid; gap: var(--s2); }
-.playback .flabel { font-size: var(--fs-md); color: var(--text); font-weight: var(--fw-semi); }
 .playback .flabel:not(:first-child) { margin-top: var(--s2); }
 .pb-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
-.pb-seg { flex: 1 1 176px; max-width: 320px; height: 40px; }
-.pb-seg .seg-btn { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 0; padding: 0 var(--s2); font-size: var(--fs-sm); white-space: nowrap; }
-.pb-seg [data-loop="forever"][aria-pressed="true"] svg { color: var(--accent); }
 .pb-fps { flex: 0 0 104px; }
 .pb-times { flex: 0 0 104px; }
 .pb-times[hidden] { display: none; }
@@ -2092,3 +2027,93 @@ img.app-logo { object-fit: contain; }
 .storage-warn svg { flex: none; margin-top: 1px; color: var(--warn); }
 .storage-warn p { margin: 0; }
 .storage-warn a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Pills: one choice (or switch) per pill, near-black with a tick when on. Used by Playback, Advanced options and
+   Images inside Lottie; Formats looks the same. A pill with an icon swaps it for the tick, so it keeps its width. */
+.choices { display: flex; flex-wrap: wrap; gap: var(--s2); min-width: 0; }
+.choice, .choice-field {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 14px; margin: 0;
+  border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface); color: var(--text);
+  font: var(--fw-semi) var(--fs-sm) var(--font); white-space: nowrap; cursor: pointer; user-select: none;
+  transition: border-color var(--t) var(--ease), background var(--t) var(--ease), color var(--t) var(--ease);
+}
+.choice:hover, .choice-field:hover { border-color: var(--border-strong); }
+.choice > input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.choice > :is(svg, .icon-mask) { flex: none; width: 14px; height: 14px; color: var(--text-2); }
+.choice:is([aria-pressed="true"], :has(input:checked)) { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.choice:not(.plain):is([aria-pressed="true"], :has(input:checked))::before {
+  content: ""; flex: none; width: 14px; height: 14px; background: currentColor;
+  -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat;
+}
+.choice:is([aria-pressed="true"], :has(input:checked)) > :is(svg, .icon-mask) { display: none; }
+.choice:focus-visible, .choice:has(input:focus-visible), .choice-field:focus-within { box-shadow: var(--focus) !important; }
+.choice.plain { min-width: 44px; padding: 0 12px; font-variant-numeric: tabular-nums; }
+.choice-field { cursor: text; }
+.choice-field[hidden], .lottie-row[hidden], .sel-bar[hidden], .strip-actions[hidden], .undo-bar[hidden], .swap-menu[hidden], .paste-set[hidden] { display: none !important; }
+.choice-field > svg { flex: none; width: 14px; height: 14px; color: var(--text-2); }
+.settings .choice-field input[type="number"] { width: 42px; min-height: 0; height: 24px; padding: 0; border: 0; background: none; box-shadow: none !important; font-size: var(--fs-sm); text-align: right; -moz-appearance: textfield; }
+.choice-field input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.fill-colour { cursor: pointer; }
+.fill-colour input[type="color"] { width: 28px; min-width: 28px; height: 24px; min-height: 24px; padding: 1px; border-radius: 6px; flex: none; }
+.lottie-row { display: grid; gap: var(--s2); margin-top: var(--s2); }
+:is(.playback, .adv-group, .lottie-row) .flabel { font-size: var(--fs-md); color: var(--text); font-weight: var(--fw-semi); }
+.adv-body { display: grid; gap: var(--s5) var(--s6); align-items: start; }
+.adv-groups { display: grid; gap: var(--s5); min-width: 0; }
+.adv-group { display: grid; gap: var(--s3); min-width: 0; }
+@media (min-width: 960px) { .adv-body { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s10); } .adv-groups { padding-top: var(--s2); } }
+@media (pointer: coarse) { .choice, .choice-field { min-height: 40px; } }
+
+/* Outputs title with Copy / Paste settings */
+.part-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); }
+.part-tools { display: inline-flex; gap: var(--s2); margin-left: auto; }
+.part-tools .btn { gap: 6px; }
+
+/* Selecting frames, replacing them, undo */
+.frames-head .sec-frames { flex: 1; min-width: 0; }
+.sel-start { gap: 6px; flex: none; }
+.card.no-frames .sel-start { display: none; }
+.sel-start[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.sel-start[aria-pressed="true"] > :is(svg, .icon-mask) { display: none; }
+.sel-bar, .undo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.sel-count { flex: 1 1 auto; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.sel-del { gap: 6px; }
+.sel-del:not(:disabled) { background: var(--err); border-color: var(--err); color: #fff; }
+.undo-bar { margin-top: var(--s2); padding: 6px 6px 6px var(--s3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-sm); color: var(--text-2); }
+.undo-bar > span { flex: 1; min-width: 0; }
+.swap-wrap { position: relative; display: inline-flex; }
+.swap-menu { top: auto; bottom: calc(100% + 6px); }
+.swap-menu button { display: flex; align-items: center; gap: var(--s2); height: 38px; }
+.strip { user-select: none; }
+.thumb .tick { display: none; }
+.strip.selecting .thumb { cursor: pointer; }
+.strip.selecting .kebab, .strip:not([data-view="list"]).selecting .ops { display: none !important; }
+.strip[data-view="list"].selecting .ops { visibility: hidden; } /* keeps the row layout, the tick sits there */
+.strip.selecting .thumb .tick {
+  display: block; position: absolute; top: 6px; right: 6px; z-index: 3; width: 18px; height: 18px; border-radius: 50%;
+  border: 1.5px solid var(--border-strong); background: var(--surface);
+}
+.strip[data-view="list"].selecting .thumb .tick { top: 50%; right: var(--s4); transform: translateY(-50%); width: 20px; height: 20px; }
+.strip.selecting .thumb.selected .tick { border-color: var(--primary); background: var(--primary); }
+.strip.selecting .thumb.selected .tick::before {
+  content: ""; position: absolute; inset: 2px; background: var(--primary-ink);
+  -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat;
+}
+.strip.selecting .thumb.picked:not(.selected) { border-color: var(--border); box-shadow: none; }
+.strip:not([data-view="list"]).selecting .thumb.selected { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+.strip[data-view="list"].selecting .thumb.selected { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--text); }
+@media (min-width: 960px) { .adv-body > .fit-row { grid-column: auto; } }
+@media (max-width: 720px) {
+  .frames-head h3.sec-frames .count { display: block; margin: 6px 0 0; padding: 0; }
+  .strip-actions .btn { padding-inline: var(--s3); }
+  .sel-count { flex-basis: 100%; }
+  .sel-bar .btn { flex: 1; justify-content: center; }
+}
+/* very small phones: three tiles still fit in the card */
+@media (max-width: 374px) {
+  .fit-pics, .e-tiles { gap: 6px; }
+  .fit-pic, .e-tile { min-width: 0; padding-inline: 2px; }
+  .fit-pic svg, .fit-pic .icon-mask { max-width: 100%; }
+  .e-tile small { font-size: var(--fs-xs); white-space: nowrap; }
+  .e-tile .e-sub { font-size: 10px; gap: 3px; }
+  .settings .sgroup { min-width: 0; }
+}

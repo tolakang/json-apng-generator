@@ -87,7 +87,7 @@ pub fn build(
     }
     if encoded.iter().any(|e| e.ext == "webp") {
         notes.push(
-            "Lottie: some images are stored as WebP because it is smaller; very old Lottie players cannot show WebP, so pick PNG under Advanced → Lottie images (CLI/API: lottie_image=png) if you need them"
+            "Lottie: some images are stored as WebP because it is smaller; very old Lottie players cannot show WebP, so pick PNG under Formats → Images inside Lottie (CLI/API: lottie_image=png) if you need them"
                 .into(),
         );
     }
