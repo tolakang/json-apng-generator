@@ -11,7 +11,7 @@ use crate::apng;
 use crate::quant;
 use crate::settings::{quality_to_colors, quality_to_tolerance, LottieImage, Settings};
 use crate::webp as webpenc;
-use crate::Result;
+use crate::{Cancel, Result};
 use base64::Engine;
 use image::RgbaImage;
 use rayon::prelude::*;
@@ -74,6 +74,7 @@ pub fn build(
             l.0.par_iter().map(|img| encode_asset(img, s, quality, 1, opaque, (None, None, true)).bytes.len()).sum()
         };
         let (a, b) = rayon::join(|| size(&chosen.0), || size(&patch));
+        s.cancel.check()?;
         if b < a {
             chosen = (patch, "patch");
         } else {
@@ -89,8 +90,11 @@ pub fn build(
     let deadline = Some(std::time::Instant::now() + apng::ZOPFLI_BUDGET);
     let encoded: Vec<Encoded> = images
         .par_iter()
-        .map(|img| encode_asset(img, s, quality, s.effort, opaque, (zi, deadline, s.target_kb.is_some())))
-        .collect();
+        .map(|img| {
+            s.cancel.check()?;
+            Ok(encode_asset(img, s, quality, s.effort, opaque, (zi, deadline, s.target_kb.is_some())))
+        })
+        .collect::<Result<_>>()?;
     if s.lottie_image == LottieImage::Jpeg && !opaque {
         notes.push("lottie: JPEG has no alpha; transparent frames were stored as PNG/WebP instead".into());
     }
@@ -272,8 +276,9 @@ fn png_asset(
     effort: u8,
     zi: Option<u64>,
     dl: Option<std::time::Instant>,
+    cancel: &Cancel,
 ) -> Vec<u8> {
-    apng::encode_still(img, pal, effort, zi, dl)
+    apng::encode_still(img, pal, effort, zi, dl, cancel)
 }
 
 fn jpeg_asset(img: &RgbaImage, quality: u8) -> Option<Vec<u8>> {
@@ -301,8 +306,8 @@ fn encode_asset(img: &RgbaImage, s: &Settings, quality: u8, effort: u8, opaque: 
         (q, pal)
     });
     let png = || match &reduced {
-        Some((q, pal)) => of_png(png_asset(q, Some(pal), effort, zi, deadline)),
-        None => of_png(png_asset(img, exact.as_ref(), effort, zi, deadline)),
+        Some((q, pal)) => of_png(png_asset(q, Some(pal), effort, zi, deadline, &s.cancel)),
+        None => of_png(png_asset(img, exact.as_ref(), effort, zi, deadline, &s.cancel)),
     };
     let webp = |i: &RgbaImage, q: u8| webpenc::encode_still(i, q, effort).ok().map(of_webp);
     let jpeg = || {
@@ -324,6 +329,9 @@ fn encode_asset(img: &RgbaImage, s: &Settings, quality: u8, effort: u8, opaque: 
             };
             if auto {
                 cands.push((png(), db));
+            }
+            if s.cancel.is_cancelled() {
+                return png(); // skipped at once; the caller drops it
             }
             cands.extend(webp(still, 100).map(|e| (e, db)));
             if quality < 100 {

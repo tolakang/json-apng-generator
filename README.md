@@ -132,7 +132,7 @@ Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same s
   accessible names, replace/delete/drag frames, Add frame tile, quality presets, loop, advanced settings
   (flatten, ping-pong, width, target size), aspect lock, @1x–@4x export scales, per-file and Delete all,
   list/grid frame views, duplicate/collapse/remove card, decode errors, oversize-upload message,
-  PWA service worker and offline shell.
+  PWA service worker, offline shell, and an update showing at once instead of the kept copy.
 - Accounts and projects test (`tests/e2e/accounts_test.py`): sign-in, Users dashboard, members only see
   their own work, saving and reopening a project, generated files deleted when the page is reloaded, phone layout,
   Branding (colour applied, replacement icon shown, unsafe SVG refused, Reset all, only admins may change it).
@@ -160,6 +160,8 @@ Tested here (Linux x86_64, Rust 1.97 and 1.100, Chrome headless), and the same s
   from the originals and 15 ms from the small preview copies (headless Chrome, no GPU).
 - Move, scale & rotate with eight 3375×7308 frames at Source @1x: each drag step took 120 ms (rotate 330 ms) and now takes
   about 17 ms, one screen refresh (headless Chrome, no GPU).
+- Long animated inputs: a 20-frame 960×540 GIF showing each frame for 2 s, exported at 30 fps, needed 2380 MB of memory and
+  now needs 62 MB, with an identical file.
 - Dokploy settings (`deploy/dokploy/`): watch paths checked against every file in the repo with the matcher Dokploy uses
   (micromatch 4.0.8). Swarm settings run in a one-node Docker Swarm: a normal update answered 867 of 867 requests,
   and a version that crashed and one that never became healthy were both rolled back. Not run in Dokploy itself.

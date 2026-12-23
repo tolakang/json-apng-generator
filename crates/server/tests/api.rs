@@ -566,3 +566,74 @@ async fn sign_up_waits_for_admin_approval() {
     .await;
     assert_eq!(st, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn deleting_a_job_stops_the_export() {
+    let app = router(Config { max_jobs: 1, ..Config::default() });
+    let noisy: Vec<Vec<u8>> = (0..12u32)
+        .map(|i| {
+            let img = image::RgbaImage::from_fn(700, 700, |x, y| {
+                let v = (x * 7919 + y * 104_729 + i * 1_299_709).wrapping_mul(2_654_435_761);
+                image::Rgba([v as u8, (v >> 8) as u8, (v >> 16) as u8, 255])
+            });
+            let mut out = Vec::new();
+            image::codecs::png::PngEncoder::new(&mut out)
+                .write_image(img.as_raw(), 700, 700, image::ExtendedColorType::Rgba8)
+                .unwrap();
+            out
+        })
+        .collect();
+    let start = |settings: &str, frames: &[Vec<u8>]| {
+        let (ct, body) = multipart(settings, frames);
+        Request::post("/api/jobs").header("content-type", ct).body(Body::from(body)).unwrap()
+    };
+    let status = |id: String| Request::get(format!("/api/jobs/{id}")).body(Body::empty()).unwrap();
+
+    let (_, slow) = json(&app, start(r#"{"quality":60,"effort":3,"formats":["webp"]}"#, &noisy)).await;
+    let slow = slow["id"].as_str().unwrap().to_string();
+    let (_, quick) = json(&app, start(r#"{"effort":1,"formats":["apng"]}"#, &[png(1), png(2)])).await;
+    let quick = quick["id"].as_str().unwrap().to_string();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(json(&app, status(slow.clone())).await.1["status"], "running");
+    assert_eq!(json(&app, status(quick.clone())).await.1["status"], "queued", "one job at a time");
+
+    let del = Request::delete(format!("/api/jobs/{slow}")).body(Body::empty()).unwrap();
+    assert_eq!(app.clone().oneshot(del).await.unwrap().status(), StatusCode::NO_CONTENT);
+    let deleted = std::time::Instant::now();
+    while json(&app, status(quick.clone())).await.1["status"] != "done" {
+        assert!(deleted.elapsed().as_secs() < 60, "the deleted job still holds the only place");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    println!("the next job was done {:?} after the delete", deleted.elapsed());
+}
+
+#[tokio::test]
+async fn tokens_with_special_characters_work_in_links() {
+    let app = router(Config { token: Some("a+b/c=&d".into()), ..Config::default() });
+    let status = |uri: &str| {
+        let req = Request::get(uri).body(Body::empty()).unwrap();
+        let app = app.clone();
+        async move { app.oneshot(req).await.unwrap().status() }
+    };
+    assert_eq!(status("/api/jobs/x?token=a%2Bb%2Fc%3D%26d").await, StatusCode::NOT_FOUND);
+    assert_eq!(status("/api/jobs/x?token=wrong").await, StatusCode::UNAUTHORIZED);
+    assert_eq!(status("/api/jobs/x").await, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn page_files_are_checked_for_updates_every_time() {
+    let app = router(Config::default());
+    let get = |etag: Option<String>| {
+        let mut req = Request::get("/app.js");
+        if let Some(t) = etag {
+            req = req.header("if-none-match", t);
+        }
+        app.clone().oneshot(req.body(Body::empty()).unwrap())
+    };
+    let first = get(None).await.unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    assert_eq!(first.headers()["cache-control"], "no-cache");
+    let etag = first.headers()["etag"].to_str().unwrap().to_string();
+    assert_eq!(get(Some(format!("W/{etag}"))).await.unwrap().status(), StatusCode::NOT_MODIFIED);
+    assert_eq!(get(Some("\"old\"".into())).await.unwrap().status(), StatusCode::OK);
+}

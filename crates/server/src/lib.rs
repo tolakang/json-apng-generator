@@ -15,7 +15,7 @@ use axum::{
     routing::{get, patch, post, put},
     Json, Router,
 };
-use janimate_core::{InputFile, Report, Settings};
+use janimate_core::{Cancel, InputFile, Report, Settings};
 use projects::ProjectError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -119,6 +119,15 @@ struct Job {
     stage: Mutex<String>,
     report: Mutex<Option<Report>>,
     error: Mutex<Option<String>>,
+    cancel: Cancel,
+}
+
+/// The job list holds the only lasting reference to a job. Once it is dropped (Cancel button, page closed, user
+/// deleted, expired), nobody can fetch the result any more, so a running export stops and frees its place.
+impl Drop for Job {
+    fn drop(&mut self) {
+        self.cancel.cancel();
+    }
 }
 
 pub struct AppState {
@@ -230,10 +239,33 @@ pub fn try_router(cfg: Config) -> anyhow::Result<Router> {
 pub async fn serve(cfg: Config, listener: tokio::net::TcpListener) -> anyhow::Result<()> {
     axum::serve(listener, try_router(cfg)?)
         .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
+            stop_signal().await;
         })
         .await?;
     Ok(())
+}
+
+/// Ctrl-c, or the SIGTERM that service managers send: both let open requests finish first.
+async fn stop_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    if let Ok(mut term) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+        tokio::select! {
+            () = ctrl_c => {}
+            _ = term.recv() => {}
+        }
+        return;
+    }
+    ctrl_c.await;
+}
+
+/// Run slow disk or CPU work without holding up other requests.
+async fn blocking<T: Send + 'static>(work: impl FnOnce() -> ApiResult<T> + Send + 'static) -> ApiResult<T> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal error, please try again"))?
 }
 
 fn spawn_reaper(state: Arc<AppState>) {
@@ -337,6 +369,11 @@ fn session_identity(st: &AppState, headers: &HeaderMap) -> Option<(String, UserV
     acc.session_user(&token).map(|u| (token, u))
 }
 
+#[derive(Deserialize)]
+struct TokenQuery {
+    token: Option<String>,
+}
+
 async fn auth(State(st): State<Arc<AppState>>, mut req: Request, next: Next) -> Response {
     let mut who = None;
     if let Some(token) = &st.cfg.token {
@@ -346,8 +383,8 @@ async fn auth(State(st): State<Arc<AppState>>, mut req: Request, next: Next) -> 
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.strip_prefix("Bearer "))
             .map(str::to_owned);
-        let query =
-            req.uri().query().and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("token=")).map(|v| v.to_owned()));
+        // Decoded like any form value, so tokens with characters such as `+`, `/` or `=` work in links too.
+        let query = Query::<TokenQuery>::try_from_uri(req.uri()).ok().and_then(|q| q.0.token);
         if [bearer, query].into_iter().flatten().any(|t| ct_eq(t.as_bytes(), token.as_bytes())) {
             who = Some(Identity::Token);
         }
@@ -637,6 +674,7 @@ async fn create_job(
         return Err(err(StatusCode::BAD_REQUEST, format!("too many frames (max {})", janimate_core::MAX_FRAMES)));
     }
     let settings = settings.normalized();
+    let cancel = settings.cancel.clone();
     let id = uuid::Uuid::new_v4().simple().to_string();
     let job = Arc::new(Job {
         name: settings.name.clone(),
@@ -648,6 +686,7 @@ async fn create_job(
         stage: Mutex::new("queued".into()),
         report: Mutex::new(None),
         error: Mutex::new(None),
+        cancel: cancel.clone(),
     });
     {
         let mut jobs = st.jobs.lock().unwrap();
@@ -656,6 +695,7 @@ async fn create_job(
         }
         jobs.insert(id.clone(), job.clone());
     }
+    let job = Arc::downgrade(&job);
     if let (Some(acc), Some(uid)) = (st.accounts.as_ref(), who.user_id()) {
         acc.count_job(uid);
     }
@@ -664,16 +704,22 @@ async fn create_job(
         let Ok(_permit) = sem.acquire_owned().await else {
             return;
         };
-        *job.status.lock().unwrap() = Status::Running;
+        // Deleted while it waited in the queue: nothing to do.
+        match job.upgrade() {
+            Some(j) => *j.status.lock().unwrap() = Status::Running,
+            None => return,
+        }
         let j = job.clone();
         let res = tokio::task::spawn_blocking(move || {
             let progress = |p: f32, stage: &str| {
+                let Some(j) = j.upgrade() else { return };
                 j.progress.store((p.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed);
                 *j.stage.lock().unwrap() = stage.to_string();
             };
             std::panic::catch_unwind(AssertUnwindSafe(|| janimate_core::render(&files, &settings, &progress)))
         })
         .await;
+        let Some(job) = job.upgrade() else { return };
         let outcome = match res {
             Ok(Ok(Ok(report))) => Ok(report),
             Ok(Ok(Err(e))) => Err(e.to_string()),
@@ -862,7 +908,7 @@ async fn job_zip(
 ) -> ApiResult<Response> {
     let job = get_job(&st, &who, &id)?;
     let name = format!("{}.zip", job.name);
-    let bytes = zip_jobs(&[job], false)?;
+    let bytes = blocking(move || zip_jobs(&[job], false)).await?;
     Ok(download(bytes, "application/zip", &name))
 }
 
@@ -886,7 +932,7 @@ async fn multi_zip(
     if jobs.is_empty() {
         return Err(err(StatusCode::BAD_REQUEST, "no ids"));
     }
-    Ok(download(zip_jobs(&jobs, true)?, "application/zip", "janimate.zip"))
+    Ok(download(blocking(move || zip_jobs(&jobs, true)).await?, "application/zip", "janimate.zip"))
 }
 
 /* ---------- saved projects ---------- */
@@ -927,8 +973,8 @@ async fn list_projects(
     State(st): State<Arc<AppState>>,
     Extension(who): Extension<Identity>,
 ) -> ApiResult<Json<serde_json::Value>> {
-    let store = store_of(&st)?;
-    let list = store.list(&owner_of(&who)).map_err(project_err)?;
+    let (st2, owner) = (st.clone(), owner_of(&who));
+    let list = blocking(move || store_of(&st2)?.list(&owner).map_err(project_err)).await?;
     let out: Vec<ProjectSummary> = list
         .into_iter()
         .map(|p| ProjectSummary {
@@ -949,7 +995,8 @@ async fn get_project(
     Extension(who): Extension<Identity>,
     Path(id): Path<String>,
 ) -> ApiResult<Json<projects::Project>> {
-    Ok(Json(store_of(&st)?.get(&owner_of(&who), &id).map_err(project_err)?))
+    let owner = owner_of(&who);
+    Ok(Json(blocking(move || store_of(&st)?.get(&owner, &id).map_err(project_err)).await?))
 }
 
 async fn project_frame(
@@ -957,7 +1004,8 @@ async fn project_frame(
     Extension(who): Extension<Identity>,
     Path((id, n)): Path<(String, usize)>,
 ) -> ApiResult<Response> {
-    let (bytes, mime, _name) = store_of(&st)?.frame(&owner_of(&who), &id, n).map_err(project_err)?;
+    let owner = owner_of(&who);
+    let (bytes, mime, _name) = blocking(move || store_of(&st)?.frame(&owner, &id, n).map_err(project_err)).await?;
     let mut res = download(bytes, mime, &format!("frame-{n}"));
     // An uploaded SVG opened directly must not run scripts on this site.
     res.headers_mut().insert(
@@ -1011,13 +1059,7 @@ async fn save_project(
     store_of(&st)?;
     let (name, settings, frames) = read_project_upload(mp).await?;
     let owner = owner_of(&who);
-    let st2 = st.clone();
-    let p = tokio::task::spawn_blocking(move || {
-        st2.projects.as_ref().expect("checked above").save(&owner, None, &name, settings, frames)
-    })
-    .await
-    .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "save failed"))?
-    .map_err(project_err)?;
+    let p = blocking(move || store_of(&st)?.save(&owner, None, &name, settings, frames).map_err(project_err)).await?;
     Ok((StatusCode::CREATED, Json(p)))
 }
 
@@ -1030,13 +1072,8 @@ async fn save_project_as(
     store_of(&st)?;
     let (name, settings, frames) = read_project_upload(mp).await?;
     let owner = owner_of(&who);
-    let st2 = st.clone();
-    let p = tokio::task::spawn_blocking(move || {
-        st2.projects.as_ref().expect("checked above").save(&owner, Some(&id), &name, settings, frames)
-    })
-    .await
-    .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "save failed"))?
-    .map_err(project_err)?;
+    let p =
+        blocking(move || store_of(&st)?.save(&owner, Some(&id), &name, settings, frames).map_err(project_err)).await?;
     Ok(Json(p))
 }
 
@@ -1045,7 +1082,8 @@ async fn delete_project(
     Extension(who): Extension<Identity>,
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
-    store_of(&st)?.delete(&owner_of(&who), &id).map_err(project_err)?;
+    let owner = owner_of(&who);
+    blocking(move || store_of(&st)?.delete(&owner, &id).map_err(project_err)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1055,9 +1093,17 @@ async fn static_file(req: Request) -> Response {
     match WebAssets::get(path).or_else(|| (!path.contains('.')).then(|| WebAssets::get("index.html")).flatten()) {
         Some(f) => {
             let mime = f.metadata.mimetype().to_string();
-            let cache = if path == "index.html" || path == "sw.js" { "no-cache" } else { "public, max-age=300" };
-            ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, cache.to_string())], f.data.into_owned())
-                .into_response()
+            // Browsers keep a copy but ask every time whether it is still current. After an update nobody gets a
+            // mix of old and new files, and an unchanged file costs only a short "304 Not Modified".
+            let hash = f.metadata.sha256_hash();
+            let etag = format!("\"{}\"", hash[..16].iter().map(|b| format!("{b:02x}")).collect::<String>());
+            let known = req.headers().get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).unwrap_or("");
+            let current = known.split(',').any(|t| t.trim().trim_start_matches("W/") == etag);
+            let caching = [(header::CACHE_CONTROL, "no-cache".to_string()), (header::ETAG, etag)];
+            if current {
+                return (StatusCode::NOT_MODIFIED, caching).into_response();
+            }
+            (caching, [(header::CONTENT_TYPE, mime)], f.data.into_owned()).into_response()
         }
         None => (StatusCode::NOT_FOUND, "not found").into_response(),
     }

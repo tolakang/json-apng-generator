@@ -459,6 +459,15 @@ def main():
             ready = page.evaluate("navigator.serviceWorker.ready.then(r => !!r.active)")
             check("service worker active", ready)
             page.reload()
+            page.evaluate("""async () => {
+              for (const name of await caches.keys()) {
+                const cache = await caches.open(name);
+                await cache.put('styles.css', new Response('body::after{content:"old version"}', { headers: { 'Content-Type': 'text/css' } }));
+              }
+            }""")
+            page.reload()
+            after = page.evaluate("getComputedStyle(document.body, '::after').content")
+            check("an update shows at once, not the kept copy", "old version" not in after, after)
             ctx.set_offline(True)
             page.reload()
             expect(page.locator(".card").first).to_be_visible(timeout=10_000)

@@ -13,7 +13,7 @@
 //! * Effort 3 uses Zopfli with an iteration count capped by total raw bytes; the Zopfli result is
 //!   only kept if it is not larger than the zlib-9 result.
 
-use crate::quant::Palette;
+use crate::{quant::Palette, Cancel};
 use image::RgbaImage;
 use rayon::prelude::*;
 use std::collections::HashMap;
@@ -42,6 +42,8 @@ pub struct ApngParams<'a> {
     pub zopfli_iters: Option<u64>,
     /// Stop starting new Zopfli runs after this instant (zlib-9 result is kept instead).
     pub deadline: Option<Instant>,
+    /// Once cancelled, the remaining frames are skipped. The result is then useless: check before using it.
+    pub cancel: &'a Cancel,
 }
 
 /// Wall-clock budget for the Zopfli stage of one encode.
@@ -131,6 +133,9 @@ pub fn encode(p: &ApngParams) -> (Vec<u8>, ApngStats) {
     let compressed: Vec<(Vec<u8>, Blend)> = plans
         .par_iter()
         .map(|pl| {
+            if p.cancel.is_cancelled() {
+                return (Vec::new(), Blend::Source);
+            }
             let mut best: Option<(Vec<u8>, Blend, Vec<u8>)> = None;
             let mut cands = vec![(Blend::Source, &pl.source)];
             if let Some(o) = &pl.over {
@@ -145,7 +150,7 @@ pub fn encode(p: &ApngParams) -> (Vec<u8>, ApngStats) {
                 }
             }
             let (mut z, blend, raw) = best.expect("at least one candidate");
-            if zopfli_iters > 0 && Instant::now() < deadline {
+            if zopfli_iters > 0 && Instant::now() < deadline && !p.cancel.is_cancelled() {
                 let zz = zopfli_zlib(&raw, zopfli_iters);
                 if zz.len() <= z.len() {
                     z = zz;
@@ -219,6 +224,7 @@ pub fn encode_still(
     effort: u8,
     zopfli_iters: Option<u64>,
     deadline: Option<Instant>,
+    cancel: &Cancel,
 ) -> Vec<u8> {
     let frames = std::slice::from_ref(img);
     let (apng, _) = encode(&ApngParams {
@@ -232,6 +238,7 @@ pub fn encode_still(
         effort,
         zopfli_iters,
         deadline,
+        cancel,
     });
     strip_animation(&apng)
 }

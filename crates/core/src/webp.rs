@@ -2,7 +2,7 @@
 //! `allow_mixed` and `minimize_size`; the `webp` crate's animation encoder does not).
 //! Still WebP images (for Lottie assets) use the `webp` crate.
 
-use crate::{Error, Result};
+use crate::{Cancel, Error, Result};
 use image::RgbaImage;
 use webp_animation::{AnimParams, Encoder, EncoderOptions, EncodingConfig, EncodingType, LossyEncodingConfig};
 
@@ -43,6 +43,7 @@ pub fn encode_anim(
     loops: u32,
     quality: u8,
     effort: u8,
+    cancel: &Cancel,
 ) -> Result<Vec<u8>> {
     let (w, h) = frames[0].dimensions();
     let lossless = quality >= 100;
@@ -77,6 +78,7 @@ pub fn encode_anim(
     let mut enc = Encoder::new_with_options((w, h), opts).map_err(enc_err)?;
     let ts = timestamps(durations, fps);
     for (f, t) in frames.iter().zip(ts.iter()) {
+        cancel.check()?;
         enc.add_frame(f.as_raw(), *t).map_err(enc_err)?;
     }
     let data = enc.finalize(*ts.last().unwrap()).map_err(enc_err)?;

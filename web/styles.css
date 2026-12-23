@@ -437,7 +437,6 @@ dialog .row { margin-top: var(--s5); }
   .lede { font-size: var(--fs-base); }
   .actions { width: 100%; }
   .actions .btn { flex: 1; }
-  .actions #generate-all { order: -1; flex-basis: 100%; }
   .cards { padding: 0 var(--s3) var(--s8); gap: var(--s4); }
   .card-body { padding: var(--s4); }
   .foot { padding-inline: var(--s4); }

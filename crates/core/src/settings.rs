@@ -1,5 +1,6 @@
 //! Job settings (serde). Every field has a default so partial JSON is accepted.
 
+use crate::Cancel;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -96,6 +97,9 @@ impl Place {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Stops this export from another thread. Not part of the saved settings.
+    #[serde(skip)]
+    pub cancel: Cancel,
     /// Base file name for outputs (sanitised).
     pub name: String,
     /// Frames per second, 0.1 ..= 240.
@@ -146,6 +150,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            cancel: Cancel::default(),
             name: "animation".into(),
             fps: 24.0,
             loop_count: 0,

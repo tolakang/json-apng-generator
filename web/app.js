@@ -70,7 +70,7 @@ const isIdentityPlace = (p) => Math.abs(p.scale - 1) < 1e-4 && Math.abs(p.x) < 1
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let info = { max_jobs: 2, auth_required: false, max_upload_mb: 200 };
-let store = null; // saved projects (server or this browser), set in init()
+let store = null; // saved projects (server or this browser), set in boot()
 const cards = [];
 let seq = 0;
 
@@ -568,7 +568,6 @@ class Card {
     saveSettings(s);
     if (this.status === 'done') this.status = 'ready'; // results are now stale
     this.update();
-    updateGlobal();
   }
 
   caption() {
@@ -869,7 +868,6 @@ class Card {
     this.loadPlayer();
     this.renderResults();
     this.update();
-    updateGlobal();
     this.estimateState();
   }
 
@@ -1004,9 +1002,9 @@ class Card {
     const picked = !!(this.picked && f && this.view.tab === 'source' && !this.player.playing);
     const was = $('.thumb.picked', this.el); const now = picked ? next : null;
     if (was !== now) { was?.classList.remove('picked'); now?.classList.add('picked'); }
-    const info = $('.pv-frame-info', this.el); if (!info) return;
-    info.hidden = !picked;
-    if (picked) info.textContent = `Frame ${i + 1} of ${this.frames.length} · ${f.file.name}${f.w ? ` · ${f.w}×${f.h}` : ''} · ${fmtBytes(f.file.size)}`;
+    const line = $('.pv-frame-info', this.el); if (!line) return;
+    line.hidden = !picked;
+    if (picked) line.textContent = `Frame ${i + 1} of ${this.frames.length} · ${f.file.name}${f.w ? ` · ${f.w}×${f.h}` : ''} · ${fmtBytes(f.file.size)}`;
   }
 
   /* --- preview player (source frames) --- */
@@ -1573,7 +1571,11 @@ class Card {
       this.job = id;
       for (;;) {
         await new Promise((r) => setTimeout(r, 400));
-        if (this.cancelled) throw new Error('cancelled');
+        if (this.cancelled) {
+          // Cancelled while still uploading: the server only got its job number now, so stop it here.
+          api(`/api/jobs/${id}`, { method: 'DELETE' }).catch(() => {}); if (this.job === id) this.job = null;
+          throw new Error('cancelled');
+        }
         const st = await (await api(`/api/jobs/${id}`)).json();
         this.status = st.status === 'done' ? 'done' : st.status === 'error' ? 'error' : st.status;
         this.setProgress(st.progress, st.stage);
@@ -1587,7 +1589,7 @@ class Card {
     }
     this.cancelled = false;
     progress.hidden = true;
-    this.update(); this.renderResults(); this.renderTabs(); updateGlobal();
+    this.update(); this.renderResults(); this.renderTabs();
     if (this.report?.outputs?.length) this.showTab(this.report.outputs[0].name);
   }
 
@@ -1642,8 +1644,8 @@ class Card {
           close(); group = g;
           if (multi) {
             const open = this.groupOpen.get(g) ?? (wide || gi === 0); gi += 1;
-            const info = groups.get(g);
-            parts.push(`<details class="file-list" data-group="${g}"${open ? ' open' : ''}><summary class="group-head"><span>${g} px</span><span class="group-meta">${info.n} file${info.n === 1 ? '' : 's'} · ${fmtBytes(info.bytes)}</span></summary>`);
+            const sum = groups.get(g);
+            parts.push(`<details class="file-list" data-group="${g}"${open ? ' open' : ''}><summary class="group-head"><span>${g} px</span><span class="group-meta">${sum.n} file${sum.n === 1 ? '' : 's'} · ${fmtBytes(sum.bytes)}</span></summary>`);
           } else parts.push('<div class="file-list">');
         }
         const saved = src ? Math.round((1 - o.size / src) * 100) : 0;
@@ -1692,7 +1694,7 @@ class Card {
     if (left <= 0) {
       this.report = null; this.job = null; this.decoded.clear(); this.expiresAt = 0;
       if (this.status === 'done') this.status = this.frames.length ? 'ready' : 'empty';
-      this.error = null; this.renderResults(); this.renderTabs(); this.showTab('source'); this.update(); updateGlobal();
+      this.error = null; this.renderResults(); this.renderTabs(); this.showTab('source'); this.update();
       $('.gen-hint', this.el).textContent = 'The generated files were deleted after 1 hour. Generate again to get them back.';
       return;
     }
@@ -1709,14 +1711,13 @@ class Card {
     if (!this.report.outputs.length) { this.clearResults(); return; }
     this.renderResults(); this.renderTabs();
     if ($('.tab[aria-selected="true"]', this.el) == null) this.showTab('source');
-    updateGlobal();
   }
 
   async clearResults() {
     if (this.job) api(`/api/jobs/${this.job}`, { method: 'DELETE' }).catch(() => {});
     this.job = null; this.report = null; this.error = null; this.decoded.clear(); this.groupOpen = null;
     if (this.status === 'done' || this.status === 'error') this.status = this.frames.length ? 'ready' : 'empty';
-    this.renderResults(); this.renderTabs(); this.showTab('source'); this.update(); updateGlobal();
+    this.renderResults(); this.renderTabs(); this.showTab('source'); this.update();
   }
 
   update() {
@@ -1739,8 +1740,8 @@ class Card {
   }
 
   destroy() {
-    this.player.playing = false;
-    this.dotLottie?.destroy?.();
+    this.player.playing = false; this.cancelled = true;
+    this.dotLottie?.destroy?.(); this.estRun?.worker?.terminate();
     this.dropUndo(); this.frames.forEach((f) => URL.revokeObjectURL(f.url));
     if (this.job) api(`/api/jobs/${this.job}`, { method: 'DELETE' }).catch(() => {});
     this.el.remove();
@@ -1752,41 +1753,14 @@ function addCard(init, after) {
   const c = new Card(init);
   const host = $('#cards');
   if (after) { after.el.after(c.el); cards.splice(cards.indexOf(after) + 1, 0, c); } else { host.append(c.el); cards.push(c); }
-  updateGlobal();
   return c;
 }
 function removeCard(c) {
   if (c.frames.length && !confirmRemove(c)) return;
   cards.splice(cards.indexOf(c), 1); c.destroy();
   if (!cards.length) addCard();
-  updateGlobal();
 }
 function confirmRemove(c) { return window.confirm(`Remove “${c.name}” and its ${c.frames.length} frames?`); }
-
-function updateGlobal() {
-  const dl = $('#download-all'); if (dl) dl.disabled = !cards.some((c) => c.report && c.job);
-  const ga = $('#generate-all'); if (ga) ga.disabled = !cards.some((c) => c.canGenerate() && c.status !== 'done');
-}
-
-async function generateAll() {
-  // Cards that are already done with their current frames and settings are skipped.
-  const queue = cards.filter((c) => c.canGenerate() && c.status !== 'done');
-  queue.forEach((c) => { c.status = 'queued'; c.update(); });
-  const workers = Math.max(1, Math.min(info.max_jobs || 2, queue.length));
-  await Promise.all(Array.from({ length: workers }, async () => {
-    for (let c = queue.shift(); c; c = queue.shift()) { c.status = 'ready'; await c.generate(); }
-  }));
-  updateGlobal();
-}
-
-function downloadAll() {
-  const ids = cards.filter((c) => c.report && c.job).map((c) => c.job);
-  if (!ids.length) return;
-  const a = document.createElement('a');
-  a.href = withToken(`/api/zip?ids=${ids.join(',')}`); a.download = 'janimate.zip';
-  document.body.append(a); a.click(); a.remove();
-}
-
 
 /* ---------- saved projects ---------- */
 async function openProjects() {
@@ -1870,7 +1844,7 @@ function setStatus(state, text) {
   const el = $('#server-dot'); el.dataset.state = state; $('.status-text', el).textContent = text;
 }
 
-async function init() {
+async function boot() {
   $('#theme-toggle').onclick = () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', showTheme);
   showTheme();
@@ -1904,4 +1878,4 @@ async function init() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-init();
+boot();

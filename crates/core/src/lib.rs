@@ -3,6 +3,7 @@
 //! Entry point: [`render`]. Pure engine, no web code.
 
 pub mod apng;
+mod cancel;
 pub mod decode;
 pub mod lottie;
 pub mod quant;
@@ -10,6 +11,7 @@ pub mod resize;
 pub mod settings;
 pub mod webp;
 
+pub use cancel::Cancel;
 pub use decode::InputFile;
 pub use settings::{Dither, Fit, Format, LottieImage, Place, Settings};
 
@@ -27,6 +29,8 @@ pub enum Error {
     Decode(String, String),
     #[error("invalid input: {0}")]
     Invalid(String),
+    #[error("the export was stopped")]
+    Cancelled,
     #[error("encode failed: {0}")]
     Encode(String),
     #[error(transparent)]
@@ -123,6 +127,13 @@ fn fills(files: &[InputFile], (w, h): (u32, u32)) -> bool {
     })
 }
 
+fn check_length(ticks: usize) -> Result<()> {
+    if ticks > MAX_FRAMES {
+        return Err(Error::Invalid(format!("too many frames after expanding animations ({ticks} > {MAX_FRAMES})")));
+    }
+    Ok(())
+}
+
 /// Decode, resize/fit, flatten, reverse/ping-pong and merge identical consecutive frames.
 pub fn prepare(files: &[InputFile], s: &Settings, progress: Progress) -> Result<(Timeline, Stats)> {
     if files.is_empty() {
@@ -138,65 +149,72 @@ pub fn prepare(files: &[InputFile], s: &Settings, progress: Progress) -> Result<
     let done = std::sync::atomic::AtomicUsize::new(0);
     let n = files.len();
     let bg = s.background_rgb();
-    let per_file: Vec<Vec<RgbaImage>> = files
+    // Every picture with the number of ticks it stays on screen.
+    let per_file: Vec<Vec<(RgbaImage, u32)>> = files
         .par_iter()
         .map(|f| {
-            let decoded = if decode::is_svg(&f.name, &f.bytes) {
-                vec![decode::render_svg(&f.bytes, w, h, s.fit, s.place)?]
-            } else {
-                // Animated GIF / WebP / APNG inputs expand into all their frames.
-                // Their own frame delays are kept by repeating frames in whole ticks at the
-                // output fps (repeats are merged again later, so this costs nothing).
-                let mut v = Vec::new();
-                for (img, delay_ms) in decode::decode_raster_frames(&f.name, &f.bytes)? {
-                    let fitted = resize::place_into(&img, w, h, s.fit, s.place);
-                    let ticks = delay_ms.map_or(1, |ms| ((ms * s.fps as f64 / 1000.0).round() as usize).clamp(1, 1000));
-                    v.extend(std::iter::repeat_n(fitted, ticks));
+            s.cancel.check()?;
+            let finish = |mut img: RgbaImage| {
+                if let Some(bg) = bg {
+                    resize::flatten(&mut img, bg);
                 }
-                v
+                resize::clean_transparent(&mut img);
+                img
             };
-            let out = decoded
-                .into_iter()
-                .map(|mut img| {
-                    if let Some(bg) = bg {
-                        resize::flatten(&mut img, bg);
-                    }
-                    resize::clean_transparent(&mut img);
-                    img
-                })
-                .collect();
+            let mut shots = Vec::new();
+            if decode::is_svg(&f.name, &f.bytes) {
+                shots.push((finish(decode::render_svg(&f.bytes, w, h, s.fit, s.place)?), 1));
+            } else {
+                // Animated GIF / WebP / APNG inputs expand into all their frames, one at a time: only the fitted
+                // pictures are kept. Their own delays become whole ticks at the output fps.
+                let mut ticks_so_far = 0;
+                decode::each_frame(&f.name, &f.bytes, |img, delay_ms| {
+                    s.cancel.check()?;
+                    let ticks = delay_ms.map_or(1, |ms| ((ms * s.fps as f64 / 1000.0).round() as u32).clamp(1, 1000));
+                    ticks_so_far += ticks as usize;
+                    check_length(ticks_so_far)?;
+                    shots.push((finish(resize::place_into(&img, w, h, s.fit, s.place)), ticks));
+                    Ok(())
+                })?;
+            }
             let k = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
             progress(0.3 * k as f32 / n as f32, "decoding");
-            Ok(out)
+            Ok(shots)
         })
         .collect::<Result<_>>()?;
-    let mut frames: Vec<RgbaImage> = per_file.into_iter().flatten().collect();
-    if frames.len() > MAX_FRAMES {
-        return Err(Error::Invalid(format!(
-            "too many frames after expanding animations ({} > {MAX_FRAMES})",
-            frames.len()
-        )));
-    }
-    let frames_timeline_in = frames.len();
+    let mut shots: Vec<(RgbaImage, u32)> = per_file.into_iter().flatten().collect();
+    let ticks = |shots: &[(RgbaImage, u32)]| shots.iter().map(|s| s.1 as usize).sum::<usize>();
+    let frames_in = ticks(&shots);
+    check_length(frames_in)?;
     if s.reverse {
-        frames.reverse();
+        shots.reverse();
     }
-    if s.pingpong && frames.len() > 2 {
-        let back: Vec<RgbaImage> = frames[1..frames.len() - 1].iter().rev().cloned().collect();
-        frames.extend(back);
+    if s.pingpong && frames_in > 2 {
+        // Back again without repeating the last and the first tick.
+        let mut back: Vec<_> = shots.iter().rev().cloned().collect();
+        let last = back.len() - 1;
+        back[0].1 -= 1;
+        back[last].1 -= 1;
+        shots.extend(back.into_iter().filter(|(_, ticks)| *ticks > 0));
     }
-    let frames_timeline = frames.len();
-    let mut out = Timeline { frames: Vec::with_capacity(frames.len()), durations: Vec::new() };
-    for f in frames {
-        if s.dedupe && out.frames.last() == Some(&f) {
-            *out.durations.last_mut().unwrap() += 1;
-        } else {
-            out.frames.push(f);
-            out.durations.push(1);
+    let frames_timeline = ticks(&shots);
+    let mut out = Timeline { frames: Vec::with_capacity(shots.len()), durations: Vec::with_capacity(shots.len()) };
+    for (img, ticks) in shots {
+        if !s.dedupe {
+            out.frames.extend(std::iter::repeat_n(img, ticks as usize));
+            out.durations.resize(out.frames.len(), 1);
+            continue;
+        }
+        match out.durations.last_mut() {
+            Some(d) if out.frames.last() == Some(&img) => *d += ticks,
+            _ => {
+                out.frames.push(img);
+                out.durations.push(ticks);
+            }
         }
     }
     let stats = Stats {
-        frames_in: frames_timeline_in,
+        frames_in,
         frames_timeline,
         frames_unique: out.frames.len(),
         width: w,
@@ -223,6 +241,7 @@ pub fn encode_apng(tl: &Timeline, s: &Settings, quality: u8, effort: u8) -> (Vec
             effort,
             zopfli_iters: None,
             deadline: None,
+            cancel: &s.cancel,
         })
         .0
     };
@@ -245,6 +264,9 @@ pub fn encode_apng(tl: &Timeline, s: &Settings, quality: u8, effort: u8) -> (Vec
     let tol = quality_to_tolerance(quality);
     let colors = quality_to_colors(quality).min(s.max_colors.unwrap_or(256) as usize);
     let probe_effort = effort.min(2);
+    if s.cancel.is_cancelled() {
+        return (Vec::new(), None); // the caller checks and drops it
+    }
     let pal = quant::build_palette(&tl.frames, colors, s.effort);
     let qframes = quant::remap(&tl.frames, &pal, s.dither);
     // Compare palette vs true-colour (with tolerance) vs lossless at the same effort.
@@ -282,7 +304,9 @@ pub fn encode_apng(tl: &Timeline, s: &Settings, quality: u8, effort: u8) -> (Vec
 }
 
 fn encode_webp(tl: &Timeline, s: &Settings, quality: u8, effort: u8) -> Result<(Vec<u8>, Option<String>)> {
-    let anim = |frames: &[RgbaImage], q: u8, e: u8| webp::encode_anim(frames, &tl.durations, s.fps, s.loop_count, q, e);
+    let anim = |frames: &[RgbaImage], q: u8, e: u8| {
+        webp::encode_anim(frames, &tl.durations, s.fps, s.loop_count, q, e, &s.cancel)
+    };
     if quality >= 100 {
         return Ok((anim(&tl.frames, 100, effort)?, None));
     }
@@ -334,7 +358,9 @@ fn with_target(
     f: &EncFn,
     measure: &dyn Fn(&[u8]) -> usize,
 ) -> Result<(Vec<u8>, Option<String>, u8)> {
+    s.cancel.check()?;
     let (bytes, note) = f(s.quality, s.effort)?;
+    s.cancel.check()?;
     let Some(target) = s.target_kb.map(|k| k as usize * 1024) else {
         return Ok((bytes, note, s.quality));
     };
@@ -346,8 +372,10 @@ fn with_target(
     let mut best: Option<(Vec<u8>, Option<String>, u8)> = None;
     let mut smallest: (Vec<u8>, Option<String>, u8) = (bytes, note, s.quality);
     while lo <= hi {
+        s.cancel.check()?;
         let mid = lo + (hi - lo) / 2;
         let (b, n) = f(mid, search_effort)?;
+        s.cancel.check()?;
         if measure(&b) < measure(&smallest.0) {
             smallest = (b.clone(), n.clone(), mid);
         }
@@ -365,6 +393,7 @@ fn with_target(
         Some((b, n, q)) => {
             if search_effort < s.effort {
                 let (b2, n2) = f(q, s.effort)?;
+                s.cancel.check()?;
                 if measure(&b2) <= measure(&b) {
                     return Ok((b2, n2, q));
                 }

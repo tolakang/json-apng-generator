@@ -38,6 +38,11 @@
   back to indices at pack time (index 0 = transparent).
 - Each output has a `note` (what the optimiser decided) and the report has `warnings`.
 
+- The job list holds the only lasting reference to a job; dropping it (delete, discard, expiry) flips the job's `Cancel`.
+- Animated inputs are decoded one frame at a time (`decode::each_frame`); only the fitted pictures are kept.
+- Page files carry an ETag and `no-cache`, and the service worker asks the network first, so an update shows at once.
+- A saved project is only set aside (`.old-<id>`) until its new version is in place; `Store::recover` tidies up at start.
+
 ## API
 | Method | Path | Notes |
 |---|---|---|
@@ -46,7 +51,7 @@
 | GET | `/api/jobs/{id}/files/{name}` | one output (APNG served as `image/png`) |
 | GET | `/api/jobs/{id}/zip` | all outputs of a job |
 | GET | `/api/zip?ids=a,b` | several jobs, one folder each |
-| DELETE | `/api/jobs/{id}` | forget a job |
+| DELETE | `/api/jobs/{id}` | forget a job; a running export stops at the next frame or encoding step and frees its place |
 | DELETE | `/api/jobs/{id}/files/{name}` | drop one output (also from zips) |
 | POST | `/api/jobs/{id}/discard` | public, idempotent; the page sends it on leave (beacon) so unsaved files are deleted |
 | GET/POST | `/api/projects` | list / save a project (multipart `project` JSON + `frames`) |

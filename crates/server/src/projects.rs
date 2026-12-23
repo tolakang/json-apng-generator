@@ -97,6 +97,10 @@ fn clean_name(name: &str, max: usize) -> String {
     }
 }
 
+/// Folder names used while saving. The dot keeps them apart from project ids.
+const TMP: &str = ".tmp-";
+const OLD: &str = ".old-";
+
 pub struct Store {
     root: PathBuf,
     quota_bytes: u64,
@@ -104,7 +108,27 @@ pub struct Store {
 
 impl Store {
     pub fn new(data_dir: &Path, quota_mb: u64) -> Store {
-        Store { root: data_dir.join("projects"), quota_bytes: quota_mb.saturating_mul(1024 * 1024) }
+        let store = Store { root: data_dir.join("projects"), quota_bytes: quota_mb.saturating_mul(1024 * 1024) };
+        store.recover();
+        store
+    }
+
+    /// Tidy up after a save that was cut off (power loss, container stopped): put a set-aside project back if its
+    /// replacement never arrived, and remove half-written folders. Runs once, before anyone can save.
+    fn recover(&self) {
+        let folders = |dir: &Path| std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
+        for owner in folders(&self.root) {
+            for path in folders(&owner) {
+                let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                if let Some(id) = name.strip_prefix(OLD).filter(|id| valid_id(id)) {
+                    let current = owner.join(id);
+                    let _ =
+                        if current.exists() { std::fs::remove_dir_all(&path) } else { std::fs::rename(&path, current) };
+                } else if name.starts_with(TMP) {
+                    let _ = std::fs::remove_dir_all(&path);
+                }
+            }
+        }
     }
 
     fn owner_dir(&self, owner: &str) -> Result<PathBuf, ProjectError> {
@@ -191,7 +215,7 @@ impl Store {
         }
         let id = existing.as_ref().map(|p| p.id.clone()).unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
         let dir = self.dir(owner, &id)?;
-        let tmp = self.owner_dir(owner)?.join(format!(".tmp-{}", uuid::Uuid::new_v4().simple()));
+        let tmp = self.owner_dir(owner)?.join(format!("{TMP}{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(tmp.join("frames")).map_err(io)?;
         let write = || -> Result<Project, ProjectError> {
             let mut metas = Vec::with_capacity(frames.len());
@@ -221,10 +245,21 @@ impl Store {
                 return Err(e);
             }
         };
-        if dir.exists() {
-            std::fs::remove_dir_all(&dir).map_err(io)?;
+        // The saved version is only set aside, never deleted, until the new one is in place.
+        let old = self.owner_dir(owner)?.join(format!("{OLD}{id}"));
+        let replaces = dir.exists();
+        if replaces {
+            let _ = std::fs::remove_dir_all(&old);
+            std::fs::rename(&dir, &old).map_err(io)?;
         }
-        std::fs::rename(&tmp, &dir).map_err(io)?;
+        if let Err(e) = std::fs::rename(&tmp, &dir) {
+            if replaces {
+                let _ = std::fs::rename(&old, &dir);
+            }
+            let _ = std::fs::remove_dir_all(&tmp);
+            return Err(io(e));
+        }
+        let _ = std::fs::remove_dir_all(&old);
         Ok(p)
     }
 
@@ -257,5 +292,25 @@ mod tests {
         assert_eq!(ext_of("a/b/../evil.PNG"), "png");
         assert_eq!(ext_of("run.sh"), "bin");
         assert_eq!(clean_name("  \u{7}  ", 10), "untitled");
+    }
+
+    #[test]
+    fn a_save_that_was_cut_off_loses_nothing() {
+        let data = std::env::temp_dir().join(format!("janimate-store-{}", uuid::Uuid::new_v4().simple()));
+        let frame = |b: u8| vec![("a.png".to_string(), vec![b; 4])];
+        let store = Store::new(&data, 10);
+        let p = store.save("shared", None, "one", serde_json::json!({}), frame(1)).unwrap();
+        store.save("shared", Some(&p.id), "two", serde_json::json!({}), frame(2)).unwrap();
+        assert_eq!(store.frame("shared", &p.id, 0).unwrap().0, [2; 4]);
+        let owner = data.join("projects/shared");
+        assert_eq!(std::fs::read_dir(&owner).unwrap().count(), 1, "nothing left behind");
+
+        // Stopped after setting the old version aside, before the new one arrived.
+        std::fs::rename(owner.join(&p.id), owner.join(format!("{OLD}{}", p.id))).unwrap();
+        std::fs::create_dir_all(owner.join(format!("{TMP}x/frames"))).unwrap();
+        let store = Store::new(&data, 10);
+        assert_eq!(store.get("shared", &p.id).unwrap().name, "two");
+        assert_eq!(std::fs::read_dir(&owner).unwrap().count(), 1);
+        std::fs::remove_dir_all(&data).unwrap();
     }
 }

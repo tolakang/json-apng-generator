@@ -195,7 +195,7 @@ fn main() -> anyhow::Result<()> {
                 cfg.addr = a;
             }
             let rt = tokio::runtime::Runtime::new()?;
-            rt.block_on(async {
+            let served = rt.block_on(async {
                 let listener = tokio::net::TcpListener::bind(&cfg.addr).await?;
                 eprintln!(
                     "janimate {} listening on http://{} (max_jobs={}, max_upload={} MB, ttl={} min, token={}, accounts={})",
@@ -208,7 +208,10 @@ fn main() -> anyhow::Result<()> {
                     cfg.data_dir.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| "off".into())
                 );
                 janimate_server::serve(cfg, listener).await
-            })
+            });
+            // Open requests are finished by now; do not wait for exports nobody can fetch any more.
+            rt.shutdown_timeout(std::time::Duration::from_secs(1));
+            served
         }
         Cmd::User { action, data_dir } => user_cmd(action, data_dir),
         Cmd::Health { addr } => {

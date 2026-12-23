@@ -565,3 +565,36 @@ fn lossy_palette_keeps_detail() {
         assert!(db > 42.0, "{db:.1} dB");
     }
 }
+
+#[test]
+fn animated_input_keeps_its_delays_in_every_order() {
+    // Three pictures shown 200, 100 and 300 ms, at 10 fps: ticks A A B C C C.
+    let mut gif = Vec::new();
+    {
+        let mut enc = image::codecs::gif::GifEncoder::new(&mut gif);
+        for (c, ms) in [([255, 0, 0, 255], 200), ([0, 255, 0, 255], 100), ([0, 0, 255, 255], 300)] {
+            let img = RgbaImage::from_pixel(8, 8, image::Rgba(c));
+            enc.encode_frame(image::Frame::from_parts(img, 0, 0, image::Delay::from_numer_denom_ms(ms, 1))).unwrap();
+        }
+    }
+    let files = [InputFile::new("a.gif", gif)];
+    let run = |reverse, pingpong, dedupe| {
+        let s = Settings { fps: 10.0, reverse, pingpong, dedupe, ..Settings::default() };
+        let (tl, stats) = janimate_core::prepare(&files, &s, &|_, _| {}).unwrap();
+        assert_eq!(stats.frames_timeline as u32, tl.durations.iter().sum::<u32>());
+        let name = |f: &RgbaImage| ["A", "B", "C"][f.get_pixel(4, 4).0[..3].iter().position(|v| *v > 200).unwrap()];
+        tl.frames.iter().zip(&tl.durations).map(|(f, d)| name(f).repeat(*d as usize)).collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(run(false, false, true), "AA B CCC");
+    assert_eq!(run(true, false, true), "CCC B AA");
+    assert_eq!(run(false, true, true), "AA B CCCCC B A");
+    assert_eq!(run(false, false, false), "A A B C C C");
+}
+
+#[test]
+fn a_cancelled_export_ends_early() {
+    let files = [InputFile::new("a.png", png_bytes(&RgbaImage::new(8, 8)))];
+    let s = Settings::default();
+    s.cancel.cancel();
+    assert!(matches!(render(&files, &s, &|_, _| {}), Err(janimate_core::Error::Cancelled)));
+}

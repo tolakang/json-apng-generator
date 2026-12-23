@@ -12,6 +12,7 @@ crates/core/      pure engine (no web code): decode → fit → timeline → enc
   src/resize.rs     fast_image_resize Lanczos3 (premultiplied), contain/cover/stretch, flatten
   src/quant.rs      NeuQuant + k-means palette (index 0 = transparent), Bayer dither on smooth areas only, PSNR, best_trade
   src/apng.rs       hand-written APNG muxer (delta rects, OVER/SOURCE, dispose ops, colour key, Zopfli)
+  src/cancel.rs     Cancel: stops a running export (checked between frames and encoding steps)
   src/webp.rs       WebPAnimEncoder via webp-animation (allow_mixed, minimize_size); stills via webp
   src/lottie.rs     Lottie JSON + dotLottie zip, dedupe, base+patch layers
   src/lib.rs        render(files, settings, progress) -> Report; target-size search; hard size rule
@@ -42,6 +43,7 @@ prompts/          reusable prompts (resume, add a format, tune quality)
 ## Commands
 ```bash
 cargo fmt --all && cargo clippy --all-targets -- -D warnings && cargo test   # CI gate
+npx eslint@10.1.0 web                                         # CI gate for the web code (eslint.config.mjs)
 cargo run --release -p janimate-server -- serve            # http://localhost:8080
 cargo run --release -p janimate-server -- render samples/ball --preset balanced --formats apng,webp,dotlottie --out out/
 python3 scripts/make_samples.py                               # demo sequences → samples/

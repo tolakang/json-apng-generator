@@ -12,4 +12,4 @@ try {
   const hex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
   if (b && hex(b.accent)) { st.setProperty('--brand-light', b.accent); if (!hex(b.accent_dark)) st.setProperty('--brand-dark-auto', `color-mix(in srgb, ${b.accent} 78%, #ffffff)`); }
   if (b && hex(b.accent_dark)) st.setProperty('--brand-dark', b.accent_dark);
-} catch (_) { /* private mode */ }
+} catch { /* private mode */ }

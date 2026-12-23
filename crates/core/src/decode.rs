@@ -35,50 +35,56 @@ pub fn probe_size(name: &str, bytes: &[u8]) -> Result<(u32, u32)> {
     Ok((w, h))
 }
 
-/// Decode every frame of an input: animated GIF, WebP and APNG give all frames (composited to
-/// full canvases) with their delays in ms; everything else gives one frame with no delay.
-pub fn decode_raster_frames(name: &str, bytes: &[u8]) -> Result<Vec<(RgbaImage, Option<f64>)>> {
-    use image::AnimationDecoder;
+/// Hand every frame of an input to `take`, one at a time, so a long animation never sits in memory as a whole.
+/// Animated GIF, WebP and APNG give all frames (composited to full canvases) with their delays in ms;
+/// everything else gives one frame with no delay.
+pub fn each_frame(name: &str, bytes: &[u8], mut take: impl FnMut(RgbaImage, Option<f64>) -> Result<()>) -> Result<()> {
+    use image::{AnimationDecoder, ImageDecoder};
     let err = |e: image::ImageError| Error::Decode(name.into(), e.to_string());
-    let format = reader_for(name, bytes)?.format();
     let cursor = || std::io::Cursor::new(bytes);
-    let frames: Option<Vec<image::Frame>> = match format {
-        Some(image::ImageFormat::Gif) => Some(
-            image::codecs::gif::GifDecoder::new(cursor()).map_err(err)?.into_frames().collect_frames().map_err(err)?,
-        ),
+    // Checked before decoding: the size in the header alone decides how much memory a frame takes.
+    let small = |(w, h): (u32, u32)| {
+        if w > MAX_INPUT_DIM || h > MAX_INPUT_DIM {
+            return Err(Error::Invalid(format!("{name}: larger than {MAX_INPUT_DIM} px")));
+        }
+        Ok(())
+    };
+    let frames = match reader_for(name, bytes)?.format() {
+        Some(image::ImageFormat::Gif) => {
+            let d = image::codecs::gif::GifDecoder::new(cursor()).map_err(err)?;
+            small(d.dimensions())?;
+            Some(d.into_frames())
+        }
         Some(image::ImageFormat::WebP) => {
             let d = image::codecs::webp::WebPDecoder::new(cursor()).map_err(err)?;
-            if d.has_animation() {
-                Some(d.into_frames().collect_frames().map_err(err)?)
-            } else {
-                None
-            }
+            small(d.dimensions())?;
+            d.has_animation().then(|| d.into_frames())
         }
         Some(image::ImageFormat::Png) => {
             let d = image::codecs::png::PngDecoder::new(cursor()).map_err(err)?;
+            small(d.dimensions())?;
             if d.is_apng().map_err(err)? {
-                Some(d.apng().map_err(err)?.into_frames().collect_frames().map_err(err)?)
+                Some(d.apng().map_err(err)?.into_frames())
             } else {
                 None
             }
         }
         _ => None,
     };
-    match frames {
-        Some(f) if f.len() > 1 => {
-            let (w, h) = f[0].buffer().dimensions();
-            if w > MAX_INPUT_DIM || h > MAX_INPUT_DIM || f.len() > crate::MAX_FRAMES {
-                return Err(Error::Invalid(format!("{name}: animation too large")));
-            }
-            Ok(f.into_iter()
-                .map(|fr| {
-                    let (n, d) = fr.delay().numer_denom_ms();
-                    (fr.into_buffer(), Some(n as f64 / d.max(1) as f64))
-                })
-                .collect())
+    let Some(mut frames) = frames else { return take(decode_raster(name, bytes)?, None) };
+    // An animation of a single frame is a still picture: its delay means nothing.
+    let (Some(first), Some(second)) = (frames.next(), frames.next()) else {
+        return take(decode_raster(name, bytes)?, None);
+    };
+    for (i, frame) in [first, second].into_iter().chain(frames).enumerate() {
+        if i >= crate::MAX_FRAMES {
+            return Err(Error::Invalid(format!("{name}: animation too long")));
         }
-        _ => Ok(vec![(decode_raster(name, bytes)?, None)]),
+        let frame = frame.map_err(err)?;
+        let (n, d) = frame.delay().numer_denom_ms();
+        take(frame.into_buffer(), Some(n as f64 / d.max(1) as f64))?;
     }
+    Ok(())
 }
 
 /// Image reader with the format sniffed from the bytes, falling back to the file extension for
