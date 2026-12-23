@@ -89,7 +89,7 @@ The UI part is `web/accounts.js` (sign-in view, account menu, Users dashboard).
   32 hex chars checked before any path is built; saves are written to a temp folder and swapped in; quota per
   owner `JANIMATE_PROJECT_QUOTA_MB`. Without a data folder `web/projects.js` stores projects in IndexedDB.
 - Generated files never go to disk. The reaper deletes a job `JANIMATE_TTL_MIN` after it finishes (any job after
-  24 h); status JSON carries `expires_in`. When the page is hidden/closed, `app.js` sends unsaved job ids to
+  24 h); status JSON carries `expires_in`. When the page is hidden/closed, `web/cards.js` sends unsaved job ids to
   `/api/jobs/{id}/discard` with `sendBeacon`, and keeps them in localStorage to retry on the next visit.
 
 ## Security

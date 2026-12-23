@@ -33,11 +33,21 @@ crates/server/    axum 0.8 API + rust-embed UI (lib) and `janimate` bin (serve |
   src/branding.rs   brand colour + replacement icons (SVG checked before saving)
   tests/api.rs      API tests (jobs, accounts, sign-up, projects, expiry)
 web/              dependency-free ES-module UI + PWA (no build step); vendor/dotlottie-web (MIT)
-  app.js            cards, frames, preview, results, expiry, cleanup on leave
+  app.js            starts the page (theme button, accounts, server info, first card)
+  cards.js          the list of cards; deletes generated files when the page is left
+  card/card.js      class Card: create, save, remove. Each other file in card/ adds the methods for one job:
+                    wire (buttons, inputs, keys), form (settings, sizes), frames (add, select, undo, strip),
+                    player, place (move/scale/rotate), zoom, outputs (preview tabs), estimate, results (export)
+  settings.js       presets, defaults, size and placement maths (no page elements)
+  state.js          shared: `cards`, and `app.info` / `app.store` / `app.copied`
+  api.js, util.js   server calls + token; small helpers
+  projects-dialog.js, theme-button.js
   accounts.js       sign-in / sign-up, account menu, Users dashboard
   brand.js          Branding page (admin): brand colour + replacement SVG icons
   projects.js       saved projects (server API or IndexedDB)
   estimate.js       worker: rough file sizes in the browser (no server work)
+  sw.js             offline copy. A new .js file must be added to its list and to the modulepreload lines in
+                    index.html (api_smoke.py checks both); method names must be unique across card/
   theme.js          theme before first paint + one-time FrameCraft→janimate localStorage move
 src-tauri/        Tauri 2 desktop/mobile shell (NOT part of the cargo workspace)
 scripts/          make_samples.py, bench.py, build_knowledge.py
@@ -331,7 +341,7 @@ The UI part is `web/accounts.js` (sign-in view, account menu, Users dashboard).
   32 hex chars checked before any path is built; saves are written to a temp folder and swapped in; quota per
   owner `JANIMATE_PROJECT_QUOTA_MB`. Without a data folder `web/projects.js` stores projects in IndexedDB.
 - Generated files never go to disk. The reaper deletes a job `JANIMATE_TTL_MIN` after it finishes (any job after
-  24 h); status JSON carries `expires_in`. When the page is hidden/closed, `app.js` sends unsaved job ids to
+  24 h); status JSON carries `expires_in`. When the page is hidden/closed, `web/cards.js` sends unsaved job ids to
   `/api/jobs/{id}/discard` with `sendBeacon`, and keeps them in localStorage to retry on the next visit.
 
 ### Security

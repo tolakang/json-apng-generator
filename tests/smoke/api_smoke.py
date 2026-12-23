@@ -5,6 +5,8 @@ Usage: python3 tests/smoke/api_smoke.py [path/to/janimate]   (needs requests + P
 """
 import io
 import os
+import pathlib
+import re
 import socket
 import subprocess
 import sys
@@ -67,6 +69,16 @@ def main():
                   "/vendor/dotlottie-web/index.js", "/vendor/dotlottie-web/dotlottie-player.wasm"]:
             r = requests.get(base + p)
             check(f"asset {p}", r.status_code == 200 and len(r.content) > 0, r.headers.get("content-type", ""))
+        # The offline copy and the preload list must name every page file, or the page breaks without a connection.
+        web = pathlib.Path(ROOT) / "web"
+        scripts = {p.relative_to(web).as_posix() for d in (web, web / "card") for p in d.glob("*.js")} - {"sw.js"}
+        shell = set(re.findall(r"'([\w/-]+\.js)'", (web / "sw.js").read_text(encoding="utf-8")))
+        check("offline copy lists every page file", shell == scripts, str(sorted(shell ^ scripts)))
+        preload = set(re.findall(r'modulepreload" href="([^"]+)"', (web / "index.html").read_text(encoding="utf-8")))
+        check("preload lists every module", preload == scripts - {"app.js", "theme.js", "estimate.js"}, str(sorted(preload)))
+        for p in sorted(scripts):
+            r = requests.get(f"{base}/{p}")
+            check(f"page file {p}", r.status_code == 200 and "javascript" in r.headers.get("content-type", ""))
         check("wasm mime", "wasm" in requests.get(base + "/vendor/dotlottie-web/dotlottie-player.wasm").headers.get("content-type", ""))
 
         r = requests.post(base + "/api/jobs", files=files(3))

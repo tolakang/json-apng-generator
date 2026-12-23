@@ -51,7 +51,7 @@ Components:
     (count, Select all, Delete N). Delete, Clear and Replace leave an `.undo-bar` until the frames change again.
   - **Copy settings** sits beside the Outputs title; **Paste settings** shows only where it would change something.
 - **Icons:** every icon `<svg>` has a `data-icon` name so the Branding page can replace it. A replaced icon is
-  a `span.icon-mask` painted with `currentColor`. `template#icon-library` holds the icons app.js draws later.
+  a `span.icon-mask` painted with `currentColor`. `template#icon-library` holds the icons the scripts draw later.
 - **Accounts:** `.auth-card` (sign-in, sign-up, request sent) with `.link-btn` switches, `.menu` account menu,
   `.tiles`/`.tile` stats, `.users-table` (cards on phones), `.nav-badge` for waiting sign-ups,
   `tr.is-pending` rows.

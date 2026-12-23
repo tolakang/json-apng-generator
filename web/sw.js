@@ -1,6 +1,11 @@
 // Service worker: keeps the app shell for when there is no connection. API calls and outputs are never cached.
-const CACHE = 'janimate-shell-v4';
-const SHELL = ['./', 'index.html', 'app.js', 'accounts.js', 'brand.js', 'projects.js', 'estimate.js', 'theme.js', 'styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'janimate-shell-v5';
+// Every page file belongs here (tests/smoke/api_smoke.py checks that none is missing).
+const SHELL = [
+  './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  'accounts.js', 'api.js', 'app.js', 'brand.js', 'cards.js', 'estimate.js', 'projects-dialog.js', 'projects.js', 'settings.js', 'state.js', 'theme-button.js', 'theme.js', 'util.js',
+  'card/card.js', 'card/estimate.js', 'card/form.js', 'card/frames.js', 'card/outputs.js', 'card/place.js', 'card/player.js', 'card/results.js', 'card/wire.js', 'card/zoom.js',
+];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
