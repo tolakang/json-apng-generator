@@ -19,7 +19,7 @@
  │ crates/core                                                 │
  │ prepare: probe → decode (rayon) → SVG@size | Lanczos fit →  │
  │          flatten → clean alpha → reverse/ping-pong → merge  │
- │ APNG:    exact palette | NeuQuant+Bayer vs true-colour(+key)│
+ │ APNG:    exact palette | NeuQuant+k-means vs true-colour    │
  │          → plan (rects, dispose, OVER/SOURCE) → filters →   │
  │          zlib/Zopfli (rayon, budget) → mux                  │
  │ WebP:    WebPAnimEncoder (allow_mixed, minimize_size)       │

@@ -9,7 +9,7 @@
 
 use crate::apng;
 use crate::quant;
-use crate::settings::{quality_to_colors, quality_to_tolerance, Dither, LottieImage, Settings};
+use crate::settings::{quality_to_colors, quality_to_tolerance, LottieImage, Settings};
 use crate::webp as webpenc;
 use crate::Result;
 use base64::Engine;
@@ -36,6 +36,9 @@ struct Layer {
     ip: u32,
     op: u32,
 }
+
+/// Zopfli iterations, the time they must end by, and whether only the size counts.
+type Budget = (Option<u64>, Option<std::time::Instant>, bool);
 
 struct Encoded {
     bytes: Vec<u8>,
@@ -68,9 +71,7 @@ pub fn build(
         let patch = layout_patch(frames, durations, quality_to_tolerance(quality), s.dedupe);
         // Size check at a fast effort before committing.
         let size = |l: &(Vec<RgbaImage>, Vec<Layer>)| -> usize {
-            l.0.par_iter()
-                .map(|img| encode_asset(img, s.lottie_image, quality, 1, opaque, None, None).bytes.len())
-                .sum()
+            l.0.par_iter().map(|img| encode_asset(img, s, quality, 1, opaque, (None, None, true)).bytes.len()).sum()
         };
         let (a, b) = rayon::join(|| size(&chosen.0), || size(&patch));
         if b < a {
@@ -88,7 +89,7 @@ pub fn build(
     let deadline = Some(std::time::Instant::now() + apng::ZOPFLI_BUDGET);
     let encoded: Vec<Encoded> = images
         .par_iter()
-        .map(|img| encode_asset(img, s.lottie_image, quality, s.effort, opaque, zi, deadline))
+        .map(|img| encode_asset(img, s, quality, s.effort, opaque, (zi, deadline, s.target_kb.is_some())))
         .collect();
     if s.lottie_image == LottieImage::Jpeg && !opaque {
         notes.push("lottie: JPEG has no alpha; transparent frames were stored as PNG/WebP instead".into());
@@ -265,17 +266,14 @@ fn layout_patch(frames: &[RgbaImage], durations: &[u32], tol: u8, dedupe: bool) 
     (images, patches)
 }
 
-fn png_asset(img: &RgbaImage, quality: u8, effort: u8, zi: Option<u64>, dl: Option<std::time::Instant>) -> Vec<u8> {
-    if let Some(pal) = quant::exact_palette(std::slice::from_ref(img), 256) {
-        return apng::encode_still(img, Some(&pal), effort, zi, dl);
-    }
-    if quality >= 100 {
-        return apng::encode_still(img, None, effort, zi, dl);
-    }
-    let frames = std::slice::from_ref(img);
-    let pal = quant::build_palette(frames, quality_to_colors(quality), effort);
-    let q = quant::remap(frames, &pal, Dither::Ordered).remove(0);
-    apng::encode_still(&q, Some(&pal), effort, zi, dl)
+fn png_asset(
+    img: &RgbaImage,
+    pal: Option<&quant::Palette>,
+    effort: u8,
+    zi: Option<u64>,
+    dl: Option<std::time::Instant>,
+) -> Vec<u8> {
+    apng::encode_still(img, pal, effort, zi, dl)
 }
 
 fn jpeg_asset(img: &RgbaImage, quality: u8) -> Option<Vec<u8>> {
@@ -286,37 +284,72 @@ fn jpeg_asset(img: &RgbaImage, quality: u8) -> Option<Vec<u8>> {
     Some(buf)
 }
 
-fn encode_asset(
-    img: &RgbaImage,
-    codec: LottieImage,
-    quality: u8,
-    effort: u8,
-    opaque: bool,
-    zi: Option<u64>,
-    deadline: Option<std::time::Instant>,
-) -> Encoded {
-    let png = || Encoded { bytes: png_asset(img, quality, effort, zi, deadline), ext: "png", mime: "image/png" };
-    let webp = || {
-        webpenc::encode_still(img, quality, effort).ok().map(|b| Encoded { bytes: b, ext: "webp", mime: "image/webp" })
+/// Encode one picture. Below quality 100, Auto weighs looks against size (see [`quant::best_trade`]); with
+/// `smallest` (a size limit is set) only the size counts.
+fn encode_asset(img: &RgbaImage, s: &Settings, quality: u8, effort: u8, opaque: bool, budget: Budget) -> Encoded {
+    let (zi, deadline, smallest) = budget;
+    let of_png = |bytes| Encoded { bytes, ext: "png", mime: "image/png" };
+    let of_webp = |bytes| Encoded { bytes, ext: "webp", mime: "image/webp" };
+    let one = std::slice::from_ref(img);
+    let exact = quant::exact_palette(one, 256);
+    let lossless = quality >= 100 || exact.is_some();
+    // The picture in at most 256 colours, unless it already is or must stay exact.
+    let reduced = (!lossless).then(|| {
+        let pal =
+            quant::build_palette(one, quality_to_colors(quality).min(s.max_colors.unwrap_or(256) as usize), effort);
+        let q = quant::remap(one, &pal, s.dither).remove(0);
+        (q, pal)
+    });
+    let png = || match &reduced {
+        Some((q, pal)) => of_png(png_asset(q, Some(pal), effort, zi, deadline)),
+        None => of_png(png_asset(img, exact.as_ref(), effort, zi, deadline)),
     };
+    let webp = |i: &RgbaImage, q: u8| webpenc::encode_still(i, q, effort).ok().map(of_webp);
     let jpeg = || {
-        if opaque {
-            jpeg_asset(img, quality).map(|b| Encoded { bytes: b, ext: "jpg", mime: "image/jpeg" })
-        } else {
-            None
-        }
+        let b = opaque.then(|| jpeg_asset(img, quality)).flatten()?;
+        Some(Encoded { bytes: b, ext: "jpg", mime: "image/jpeg" })
     };
-    match codec {
+    match s.lottie_image {
         LottieImage::Png => png(),
-        LottieImage::Webp => webp().unwrap_or_else(png),
-        LottieImage::Jpeg => jpeg().or_else(webp).unwrap_or_else(png),
-        LottieImage::Auto => {
-            let mut cands = vec![png()];
-            cands.extend(webp());
-            if quality < 100 {
-                cands.extend(jpeg());
+        LottieImage::Webp if quality >= 100 => webp(img, 100).unwrap_or_else(png),
+        LottieImage::Jpeg => jpeg().or_else(|| webp(img, quality)).unwrap_or_else(png),
+        LottieImage::Webp | LottieImage::Auto => {
+            let auto = s.lottie_image == LottieImage::Auto;
+            let mut cands: Vec<(Encoded, f64)> = Vec::new();
+            let best = f64::INFINITY;
+            // Same pixels as PNG and as lossless WebP: only the smaller of the two is interesting.
+            let (still, db) = match &reduced {
+                Some((q, _)) => (q, quant::psnr(img, q)),
+                None => (img, best),
+            };
+            if auto {
+                cands.push((png(), db));
             }
-            cands.into_iter().min_by_key(|e| e.bytes.len()).unwrap()
+            cands.extend(webp(still, 100).map(|e| (e, db)));
+            if quality < 100 {
+                let shown = |e: &Encoded| match e.ext {
+                    "webp" => webpenc::decode(&e.bytes).map(|mut v| v.remove(0)),
+                    _ => image::load_from_memory(&e.bytes).ok().map(|i| i.into_rgba8()),
+                };
+                let mut lossy: Vec<Encoded> = webp(img, quality).into_iter().collect();
+                if auto {
+                    lossy.extend(jpeg());
+                }
+                for e in lossy {
+                    let db = shown(&e).map_or(0.0, |i| quant::psnr(img, &i));
+                    cands.push((e, db));
+                }
+                // Fully lossless only has a chance on fairly flat art; on busy pictures it is slow and far too big.
+                if reduced.is_some() && quant::is_flat_art(img) {
+                    cands.extend(webp(img, 100).map(|e| (e, best)));
+                }
+            }
+            let sizes: Vec<(usize, f64)> =
+                cands.iter().map(|(e, db)| (e.bytes.len(), if smallest { 0.0 } else { *db })).collect();
+            if cands.is_empty() {
+                return png();
+            }
+            cands.swap_remove(quant::best_trade(&sizes)).0
         }
     }
 }

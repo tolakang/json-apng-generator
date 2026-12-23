@@ -14,6 +14,16 @@ fn method_for(effort: u8) -> usize {
     }
 }
 
+/// For lossless WebP libwebp's "quality" is how long it searches. 100 can take ten times longer on busy pictures
+/// for a per cent or two, so only the slowest setting uses it.
+fn search_for(effort: u8) -> f32 {
+    if effort >= 3 {
+        100.0
+    } else {
+        75.0
+    }
+}
+
 /// Cumulative-rounded millisecond timestamps (no drift).
 pub fn timestamps(durations: &[u32], fps: f32) -> Vec<i32> {
     let mut t = 0u32;
@@ -37,11 +47,16 @@ pub fn encode_anim(
     let (w, h) = frames[0].dimensions();
     let lossless = quality >= 100;
     let config = if lossless {
-        EncodingConfig { encoding_type: EncodingType::Lossless, quality: 100.0, method: method_for(effort) }
+        EncodingConfig {
+            encoding_type: EncodingType::Lossless,
+            quality: search_for(effort),
+            method: method_for(effort),
+        }
     } else {
         let mut lossy = LossyEncodingConfig::new_from_default_preset();
         lossy.alpha_quality = 100.min(quality as usize + 15);
-        lossy.use_sharp_yuv = effort >= 3;
+        // Keeps coloured edges crisp: about 1 dB better for 5 % more bytes.
+        lossy.use_sharp_yuv = true;
         EncodingConfig {
             encoding_type: EncodingType::Lossy(lossy),
             quality: quality as f32,
@@ -68,18 +83,29 @@ pub fn encode_anim(
     Ok(data.to_vec())
 }
 
+/// The frames of an animated or still WebP as a player shows them.
+pub fn decode(bytes: &[u8]) -> Option<Vec<RgbaImage>> {
+    use image::AnimationDecoder;
+    let d = image::codecs::webp::WebPDecoder::new(std::io::Cursor::new(bytes)).ok()?;
+    if d.has_animation() {
+        return Some(d.into_frames().collect_frames().ok()?.into_iter().map(|f| f.into_buffer()).collect());
+    }
+    Some(vec![image::DynamicImage::from_decoder(d).ok()?.into_rgba8()])
+}
+
 /// Single still WebP (lossless when `quality >= 100`).
 pub fn encode_still(img: &RgbaImage, quality: u8, effort: u8) -> Result<Vec<u8>> {
     let mut cfg = webp::WebPConfig::new().map_err(|_| Error::Encode("webp config".into()))?;
     cfg.method = method_for(effort) as i32;
     if quality >= 100 {
         cfg.lossless = 1;
-        cfg.quality = 100.0;
+        cfg.quality = search_for(effort);
         cfg.exact = 0;
     } else {
         cfg.lossless = 0;
         cfg.quality = quality as f32;
         cfg.alpha_quality = (quality as i32 + 15).min(100);
+        cfg.use_sharp_yuv = 1;
     }
     let enc = webp::Encoder::from_rgba(img.as_raw(), img.width(), img.height());
     let mem = enc.encode_advanced(&cfg).map_err(|e| Error::Encode(format!("webp: {e:?}")))?;

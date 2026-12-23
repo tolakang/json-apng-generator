@@ -45,7 +45,7 @@ Components:
     Colours and Smaller files (one column on phones). "Images inside Lottie" sits in Formats and shows only when
     Lottie JSON or dotLottie is chosen, because both keep pictures inside.
   - `.choices` / `.choice` are the pills, for a choice (radio, `aria-pressed`) or a switch (checkbox): near-black with
-    text and icon in brand colour when on; in dark mode near-white with black text and icon (`--on-text`). A pill with an icon keeps it; a text-only pill gets a tick. `.choice.plain` has no
+    white text and icon when on; in dark mode near-white with black text and icon. A pill with an icon keeps it; a text-only pill gets a tick. `.choice.plain` has no
     tick (short numbers); `.choice-field` is a pill with a field inside.
   - Frames: **Select** turns the thumbnails into checkboxes and swaps the buttons below for `.sel-bar`
     (count, Select all, Delete N). Delete, Clear and Replace leave an `.undo-bar` until the frames change again.
@@ -65,6 +65,6 @@ Rules:
 - Interactive targets are at least 40 px on touch screens.
 - Prefer labelled buttons over bare icons, and button groups over dropdowns.
 - Phone order inside a card: preview → frames → outputs → Export → generated files.
-- Choice chips (formats, Lottie images, export scales, quality) are near-black with brand-colour text and icon when on, and near-white with black text and icon in dark mode; Fit and optimizer tiles get the outline and a brand-colour label.
+- Choice chips (formats, Lottie images, export scales, quality) are near-black with white text and icon when on, and the reverse in dark mode. Brand colour is not used for them.
 - Only show controls when they can be used: the drop box only with no frames, Cancel only while exporting.
 - The name is written `janimate`, all lowercase.

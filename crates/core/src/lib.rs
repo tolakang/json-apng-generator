@@ -282,15 +282,46 @@ pub fn encode_apng(tl: &Timeline, s: &Settings, quality: u8, effort: u8) -> (Vec
 }
 
 fn encode_webp(tl: &Timeline, s: &Settings, quality: u8, effort: u8) -> Result<(Vec<u8>, Option<String>)> {
-    let lossy = webp::encode_anim(&tl.frames, &tl.durations, s.fps, s.loop_count, quality, effort)?;
+    let anim = |frames: &[RgbaImage], q: u8, e: u8| webp::encode_anim(frames, &tl.durations, s.fps, s.loop_count, q, e);
     if quality >= 100 {
-        return Ok((lossy, None));
+        return Ok((anim(&tl.frames, 100, effort)?, None));
     }
-    let lossless = webp::encode_anim(&tl.frames, &tl.durations, s.fps, s.loop_count, 100, effort.min(2))?;
-    if lossless.len() <= lossy.len() {
+    // Three ways: lossy WebP (smooth, a little soft), a palette stored losslessly (crisp), fully lossless.
+    let colors = quality_to_colors(quality).min(s.max_colors.unwrap_or(256) as usize);
+    let (lossy, (palette, lossless)) = rayon::join(
+        || anim(&tl.frames, quality, effort),
+        || {
+            rayon::join(
+                || {
+                    let pal = quant::build_palette(&tl.frames, colors, s.effort);
+                    let q = quant::remap(&tl.frames, &pal, s.dither);
+                    anim(&q, 100, effort.min(2)).map(|b| (b, mean_psnr(&tl.frames, &q)))
+                },
+                || anim(&tl.frames, 100, effort.min(2)),
+            )
+        },
+    );
+    let (lossy, (palette, palette_db), lossless) = (lossy?, palette?, lossless?);
+    if lossless.len() <= lossy.len().min(palette.len()) {
         return Ok((lossless, Some("lossless WebP was not larger than lossy, so it was shipped".into())));
     }
+    let crisp = if s.target_kb.is_some() {
+        palette.len() < lossy.len()
+    } else {
+        // A frame count that differs means players merge frames; then only the size can be compared.
+        let shown = webp::decode(&lossy).filter(|f| f.len() == tl.frames.len());
+        let lossy_db = shown.map_or(palette_db, |f| mean_psnr(&tl.frames, &f));
+        quant::best_trade(&[(lossy.len(), lossy_db), (palette.len(), palette_db)]) == 1
+    };
+    if crisp {
+        return Ok((palette, Some(format!("up to {colors} colours stored losslessly: sharper than lossy WebP here"))));
+    }
     Ok((lossy, None))
+}
+
+fn mean_psnr(a: &[RgbaImage], b: &[RgbaImage]) -> f64 {
+    let sum: f64 = a.par_iter().zip(b).map(|(a, b)| quant::psnr(a, b).min(60.0)).sum();
+    sum / a.len().max(1) as f64
 }
 
 type EncFn<'a> = dyn Fn(u8, u8) -> Result<(Vec<u8>, Option<String>)> + Sync + 'a;

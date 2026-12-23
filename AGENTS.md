@@ -10,7 +10,7 @@ crates/core/      pure engine (no web code): decode → fit → timeline → enc
   src/settings.rs   Settings (serde), presets, quality→palette/tolerance mapping
   src/decode.rs     image-crate decoders + resvg (SVG at target size, data: hrefs only)
   src/resize.rs     fast_image_resize Lanczos3 (premultiplied), contain/cover/stretch, flatten
-  src/quant.rs      NeuQuant global palette (index 0 = transparent), Bayer 8×8 ordered dither, PSNR
+  src/quant.rs      NeuQuant + k-means palette (index 0 = transparent), Bayer dither on smooth areas only, PSNR, best_trade
   src/apng.rs       hand-written APNG muxer (delta rects, OVER/SOURCE, dispose ops, colour key, Zopfli)
   src/webp.rs       WebPAnimEncoder via webp-animation (allow_mixed, minimize_size); stills via webp
   src/lottie.rs     Lottie JSON + dotLottie zip, dedupe, base+patch layers

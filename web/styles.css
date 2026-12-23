@@ -2116,19 +2116,9 @@ img.app-logo { object-fit: contain; }
   .settings .sgroup { min-width: 0; }
 }
 
-/* ---------- Chosen buttons (tola, 2026-12-23): black button with text and icon in brand colour;
-   in dark mode a white button with black text and icon ----------
+/* ---------- Chosen buttons (tola, 2026-12-23): black with white text and icon; in dark mode white with black ----------
    Text-only pills keep a tick in front. */
-:root { --on-text: var(--accent); }
-:root[data-theme="dark"] { --on-text: var(--primary-ink); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --on-text: var(--primary-ink); } }
-.choice:is([aria-pressed="true"], :has(input:checked)), .formats label:has(input:checked), .chip.toggle[aria-pressed="true"],
-.radio-seg.preset-pills .seg-btn:has(input:checked) { background: var(--primary); border-color: var(--primary); color: var(--on-text); }
-.radio-seg.preset-pills .seg-btn:has(input:checked) span { background: none; color: inherit; }
+.choice:is([aria-pressed="true"], :has(input:checked)) { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
 .choice:is([aria-pressed="true"], :has(input:checked)) > :is(svg, .icon-mask) { color: inherit; }
-/* tiles hold pictures, so they stay light and get the black outline and badge */
-.fit-pic:has(input:checked)::before, .e-tile[aria-pressed="true"]::before { background: var(--on-text); }
-.fit-pic:has(input:checked) small, .e-tile[aria-pressed="true"] small { color: var(--accent-text); }
-.e-tile[aria-pressed="true"] .e-art { color: var(--accent); }
 .lottie-row .flabel:not(:first-child) { margin-top: var(--s2); }
 .lottie-cap { color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }

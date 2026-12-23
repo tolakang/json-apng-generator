@@ -33,7 +33,8 @@ i/img_0.png …       image assets (stored, they are already compressed)
 ## Asset codec
 `lottie_image`: Auto / PNG / JPEG / WebP.
 - Lossless (q100): Auto picks the smaller of optimised PNG and lossless WebP per asset.
-- Lossy: Auto picks the smallest of palette PNG, lossy WebP and (opaque only) JPEG.
+- Lossy: Auto compares palette PNG, palette in lossless WebP, lossy WebP, (opaque only) JPEG and, for flat art, full
+  lossless WebP. It takes the sharpest one that costs at most 1.5× the smallest. With `target_kb` only size counts.
 - WebP assets play in dotlottie-web and lottie-web (browser `<img>` decode), on Android and on iOS 14+.
   Very old players may lack WebP; choose `png` for maximum compatibility (janimate warns).
 

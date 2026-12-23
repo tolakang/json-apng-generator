@@ -131,7 +131,7 @@ async function measure(pics, size, s, total, pixels) {
   const indexed = whole(idx, 20) * soft;
   const plain = exact ? indexed : whole(rgba, 20) * 0.75; // fitted
   const speed = s.effort === 1 ? 1.1 : 1;
-  const apng = (lossless ? plain : Math.min(plain, indexed * 1.1)) * speed;
+  const apng = (lossless ? plain : Math.min(plain, indexed * 0.95)) * speed;
   const best = plain * (exact ? 1 : 0.87); // fitted: lossless WebP against PNG
   const web = lossless ? best : Math.min(best, webp.length ? whole(webp, 80) : indexed * 0.8);
   const lottie = Math.min(apng, web) * 1.1;

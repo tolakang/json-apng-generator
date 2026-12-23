@@ -532,3 +532,36 @@ fn lottie_pictures_hold_more_detail_than_the_canvas() {
     let o = output(&rep, Format::Lottie);
     assert!(o.size <= 4096 || rep.warnings.iter().any(|w| w.contains("could not reach")), "{}", o.size);
 }
+
+#[test]
+fn best_trade_prefers_sharp_when_it_is_cheap() {
+    use janimate_core::quant::best_trade;
+    assert_eq!(best_trade(&[(1000, 36.0), (1200, 41.0)]), 1, "5 dB for 20 % more is worth it");
+    assert_eq!(best_trade(&[(1000, 36.0), (1050, 36.1)]), 0, "0.1 dB is not");
+    assert_eq!(best_trade(&[(1000, 36.0), (1600, 60.0)]), 0, "never more than half as much again");
+    assert_eq!(best_trade(&[(1000, 0.0), (900, 0.0)]), 1, "with a size limit only size counts");
+}
+
+/// Lines and texture must come out crisp: dithering used to cost about 4 dB here.
+#[test]
+fn lossy_palette_keeps_detail() {
+    let frames: Vec<RgbaImage> = (0..3)
+        .map(|k| {
+            RgbaImage::from_fn(96, 96, |x, y| {
+                let line = (x + k) % 12 < 2 || y % 16 < 2;
+                let shade = (x * 2) as u8;
+                image::Rgba(if line {
+                    [90, 40, 20, 255]
+                } else {
+                    [240 - shade / 4, 200 - shade / 3, 120 + shade / 2, 255]
+                })
+            })
+        })
+        .collect();
+    let pal = janimate_core::quant::build_palette(&frames, 170, 2);
+    let out = janimate_core::quant::remap(&frames, &pal, janimate_core::settings::Dither::Ordered);
+    for (a, b) in frames.iter().zip(&out) {
+        let db = janimate_core::quant::psnr(a, b);
+        assert!(db > 42.0, "{db:.1} dB");
+    }
+}
